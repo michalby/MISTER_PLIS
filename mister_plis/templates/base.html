@@ -6,11 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}MISTER PLIS{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg?v={{ asset_v }}" type="image/svg+xml">
+  {% include "partials/app_head.html" %}
   <link rel="stylesheet" href="/static/css/app.css?v={{ asset_v }}">
   {% for href in module_styles %}<link rel="stylesheet" href="{{ href }}?v={{ asset_v }}">
   {% endfor %}
   {#- what the scripts start from (static/js/boot.js reads it): data, not code, so no inline script is needed #}
-  <script type="application/json" id="mp-boot">{"commit": {{ running.commit|tojson }}, "icons": {{ icons_json|safe }}, "prefs": {{ prefs|tojson }}, "maxUpload": {{ max_upload|tojson }}, "filesOrigin": {{ files_origin|tojson }}, "dark": {{ 'true' if dark else 'false' }}}</script>
+  <script type="application/json" id="mp-boot">{"commit": {{ running.commit|tojson }}, "icons": {{ icons_json|safe }}, "prefs": {{ prefs|tojson }}, "maxUpload": {{ max_upload|tojson }}, "filesOrigin": {{ files_origin|tojson }}, "dark": {{ 'true' if dark else 'false' }}, "sw": {{ ("/sw.js?v=" ~ asset_v ~ "&lang=" ~ prefs.lang)|tojson }}}</script>
   <script src="/static/js/boot.js?v={{ asset_v }}"></script>
   {% for s in shells if s.head %}{% include s.head %}{% endfor %}
   {% if prefs.lang != "en" %}<script src="/i18n/{{ prefs.lang }}.js?v={{ asset_v }}"></script>{% endif %}

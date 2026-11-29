@@ -162,6 +162,37 @@ in `config.toml`). Without it, files come from the main name, sandboxed, as befo
 **Uploads** larger than 2100 MB stop at Caddy: if the lab allows larger ones (Settings → Jobs & backup), raise
 `max_size` too.
 
+## On a phone
+
+MISTER PLIS installs on a phone's (or a computer's) home screen as an app of its own, with its icon, full screen and
+without the browser's bars. There is nothing to download from a store: every page still comes from the server, so the
+app is always the server's version, and nothing of the lab's is kept on the phone.
+
+- **Android (Chrome):** open the server's address, then ⋮ → *Install app* (or *Add to Home screen*).
+- **iPhone / iPad (Safari):** open the address, then Share → *Add to Home Screen*.
+- **A computer (Chrome, Edge):** the install button at the right end of the address bar.
+
+**It needs HTTPS** ([HTTPS](#https), or the HTTPS a private network such as Tailscale gives: below). Over plain HTTP,
+Android only adds a shortcut that opens the browser, and the page shown when the server can't be reached is missing.
+
+**When the server can't be reached** (out of the Wi-Fi's range, the VPN off), the app shows a page of its own that
+says so, with *Try again*, instead of the browser's error (`/offline`, kept by the service worker `static/js/sw.js`).
+
+**Reaching the server from rooms its network doesn't reach.** The phone must reach the server, so it needs to be on a
+network that does. If the server sits behind a lab's own router, the faculty's Wi-Fi and the university's VPN don't
+reach it either. Ways that work:
+
+- **A private network for the lab's devices** (e.g. [Tailscale](https://tailscale.com), free for a small team): the
+  server and each person's phone or laptop join it, and reach each other from any Wi-Fi or mobile data, through the
+  lab's router, with nothing opened on it. Add the server's name on that network to `server_names` in `config.toml`
+  (e.g. `server_names = "labserver, labserver.tail1234.ts.net"`); `tailscale serve --bg 8000` gives it HTTPS with a
+  certificate every phone trusts. Ask IT first whether the university allows it.
+- **The server on the faculty's network itself** (a cable to the faculty's socket, an address and a name from IT):
+  then every device on the faculty's Wi-Fi or the university's VPN reaches it. Turn sign-in on first, and HTTPS.
+- **Wider Wi-Fi:** another access point of the lab's router (or a mesh) in the rooms where it's needed.
+
+Turn sign-in on (Settings → People) before the server is reachable from anywhere but the lab's own room.
+
 ## Jobs as another user
 
 Every job kept in the history runs in a process of its own (from 0.17.0; `job_isolation = "off"` in `config.toml`

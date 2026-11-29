@@ -12,6 +12,12 @@ UI: dict[str, str] = {
     "{0} · {1}": "{0} · {1}",  # headings: what was made · how much (Tool.heading); each part translated on its own
     # --- frame: sidebar, top bar -------------------------------------------------------------------
     "lab toolbox": "narzędzia laboratoryjne",
+    # --- the page shown when the server can't be reached (templates/offline.html, static/js/sw.js) --------------------
+    "Can't reach MISTER PLIS": "Brak połączenia z MISTER PLIS",
+    "This device can't reach the lab's server right now.": "To urządzenie nie może teraz połączyć się z serwerem laboratorium.",
+    "Connect to a network the server can be reached from (the lab's Wi-Fi, or the VPN your lab uses), then try again.":
+        "Połącz się z siecią, z której serwer jest dostępny (Wi-Fi laboratorium lub VPN, z którego korzysta laboratorium), i spróbuj ponownie.",
+    "Try again": "Spróbuj ponownie",
     "Find a tool": "Wyszukaj narzędzie",
     "All tools": "Wszystkie narzędzia",
     "Tools": "Narzędzia",

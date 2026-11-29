@@ -38,7 +38,10 @@ audit: Callable[[str, str, str], None] = lambda who, what, where: None
 
 # What a person who isn't signed in may still reach: the sign-in page, the files every page loads, the server's version
 # (the health check).
-PUBLIC = ("/login", "/api/login", "/api/logout", "/static/", "/i18n/", "/vendor/", "/favicon", "/api/version")
+# The app on a home screen (a PWA) asks for its manifest, its service worker and the page shown offline without the
+# person's sign-in, and nothing in them is the lab's (app.py, "the app on a home screen").
+PUBLIC = ("/login", "/api/login", "/api/logout", "/static/", "/i18n/", "/vendor/", "/favicon", "/api/version",
+          "/manifest.webmanifest", "/sw.js", "/offline")
 
 
 def mode() -> str:

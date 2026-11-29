@@ -4,6 +4,15 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.24.0 — 2026-11-29
+
+- **MISTER PLIS installs on a phone's home screen** as an app of its own (Android: ⋮ → *Install app*; iPhone: Share →
+  *Add to Home Screen*; Chrome or Edge on a computer: the install button in the address bar): its icon, full screen,
+  always the server's version — no app store. It needs HTTPS (docs/DEPLOY_LINUX.md, "On a phone").
+- **When the server can't be reached** (out of the Wi-Fi's range, the VPN off), the installed app shows a page that says
+  so, with *Try again*, instead of the browser's error. Nothing of the lab's is kept on the phone.
+- docs/DEPLOY_LINUX.md, "On a phone": how to reach the server from rooms the lab's network doesn't cover.
+
 ## 0.23.0 — 2026-11-14
 
 - **The basic tools come with MISTER PLIS**: Solution & dilution, Plate assay (96-well, standard curve) and

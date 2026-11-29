@@ -71,6 +71,10 @@ a feature idea (green), with the page it came from and your name. They are liste
 sidebar, with the number still open), where each can be marked done or deleted, and the open ones copied as a Markdown list
 for whoever implements them. They are stored on the server in `data/feedback.json`.
 
+**On a phone.** MISTER PLIS installs on a phone's home screen as an app (Android: ⋮ → *Install app*; iPhone: Share →
+*Add to Home Screen*), served by the lab's server as always — no app store. It needs HTTPS; when the server can't be
+reached, it says so. [docs/DEPLOY_LINUX.md, On a phone](docs/DEPLOY_LINUX.md#on-a-phone).
+
 **Accounts.** Until the lab makes its first account, the server is open to anyone on the network, as it always was.
 **Settings → People → Accounts**: an admin makes their own account (the first one, which turns sign-in on), then
 everyone else's — each gets a temporary password and chooses their own at the first sign-in. Admins change Settings;

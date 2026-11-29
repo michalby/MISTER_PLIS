@@ -6,8 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _("Sign in") }} · MISTER PLIS</title>
   <link rel="icon" href="/static/favicon.svg?v={{ asset_v }}" type="image/svg+xml">
+  {% include "partials/app_head.html" %}
   <link rel="stylesheet" href="/static/css/app.css?v={{ asset_v }}">
-  <script type="application/json" id="mp-boot">{"prefs": {{ {"theme": prefs.theme}|tojson }}}</script>
+  <script type="application/json" id="mp-boot">{"prefs": {{ {"theme": prefs.theme}|tojson }}, "sw": {{ ("/sw.js?v=" ~ asset_v ~ "&lang=" ~ prefs.lang)|tojson }}}</script>
   <script src="/static/js/boot.js?v={{ asset_v }}"></script>
 </head>
 <body data-page="login">

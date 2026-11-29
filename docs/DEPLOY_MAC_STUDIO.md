@@ -337,6 +337,9 @@ It talks plain HTTP, which is fine inside the lab's own network. If the network 
 institute), HTTPS can be put in front with Caddy (`brew install caddy`), as for a Linux service:
 [DEPLOY_LINUX.md, HTTPS](DEPLOY_LINUX.md#https) — then set `host = "127.0.0.1"` in the instance's `config.toml`.
 
+On phones, MISTER PLIS installs on the home screen as an app (it needs HTTPS), and the ways to reach it from rooms the
+lab's Wi-Fi doesn't cover are in [DEPLOY_LINUX.md, On a phone](DEPLOY_LINUX.md#on-a-phone).
+
 ## 9. Working from several places
 
 Everything reaches the Mac Studio through GitHub. Nobody edits files on the Mac Studio itself:

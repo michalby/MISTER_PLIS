@@ -1,0 +1,41 @@
+<!doctype html>
+{#- Shown by the service worker (static/js/sw.js) when the server can't be reached. On its own, with its styles inline:
+    nothing else of the app is kept on the device, and nothing of the lab's is in it. -#}
+<html lang="{{ prefs.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _("Can't reach MISTER PLIS") }}</title>
+  <style>
+    :root { color-scheme: light dark; --page: #f7f4ff; --surface: #ffffff; --ink: #2a2440; --ink-2: #5d5677;
+            --accent: #8b5cf6; --accent-ink: #ffffff; --line: #ece6f8; }
+    @media (prefers-color-scheme: dark) {
+      :root { --page: #15111f; --surface: #1e1930; --ink: #efeafb; --ink-2: #c4bcdc; --accent: #b59cff;
+              --accent-ink: #15111f; --line: #2f2847; }
+    }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+           box-sizing: border-box; background: var(--page); color: var(--ink);
+           font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 26rem; background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+           padding: 28px 24px; text-align: center; }
+    svg { width: 48px; height: 60px; }
+    h1 { font-size: 1.25rem; margin: 12px 0 8px; }
+    p { color: var(--ink-2); margin: 0 0 12px; }
+    a { display: inline-block; margin-top: 8px; padding: 10px 22px; border-radius: 999px; background: var(--accent);
+        color: var(--accent-ink); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 34 42" aria-hidden="true">
+    <defs><linearGradient id="egg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset=".55" stop-color="#f9a8d4"/><stop offset="1" stop-color="#93c5fd"/></linearGradient></defs>
+    <path d="M17 1.5C8.6 1.5 2 15 2 24.5 2 33.6 8.7 40.5 17 40.5S32 33.6 32 24.5C32 15 25.4 1.5 17 1.5z" fill="url(#egg)"/>
+  </svg>
+  <h1>{{ _("Can't reach MISTER PLIS") }}</h1>
+  <p>{{ _("This device can't reach the lab's server right now.") }}</p>
+  <p>{{ _("Connect to a network the server can be reached from (the lab's Wi-Fi, or the VPN your lab uses), then try again.") }}</p>
+  {#- an empty address: the page that was asked for, again (no script needed) #}
+  <a href="">{{ _("Try again") }}</a>
+</main>
+</body>
+</html>

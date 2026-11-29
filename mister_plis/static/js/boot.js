@@ -13,4 +13,10 @@
   };
   MP.applyTheme();
   mq.addEventListener("change", function () { if (MP.prefs.theme === "auto") MP.applyTheme(); });
+  // MISTER PLIS on a home screen (static/js/sw.js): browsers allow a service worker over HTTPS (or on localhost) only
+  if (MP.sw && window.isSecureContext && "serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register(MP.sw, { scope: "/" }).catch(function () {});
+    });
+  }
 })();

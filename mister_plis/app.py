@@ -178,7 +178,8 @@ async def settings_from_cookies(request: Request, call_next):
 
 # A server that isn't set up yet: its pages lead to the setup page (docs/LAB_SETUP_PLAN.md). The API, files and the
 # setup page itself don't, and "Skip for now" there lets the app run as it is.
-NOT_LED_TO_SETUP = ("/api/", "/static/", "/m/", "/i18n/", "/vendor/", "/setup", "/favicon")
+NOT_LED_TO_SETUP = ("/api/", "/static/", "/m/", "/i18n/", "/vendor/", "/setup", "/favicon", "/manifest.webmanifest",
+                    "/sw.js", "/offline")
 
 
 @app.middleware("http")
@@ -392,6 +393,38 @@ def i18n_js(language: str):
         raise HTTPException(404, tr("Unknown language"))
     body = "MP.i18n = " + json.dumps(catalog(language), ensure_ascii=False).replace("<", "\\u003c") + ";"
     return Response(body, media_type="application/javascript; charset=utf-8", headers={"Cache-Control": "public, max-age=604800"})
+
+
+# --- the app on a home screen (a PWA: docs/DEPLOY_LINUX.md, "On a phone") ------------------------------------------
+# Public (access.PUBLIC): a browser asks for the manifest without the person's sign-in. None of it is the lab's but its
+# name, which the sign-in page shows too.
+
+@app.get("/manifest.webmanifest")
+def web_manifest():
+    """What a phone or a computer needs to install MISTER PLIS as an app of its own (its name, icons, colours)."""
+    lab = backups.lab_name()
+    icons = [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+             {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+             {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+             {"src": "/static/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]
+    body = {"id": "/", "name": f"MISTER PLIS · {lab}" if lab else "MISTER PLIS", "short_name": "MISTER PLIS",
+            "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#f7f4ff",
+            "theme_color": "#f7f4ff", "icons": icons}
+    return Response(json.dumps(body, ensure_ascii=False), media_type="application/manifest+json",
+                    headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js")
+def service_worker():
+    """The service worker (static/js/sw.js), from the server's root so that it may answer for every page."""
+    return FileResponse(PKG / "static" / "js" / "sw.js", media_type="application/javascript; charset=utf-8",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/offline", response_class=HTMLResponse)
+def offline_page(request: Request):
+    """What the service worker keeps and shows when the server can't be reached: nothing of the lab's."""
+    return templates.TemplateResponse(request, "offline.html", {"prefs": from_cookies(request.cookies)})
 
 
 # --- feedback (button in the top bar; listed on /feedback) ----------------------------
