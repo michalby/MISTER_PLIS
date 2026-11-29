@@ -102,6 +102,15 @@ def _maintenance_loop():
     """Every 10 minutes: copy results that are due to the backup folder; every hour: delete old ones
     (except those still waiting for their backup)."""
     for n in range(10**9):
+        if settings.role == "client":  # a laptop: the server backs up what it sent; the laptop keeps its newest jobs
+            try:
+                if sync_client is not None:
+                    sync_client.retention()
+                jobs.uploads.cleanup(keep_days()[1] * DAY)
+            except Exception as e:  # pragma: no cover
+                print(f"cleanup failed: {e}", file=sys.stderr)
+            time.sleep(600)
+            continue
         try:
             backups.run()
         except Exception as e:  # pragma: no cover
@@ -131,7 +140,7 @@ def _auto_update_loop():  # pragma: no cover - a background thread
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if settings.fetch_tool_sources:
+    if settings.fetch_tool_sources and settings.role != "client":  # a laptop gets its tools from the lab's server
         await asyncio.to_thread(toolsources.ensure_bundled)  # the basic tools, on a server running from a git checkout
         await asyncio.to_thread(toolsources.ensure_cloned)  # the lab's tools repository the first time, say
         await asyncio.to_thread(toolsources.ensure_requirements)  # and the packages its tools need, once
@@ -143,6 +152,9 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=_maintenance_loop, daemon=True, name="maintenance").start()
     threading.Thread(target=_auto_update_loop, daemon=True, name="auto-update").start()
     modules.start_threads()
+    if sync_client is not None:
+        threading.Thread(target=sync_client.run_forever, daemon=True, name="sync").start()
+        sync_client.wake()
     yield
 
 
@@ -156,6 +168,67 @@ app = FastAPI(title="MISTER PLIS", version=__version__, lifespan=lifespan, redoc
 PUBLIC = [Depends(access.public_access)]  # signing in and out: no signed-in person needed
 SETTINGS = [Depends(access.settings_access)]
 WORK = [Depends(access.work_access)]
+
+# The sync with the laptops that run MISTER PLIS on their own (docs/CLIENT_PLAN.md): on the lab's server, the sync API
+# (mister_plis/sync/server.py); on a laptop (role = "client"), the sync engine (mister_plis/sync/client.py).
+from .sync import server as sync_server  # noqa: E402
+
+sync_svc = sync_server.setup(SimpleNamespace(jobs=jobs, accounts=lab_accounts, throttle=sign_in_throttle, backups=backups,
+                                             settings=settings, registry=registry, toolsources=toolsources, modules=modules,
+                                             printer=printer, uploads=uploads))
+if settings.role == "server":
+    sync_server.register(app, sync_svc)
+# On a laptop: the sync engine, woken whenever a job of this laptop finishes
+sync_client = None
+if settings.role == "client":
+    from .sync.client import SyncClient
+
+    sync_client = SyncClient(settings.data_path, settings.secrets_path, jobs)
+
+    def _on_save(rec: dict) -> None:
+        if rec.get("status") not in (*ACTIVE, "waiting") and sync_client is not None:
+            sync_client.wake()
+
+    jobs.store.on_save = _on_save
+
+
+LAUNCH_COOKIE = "mp_launch"
+
+
+@app.middleware("http")
+async def laptop_person(request: Request, call_next):
+    """On a laptop (role = "client"): the person is the one the laptop was paired as (their name on every job)."""
+    if sync_client is None:
+        return await call_next(request)
+    person = sync_client.state()["person"]
+    token = prefs_mod.signed_in_name.set(person.get("name") or None)
+    account_token = prefs_mod.signed_in_account.set(person.get("account", ""))
+    try:
+        return await call_next(request)
+    finally:
+        prefs_mod.signed_in_name.reset(token)
+        prefs_mod.signed_in_account.reset(account_token)
+
+
+@app.middleware("http")
+async def launched_here(request: Request, call_next):
+    """On a laptop, only the client app's own window may use the app (docs/CLIENT_PLAN.md §6): it is started with a
+    secret (MISTER_PLIS_LAUNCH_SECRET), which the window brings once in its address (?launch=…) and then as a cookie,
+    and the client app itself as a header (X-MP-Launch). Another program or user of the same computer has neither."""
+    secret = os.environ.get("MISTER_PLIS_LAUNCH_SECRET", "")
+    if settings.role != "client" or not secret or request.url.path == "/api/version":
+        return await call_next(request)
+    import hmac
+
+    given = request.query_params.get("launch")
+    if given is not None and hmac.compare_digest(given, secret):
+        r = RedirectResponse(request.url.remove_query_params("launch").path or "/", status_code=303)
+        r.set_cookie(LAUNCH_COOKIE, secret, httponly=True, samesite="strict", path="/")
+        return r
+    have = request.cookies.get(LAUNCH_COOKIE) or request.headers.get("x-mp-launch") or ""
+    if not hmac.compare_digest(have, secret):
+        return Response(tr("Open MISTER PLIS from its own app."), status_code=403, media_type="text/plain; charset=utf-8")
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -285,7 +358,7 @@ def _search_text(t) -> str:
     return " ".join(dict.fromkeys(words)).lower()
 
 
-templates.env.globals.update(icon=icon_svg, tone=lambda cat: sum(map(ord, cat.lower())) % 6, _=tr, _n=tn, _c=trc,
+templates.env.globals.update(client_role=settings.role == "client", icon=icon_svg, tone=lambda cat: sum(map(ord, cat.lower())) % 6, _=tr, _n=tn, _c=trc,
                              search_text=_search_text, langs=LANGS, unavailable=lambda tool: tool.unavailable_reason(), module_panels=modules.panels, module_shell=modules.shell,
                              module_scripts=lambda kind: modules.scripts(str(kind).strip()),
                              feedback_kinds=[(k, label, hint) for k, (label, hint) in FEEDBACK_KINDS.items()])
@@ -708,11 +781,14 @@ def api_accounts_rename(request: Request, body: dict = Body(default={})):
 
 @app.delete("/api/accounts", dependencies=SETTINGS)
 def api_accounts_remove(request: Request, body: dict = Body(default={})):
-    """Remove an account: its person can't sign in any more; their results stay, under their name."""
+    """Remove an account: its person can't sign in any more (nor sync a laptop); their results stay, under their name."""
+    acct = lab_accounts.get(str(body.get("name") or ""))
     try:
         lab_accounts.remove(str(body.get("name") or ""), access.current(request).name)
     except ToolError as e:
         return JSONResponse({"error": tr(str(e))}, status_code=422)
+    if acct and acct.get("id"):
+        sync_svc.devices.remove_account(account=acct["id"])
     return _accounts_info(request)
 
 
@@ -772,6 +848,121 @@ def plotly_js():
 
 
 # --- API: tools & jobs -------------------------------------------------------------
+
+
+# --- the laptop's own pages (role = "client"): its lab server, the sync ------------------------------------
+
+
+def _client():
+    if sync_client is None:
+        raise HTTPException(409, tr("This is the lab's server: laptops sync with it."))
+    return sync_client
+
+
+@app.get("/sync", response_class=HTMLResponse)
+def sync_page(request: Request):
+    if sync_client is None:
+        return page(request, "notfound.html", message=tr("This is the lab's server: laptops sync with it."))
+    return page(request, "sync.html", sync=sync_client.status())
+
+
+@app.get("/api/client/status")
+def api_client_status():
+    if sync_client is None:
+        return {"role": settings.role}
+    return {"role": "client", **sync_client.status()}
+
+
+@app.post("/api/client/pair", dependencies=WORK)
+async def api_client_pair(body: dict = Body(default={})):
+    client = _client()
+    try:
+        st = await asyncio.to_thread(client.pair, str(body.get("address") or ""), str(body.get("name") or ""),
+                                     str(body.get("password") or ""), str(body.get("device") or ""), platform.system())
+    except ToolError as e:
+        return JSONResponse({"error": tr(str(e))}, status_code=422)
+    client.wake()
+    return st
+
+
+@app.post("/api/client/unpair", dependencies=WORK)
+async def api_client_unpair():
+    client = _client()
+    await asyncio.to_thread(client.unpair)
+    return client.status()
+
+
+@app.post("/api/client/sync", dependencies=WORK)
+async def api_client_sync():
+    client = _client()
+    r = await asyncio.to_thread(client.sync_once)
+    if r.get("error"):
+        r["error"] = tr(r["error"])
+    return {**r, "status": client.status()}
+
+
+@app.get("/api/client/server-jobs")
+async def api_client_server_jobs(scope: str = "mine"):
+    """The person's (or the lab's) jobs on the server, while it is reachable."""
+    client = _client()
+    try:
+        rows = await asyncio.to_thread(client.lab_jobs, "lab" if scope == "lab" else "mine")
+    except Exception as e:
+        return JSONResponse({"error": tr("The lab's server can't be reached: {why}", why=str(e))}, status_code=503)
+    here = {j.id for j in jobs.recent(10**9)}
+    return {"jobs": [{**r, "here": r["id"] in here} for r in rows]}
+
+
+@app.post("/api/client/bring", dependencies=WORK)
+async def api_client_bring(body: dict = Body(default={})):
+    client = _client()
+    try:
+        ok = await asyncio.to_thread(client.bring, str(body.get("id") or ""))
+    except Exception as e:
+        return JSONResponse({"error": tr("The lab's server can't be reached: {why}", why=str(e))}, status_code=503)
+    return {"ok": ok}
+
+
+@app.post("/api/client/settings", dependencies=WORK)
+def api_client_settings(body: dict = Body(default={})):
+    """How much this laptop keeps: the newest N jobs, at most so many GB (docs/CLIENT_PLAN.md §1)."""
+    client = _client()
+    changes = {}
+    for key, low, high in (("keep_jobs", 10, 5000), ("keep_gb", 1, 2000)):
+        if key in body:
+            try:
+                v = int(body[key])
+            except (TypeError, ValueError):
+                v = -1
+            if not low <= v <= high:
+                return JSONResponse({"error": tr("Choose a number from {low} to {high}.", low=low, high=high)}, status_code=422)
+            changes[key] = v
+    client.update(**changes)
+    return client.status()
+
+
+@app.post("/api/client/pin", dependencies=WORK)
+def api_client_pin(body: dict = Body(default={})):
+    """Keep a job on this laptop whatever its age (or stop keeping it)."""
+    client = _client()
+    jid = str(body.get("id") or "")
+    with client.state_lock:
+        st = client.state()
+        pinned = [p for p in st["pinned"] if p != jid] + ([jid] if body.get("pinned") else [])
+        st["pinned"] = pinned
+        client.save(st)
+    return {"pinned": jid in pinned}
+
+
+@app.post("/api/client/quit", dependencies=WORK)
+def api_client_quit(body: dict = Body(default={})):
+    """The client app closes MISTER PLIS (it waits for running jobs unless ``force``)."""
+    _client()
+    running = [j for j in jobs.active() if j.record]
+    if running and not body.get("force"):
+        return JSONResponse({"error": tr("A job is still running."), "running": len(running)}, status_code=409)
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return {"ok": True}
 
 
 @app.get("/api/version")
@@ -1897,4 +2088,6 @@ modules.load(app, settings.enabled_modules(), _Services(), settings.storage_path
 lab = labsetup.LabSetup(settings.data_path, backups=backups, printer=printer, toolsources=toolsources, modules=modules,
                         registry=registry, jobs_count=lambda: len(jobs.recent(10**9)), updater=updater, storage=storage)
 lab.apply_pending_modules()  # a lab file's [module.<id>] tables that waited for their module
+if settings.role == "client" and labsetup.is_new():
+    lab.skip("")  # a laptop has no setup of its own: what it needs comes from the lab's server (/sync)
 

@@ -1,0 +1,375 @@
+"""The sync API on the lab's server: ``/api/sync/v1/`` (docs/CLIENT_PLAN.md §4.7).
+
+A laptop pairs once (``pair``: its person's name and password → a device token), then asks what changed (``changes``),
+downloads its person's jobs (``jobs/<id>``, ``jobs/<id>/files/…``), sends its own (``uploads`` in pieces, then
+``jobs/<id>/commit``), sends jobs for the server to run (``remote-jobs``), gets the tool sources (``tools``) and the
+modules' data (``modules/<id>/…``). Every route but ``hello`` and ``pair`` needs the device's token
+(``access.sync_access``); a device may do its person's everyday work, never change the lab's settings.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import tarfile
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+from fastapi import Body, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+from .. import access
+from ..errors import ToolError
+from ..i18n import tr
+from ..jobformat import to_v1
+from ..jobs import ACTIVE, _valid_id
+from ..jobstore import write_json
+from . import SYNC_API, manifest
+from .devices import Devices
+from .journal import Journal
+
+PREFIX = "/api/sync/v1"
+SYNC = [Depends(access.sync_access)]
+PUBLIC = [Depends(access.public_access)]
+CHUNK_MAX = 64 * 1024 * 1024  # the largest piece of an upload one request may carry
+INCOMING_DAYS = 7  # an upload never used is removed after this
+
+
+class Incoming:
+    """Files a laptop is sending, in pieces: ``<data>/sync/incoming/<id>/`` holds ``meta.json`` and ``data``."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.lock = threading.Lock()
+
+    def _dir(self, uid: str) -> Path:
+        if not re.fullmatch(r"[a-f0-9]{24}", uid or ""):
+            raise HTTPException(404, tr("No such upload."))
+        return self.root / uid
+
+    def meta(self, uid: str) -> dict:
+        try:
+            return json.loads((self._dir(uid) / "meta.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise HTTPException(404, tr("No such upload.")) from None
+
+    def start(self, device: dict, name: str, size: int, sha256: str, limit: int) -> dict:
+        if not isinstance(size, int) or size < 0 or not re.fullmatch(r"[0-9a-f]{64}", sha256 or ""):
+            raise HTTPException(422, tr("An upload needs its size and SHA-256."))
+        if size > limit:
+            raise HTTPException(413, tr("This file is larger than the lab allows ({mb} MB).", mb=limit // (1024 * 1024)))
+        uid = secrets.token_hex(12)
+        d = self.root / uid
+        d.mkdir(parents=True)
+        (d / "data").touch()
+        meta = {"id": uid, "device": device["id"], "name": str(name or "")[:200], "size": size, "sha256": sha256,
+                "started": time.time(), "done": size == 0 and sha256 == manifest.sha256(d / "data")}
+        write_json(d / "meta.json", meta)
+        return self.state(uid, device)
+
+    def state(self, uid: str, device: dict) -> dict:
+        meta = self.meta(uid)
+        if meta.get("device") != device["id"]:
+            raise HTTPException(404, tr("No such upload."))
+        offset = (self._dir(uid) / "data").stat().st_size
+        return {"id": uid, "offset": offset, "size": meta["size"], "done": bool(meta.get("done"))}
+
+    def append(self, uid: str, device: dict, offset: int, chunk: bytes) -> dict:
+        with self.lock:
+            st = self.state(uid, device)
+            if st["done"]:
+                return st
+            if offset != st["offset"]:
+                return JSONResponse({**st, "error": "offset"}, status_code=409)
+            if offset + len(chunk) > st["size"]:
+                raise HTTPException(422, tr("More data than the upload said."))
+            d = self._dir(uid)
+            with (d / "data").open("ab") as f:
+                f.write(chunk)
+            st = self.state(uid, device)
+            if st["offset"] == st["size"]:
+                meta = self.meta(uid)
+                if manifest.sha256(d / "data") != meta["sha256"]:
+                    (d / "data").write_bytes(b"")  # start this file again
+                    raise HTTPException(422, tr("The file arrived damaged; it is sent again."))
+                meta["done"] = True
+                write_json(d / "meta.json", meta)
+                st["done"] = True
+            return st
+
+    def take(self, uid: str, device: dict, size: int, sha256: str) -> Path:
+        """The finished upload's file, if it is the one described."""
+        st = self.state(uid, device)
+        meta = self.meta(uid)
+        if not st["done"] or meta["size"] != size or meta["sha256"] != sha256:
+            raise HTTPException(422, tr("A file of this job hasn't arrived whole yet."))
+        return self._dir(uid) / "data"
+
+    def remove(self, uid: str) -> None:
+        shutil.rmtree(self._dir(uid), ignore_errors=True)
+
+    def cleanup(self) -> None:
+        cutoff = time.time() - INCOMING_DAYS * 86400
+        for d in self.root.iterdir() if self.root.is_dir() else []:
+            try:
+                if d.stat().st_mtime < cutoff:
+                    shutil.rmtree(d, ignore_errors=True)
+            except OSError:
+                pass
+
+
+def person_of(request: Request) -> access.Person:
+    return access.current(request)
+
+
+def setup(svc: SimpleNamespace) -> SimpleNamespace:
+    """The server's sync parts: ``svc`` holds the app's services (jobs, accounts, backups, registry, toolsources,
+    modules, settings…). Returns them with ``devices``, ``journal`` and ``incoming`` added."""
+    svc.devices = Devices(svc.settings.secrets_path)
+    svc.journal = Journal(svc.settings.data_path)
+    svc.incoming = Incoming(svc.settings.data_path / "sync" / "incoming")
+    svc.jobs.store.on_save = lambda rec: svc.journal.add("job", str(rec.get("id") or ""), str(rec.get("account") or ""),
+                                                        str(rec.get("user") or ""))
+    access.lookup_device = svc.devices.lookup
+    access.account_of = lambda account_id: svc.accounts.by_id(account_id) if svc.accounts.any() else None
+    return svc
+
+
+def is_mine(job, person: access.Person) -> bool:
+    """A job of the device's person: by account (with accounts), else by name."""
+    if person.account:
+        return job.account == person.account
+    return bool(person.name) and job.user == person.name
+
+
+def register(app, svc: SimpleNamespace) -> None:
+    jobs = svc.jobs
+
+    def mine_entry(person):
+        def mine(e: dict) -> bool:
+            if e["kind"] != "job":
+                return True
+            return e.get("account") == person.account if person.account else e.get("user") == person.name
+        return mine
+
+    def job_or_404(job_id: str):
+        job = jobs.get(job_id)
+        if job is None or not job.record:
+            raise HTTPException(404, tr("Job not found (it may have been cleaned up)"))
+        return job
+
+    @app.get(f"{PREFIX}/hello")
+    def hello():
+        from .. import __version__, labsetup, updater
+        from ..formats import READS, WRITES
+
+        return {"sync_api": SYNC_API, "version": __version__, "commit": updater.RUNNING.get("commit", ""),
+                "instance_id": labsetup.read_state().get("instance", {}).get("id", ""), "lab_name": svc.backups.lab_name(),
+                "accounts": svc.accounts.any(), "formats": WRITES, "reads": READS, "seq": svc.journal.seq,
+                "names": [*svc.backups.settings().server_names, *svc.settings.server_name_list()]}
+
+    @app.post(f"{PREFIX}/pair", dependencies=PUBLIC)
+    async def pair(request: Request, body: dict = Body(default={})):
+        """A laptop asks to sync: its person's name and password (with accounts), and its own name."""
+        name, password = str(body.get("name") or ""), str(body.get("password") or "")
+        ip = access.where(request)
+        keys = (f"ip:{ip}", "name:" + " ".join(name.split()).casefold())
+        if svc.accounts.any():
+            if svc.throttle.blocked(*keys):
+                return JSONResponse({"error": tr("Too many tries. Wait a quarter of an hour, or ask an admin to reset your password.")},
+                                    status_code=429)
+            acct = await asyncio.to_thread(svc.accounts.verify, name, password)
+            if acct is None:
+                await asyncio.sleep(svc.throttle.failed(*keys))
+                svc.accounts.audit(name, "pairing a computer failed", ip)
+                return JSONResponse({"error": tr("Wrong name or password.")}, status_code=401)
+            svc.throttle.succeeded(*keys)
+            person, account, role = acct["name"], acct.get("id", ""), acct["role"]
+        else:  # a server without accounts is open to everyone on its network: the name is enough
+            person, account, role = " ".join(name.split())[:60], "", "member"
+            if not person:
+                return JSONResponse({"error": tr("Give your name, as it appears on your results.")}, status_code=422)
+        try:
+            token, device = svc.devices.add(str(body.get("device") or ""), person, account, role, str(body.get("platform") or ""))
+        except ToolError as e:
+            return JSONResponse({"error": tr(str(e))}, status_code=422)
+        svc.accounts.audit(person, f"paired the computer {device['name']}", ip)
+        from .. import labsetup
+
+        return {"token": token, "device": device, "person": {"name": person, "account": account, "role": role},
+                "instance_id": labsetup.read_state().get("instance", {}).get("id", ""), "seq": svc.journal.seq}
+
+    @app.get(f"{PREFIX}/me", dependencies=SYNC)
+    def me(request: Request):
+        return {"device": request.scope.get("mp_device"), "person": vars(person_of(request))}
+
+    @app.post(f"{PREFIX}/unpair", dependencies=SYNC)
+    def unpair(request: Request):
+        dev = request.scope.get("mp_device") or {}
+        svc.devices.remove(dev.get("id", ""))
+        svc.accounts.audit(dev.get("person", ""), f"removed the computer {dev.get('name', '')}", access.where(request))
+        return {"ok": True}
+
+    @app.get(f"{PREFIX}/changes", dependencies=SYNC)
+    def changes(request: Request, since: int = 0, limit: int = 500):
+        return svc.journal.since(since, mine_entry(person_of(request)), max(1, min(limit, 2000)))
+
+    @app.get(f"{PREFIX}/jobs", dependencies=SYNC)
+    def job_list(request: Request, scope: str = "mine", limit: int = 100):
+        """The person's jobs (``mine``), or the lab's (``lab``: the list only, C1), newest first."""
+        person = person_of(request)
+        rows = [j.summary_dict() | {"account": j.account, "device": j.device}
+                for j in jobs.recent(10**9) if j.status != "waiting" and (scope == "lab" or is_mine(j, person))]
+        return {"jobs": rows[:max(1, min(limit, 5000))], "seq": svc.journal.seq}
+
+    @app.get(f"{PREFIX}/jobs/{{job_id}}", dependencies=SYNC)
+    def job_detail(job_id: str):
+        job = job_or_404(job_id)
+        rec = svc.jobs.store.read(job_id) or {}
+        out = {"record": rec, "active": job.status in ACTIVE}
+        if job.status not in ACTIVE:
+            out["manifest"] = manifest.build(job.workdir, job_id)
+        return out
+
+    @app.get(f"{PREFIX}/jobs/{{job_id}}/files/{{rel:path}}", dependencies=SYNC)
+    def job_file(job_id: str, rel: str):
+        job = job_or_404(job_id)
+        rel = manifest.safe_path(rel)
+        p = jobs.file_path(job, rel) if rel else None
+        if p is None:
+            raise HTTPException(404, tr("File not found"))
+        return FileResponse(p, media_type="application/octet-stream")  # answers Range: a broken download resumes
+
+    @app.post(f"{PREFIX}/uploads", dependencies=SYNC)
+    def upload_start(request: Request, body: dict = Body(default={})):
+        dev = request.scope["mp_device"]
+        return svc.incoming.start(dev, str(body.get("name") or ""), body.get("size"), str(body.get("sha256") or ""),
+                                  svc.backups.max_upload_bytes())
+
+    @app.get(f"{PREFIX}/uploads/{{uid}}", dependencies=SYNC)
+    def upload_state(request: Request, uid: str):
+        return svc.incoming.state(uid, request.scope["mp_device"])
+
+    @app.put(f"{PREFIX}/uploads/{{uid}}", dependencies=SYNC)
+    async def upload_piece(request: Request, uid: str, offset: int = 0):
+        chunk = b""
+        async for part in request.stream():
+            chunk += part
+            if len(chunk) > CHUNK_MAX:
+                raise HTTPException(413, tr("Send the file in smaller pieces."))
+        return await asyncio.to_thread(svc.incoming.append, uid, request.scope["mp_device"], offset, chunk)
+
+    @app.post(f"{PREFIX}/jobs/{{job_id}}/commit", dependencies=SYNC)
+    def commit(request: Request, job_id: str, body: dict = Body(default={})):
+        """A laptop's finished job: its record and its files (already uploaded). Checked, then put in place whole."""
+        dev, person = request.scope["mp_device"], person_of(request)
+        if not _valid_id(job_id) or job_id.startswith("."):
+            raise HTTPException(422, tr("That isn't a job's id."))
+        have = jobs.get(job_id)
+        if have is not None:
+            if is_mine(have, person):
+                return {"received": True, "already": True}
+            raise HTTPException(409, tr("A job with that id is here already."))
+        rec = body.get("record") if isinstance(body.get("record"), dict) else {}
+        if rec.get("id") != job_id or rec.get("status") in (*ACTIVE, "waiting"):
+            raise HTTPException(422, tr("Only a finished job can be sent."))
+        files = body.get("files") if isinstance(body.get("files"), list) else []
+        listed = []
+        for f in files:
+            rel = manifest.safe_path(f.get("path") if isinstance(f, dict) else "")
+            if rel is None:
+                raise HTTPException(422, tr("A file of this job has a path it may not have."))
+            listed.append({"path": rel, "size": f.get("size"), "sha256": f.get("sha256"), "upload": str(f.get("upload") or "")})
+        part = jobs.root / f".{job_id}.sync-partial"
+        shutil.rmtree(part, ignore_errors=True)
+        try:
+            for f in listed:
+                src = svc.incoming.take(f["upload"], dev, f["size"], f["sha256"])
+                dest = part / f["path"]
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dest)
+            part.mkdir(parents=True, exist_ok=True)
+            problem = manifest.check(part, listed)
+            if problem:
+                raise HTTPException(422, tr("A file of this job arrived damaged: {what}", what=problem))
+            # who ran it is the device's person, whatever the record says; its backup is this server's own business
+            rec = to_v1({**rec, "account": person.account, "user": person.name or rec.get("user") or "",
+                         "device": dev["name"], "backed_up": None})
+            write_json(part / "job.json", rec)
+            part.rename(jobs.root / job_id)
+        except BaseException:
+            shutil.rmtree(part, ignore_errors=True)
+            raise
+        jobs.adopt(job_id)
+        for f in listed:
+            svc.incoming.remove(f["upload"])
+        return {"received": True}
+
+    # ---- Settings → People → Devices: the person's own computers (an admin sees everyone's) ----
+    @app.get("/api/devices")
+    def device_list(request: Request):
+        person = access.current(request)
+        if person.role == "admin":
+            return {"devices": svc.devices.list()}
+        return {"devices": svc.devices.list(account=person.account) if person.account else svc.devices.list(person=person.name)}
+
+    @app.delete("/api/devices/{device_id}", dependencies=[Depends(access.work_access)])
+    def device_remove(request: Request, device_id: str):
+        person = access.current(request)
+        dev = next((d for d in svc.devices.list() if d["id"] == device_id), None)
+        if dev is None:
+            raise HTTPException(404, tr("No such computer."))
+        own = dev.get("account") == person.account if person.account else dev.get("person") == person.name
+        if not own and person.role != "admin":
+            raise HTTPException(403, tr("Only someone who may change the lab's settings can do this."))
+        svc.devices.remove(device_id)
+        svc.accounts.audit(person.name, f"removed the computer {dev['name']} of {dev['person']}", access.where(request))
+        return {"ok": True}
+
+
+def tar_folder(folder: Path, skip=(".git", "__pycache__")) -> bytes:
+    """A folder as a .tar.gz (what a laptop unpacks into its own copy), without git's own files."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for p in sorted(folder.rglob("*")):
+            rel = p.relative_to(folder)
+            if any(part in skip for part in rel.parts) or p.is_symlink():
+                continue
+            if p.is_file():
+                tar.add(p, arcname=rel.as_posix(), recursive=False)
+    return buf.getvalue()
+
+
+def untar_into(data: bytes, dest: Path) -> None:
+    """Unpack a snapshot into a new folder beside ``dest``, then switch: the old copy is replaced only once the new
+    one is whole. Paths that would leave the folder are refused."""
+    part = dest.with_name(dest.name + ".sync-partial")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        for m in tar.getmembers():
+            rel = Path(m.name)
+            if rel.is_absolute() or ".." in rel.parts or not (m.isfile() or m.isdir()):
+                continue
+            target = part / rel
+            if m.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            src = tar.extractfile(m)
+            if src is not None:
+                with target.open("wb") as f:
+                    shutil.copyfileobj(src, f)
+    old = dest.with_name(dest.name + ".sync-old")
+    shutil.rmtree(old, ignore_errors=True)
+    if dest.exists():
+        os.replace(dest, old)
+    os.replace(part, dest)
+    shutil.rmtree(old, ignore_errors=True)

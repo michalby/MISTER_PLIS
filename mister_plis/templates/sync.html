@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{#- A laptop's own page (role = "client"): the lab's server it syncs with, what waits to be sent, how much it keeps,
+    and the person's jobs on the server (mister_plis/sync/client.py, static/js/sync.js). -#}
+{% block title %}{{ _("Lab server") }} · MISTER PLIS{% endblock %}
+{% block page %}sync{% endblock %}
+{% block crumbs %}<span class="here">{{ _("Lab server") }}</span>{% endblock %}
+{% block content %}
+<div class="sync-page">
+<header class="page-head">
+  <h1>{{ _("The lab's server") }}</h1>
+  <p class="lede">{{ _("This computer runs the tools on its own, with or without a network. Whenever it reaches the lab's server, it sends the jobs it ran and brings yours from the server; tools that need the server run there.") }}</p>
+</header>
+
+<section class="panel" id="sync-status">
+  <div class="panel-head"><h2>{{ icon("sync", 18) }} {{ _("Sync") }}</h2><span class="muted" id="sync-when"></span></div>
+  <div class="sync-body">
+    <p id="sync-line" class="sync-line"></p>
+    <p id="sync-error" class="sync-error" hidden></p>
+    <div class="sync-actions">
+      <button type="button" class="btn" id="sync-now">{{ _("Sync now") }}</button>
+      <button type="button" class="btn btn-ghost" id="sync-unpair" hidden>{{ _("Stop syncing") }}</button>
+    </div>
+  </div>
+</section>
+
+<section class="panel" id="sync-pair" hidden>
+  <div class="panel-head"><h2>{{ icon("sync", 18) }} {{ _("Connect to the lab's server") }}</h2></div>
+  <form class="sync-form" id="pair-form">
+    <label class="field"><span class="field-label">{{ _("The server's address") }}</span>
+      <div class="control"><input type="text" name="address" required placeholder="{{ _('e.g. https://labserver.tail1234.ts.net or 192.168.1.20:8000') }}"></div></label>
+    <label class="field"><span class="field-label">{{ _("Your name") }}</span>
+      <div class="control"><input type="text" name="name" required autocomplete="username" placeholder="{{ _('as on the lab server, e.g. Anna Kowalska') }}"></div></label>
+    <label class="field"><span class="field-label">{{ _("Your password") }}</span>
+      <div class="control"><input type="password" name="password" autocomplete="current-password" placeholder="{{ _('if the lab server has accounts') }}"></div></label>
+    <label class="field"><span class="field-label">{{ _("This computer's name") }}</span>
+      <div class="control"><input type="text" name="device" required maxlength="60" placeholder="{{ _('e.g. Anna’s MacBook') }}"></div></label>
+    <div><button type="submit" class="btn">{{ _("Connect") }}</button></div>
+  </form>
+</section>
+
+<section class="panel" id="sync-keep">
+  <div class="panel-head"><h2>{{ icon("folder", 18) }} {{ _("What this computer keeps") }}</h2></div>
+  <p class="panel-text">{{ _("Your newest jobs stay here; older ones stay on the lab's server (and in its backup), and come back when you open them. A job not yet sent, or one you pin, always stays.") }}</p>
+  <form class="sync-form" id="keep-form">
+    <label class="field"><span class="field-label">{{ _("Jobs kept here") }}</span>
+      <div class="control"><input type="number" name="keep_jobs" min="10" max="5000" value="{{ sync.keep_jobs }}"></div></label>
+    <label class="field"><span class="field-label">{{ _("At most (GB)") }}</span>
+      <div class="control"><input type="number" name="keep_gb" min="1" max="2000" value="{{ sync.keep_gb }}"></div></label>
+    <div><button type="submit" class="btn btn-small">{{ _("Save") }}</button></div>
+  </form>
+</section>
+
+<section class="panel" id="sync-jobs" hidden>
+  <div class="panel-head">
+    <h2>{{ icon("clock", 18) }} {{ _("Your jobs on the lab's server") }}</h2>
+    <div class="seg" id="sync-scope" role="radiogroup">
+      <button type="button" role="radio" aria-checked="true" class="active" data-scope="mine">{{ _("Yours") }}</button>
+      <button type="button" role="radio" aria-checked="false" data-scope="lab">{{ _("The whole lab's") }}</button>
+    </div>
+  </div>
+  <div id="sync-job-list"><div class="muted">{{ _("Loading…") }}</div></div>
+</section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/sync.js?v={{ asset_v }}"></script>{% endblock %}

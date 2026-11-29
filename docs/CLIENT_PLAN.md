@@ -1,6 +1,6 @@
 # The client app: MISTER PLIS on a laptop, synced with the lab's server
 
-*29 November 2026, written at 0.24.0. A plan, nothing of it built yet. It changes one decision of
+*29 November 2026, written at 0.24.0; the decisions are in §9. It changes one decision of
 [FINAL_VERSION.md](FINAL_VERSION.md) §1 ("one computer", 0.19.0): the lab still has **one server**, but people may also
 run MISTER PLIS **on their own Mac or Windows laptop**, offline, and the laptop syncs with the server whenever it can
 reach it. The server never runs jobs on anyone's laptop, and it never connects to one: only laptops connect to it,
@@ -329,7 +329,7 @@ Each phase is usable on its own, and each ends with the tests passing on macOS a
 | **1** | both | `role = "client"`; devices and pairing; `hello`, `changes`, the job manifest and download; tools from the server; the shell for **macOS** (Tauri: setup, channel, code download and install, window, start/stop) | a Mac laptop runs the lab's tools offline and shows the person's jobs from the server |
 | **2** | both | laptop → server: resumable uploads, `commit`, ids with the device's name, the laptop's limits, *Remove from this laptop*; the shell for **Windows** (installer, WebView2, Credential Manager) | everything run on a laptop reaches the server and the NAS; Windows works |
 | **3** | both | **jobs on the server**: the per-tool setting, *Waiting for the server*, `remote-jobs`, results coming back, the notification | Blender from a laptop, offline-first |
-| **4** | both | `Module.sync`; the notebook's snapshot; the inventory's snapshot and operations with conflicts | the notebook and the reagents offline, edits included |
+| **4** | both | `Module.sync`; the notebook's snapshot; the inventory's snapshot and operations with conflicts; label prints sent to the server (C3) | the notebook and the reagents offline, edits included |
 | **5** | shell | tray/menu bar status, *Sync now*, Bonjour, start at login, *Go back*, the coworkers' install page | ready to hand to other people |
 | **6** | both | the cloud-folder route (§7) | sync without reaching the server |
 
@@ -338,17 +338,17 @@ folder) to the server's `TestClient` in one pytest run: pairing, a job each way,
 conflict, a laptop on an older `SYNC_API`. Frozen fixtures in `tests/fixtures/sync_v1/`. The shell gets its own tests
 in its repository (setup, update and rollback against a local copy of the code).
 
-## 9. Open questions
+## 9. Decisions (29 November 2026, the owner)
 
-| # | Question | Suggested answer |
+| # | Question | Decided |
 |---|---|---|
-| C1 | Which jobs come to a laptop: the person's own, or the whole lab's? | the person's own; the lab's list (no files) on demand while reachable |
-| C2 | Tools that need a program the laptop may lack (Blender, a converter): bundle the program, or run them on the server? | on the server (automatic from `needs`); bundle nothing at first |
-| C3 | Printing reagent labels from a laptop | directly to the printer when the laptop is on the lab's network (as the server does); otherwise sent as an operation for the server to print |
-| C4 | Reagent edits offline from phase 4, or read-only at first? | read-only in the first release of phase 4, edits a version later |
-| C5 | The laptop on the branch it chose, or always on the server's version? | the chosen branch, and the sync blocks only on a different `SYNC_API` |
-| C6 | Tauri or pywebview for the shell | Tauri (§3.2) |
-| C7 | The largest file a laptop may send for a server job | the lab's upload limit (Settings → Jobs & backup), as on the pages |
-| C8 | The client repository's licence | GNU GPL v3.0 or later, as MISTER PLIS |
-| C9 | Which cloud storage for phase 6 | the one the university allows (§7) |
-| C10 | Intel Macs | build both (`x86_64` and `aarch64` Python; Tauri builds a universal app) |
+| C1 | Which jobs come to a laptop | **the person's own**, with their files; the lab's list (no files) while the server is reachable |
+| C2 | Tools that need a program the laptop may lack | **run on the server**, chosen automatically from the tool's `needs`; nothing bundled |
+| C3 | Printing reagent labels from a laptop | **always through the server**: the laptop sends the print as an operation, the server prints |
+| C4 | Reagent edits offline | **editable offline from the start**, with *keep yours / keep theirs* on a conflict |
+| C5 | Which version a laptop runs | **the branch chosen at setup** (beta or stable); the sync pauses only on a different `SYNC_API` |
+| C6 | The shell's technology | **Tauri 2** |
+| C7 | The largest file a laptop may send | the lab's upload limit (Settings → Jobs & backup) |
+| C8 | The client repository's licence | GNU GPL v3.0 or later; the repository is `michalby/MISTER_PLIS-client` |
+| C9 | Cloud storage for phase 6 | later, the one the university allows |
+| C10 | Which laptops | **Apple Silicon and Intel Macs** (a universal app), **Windows x64** |

@@ -1,0 +1,509 @@
+"""The sync engine on a laptop (``role = "client"``; docs/CLIENT_PLAN.md §4).
+
+The laptop always starts the sync, and only when it can reach the lab's server: it sends the jobs it ran (their files
+in pieces that resume after a broken connection, then the record), sends the jobs it keeps for the server to run, takes
+in its person's jobs from the server, and keeps the newest :attr:`keep_jobs` of them. The steps of the tool sources and
+the modules join in through :attr:`SyncClient.steps`.
+
+What it remembers is in ``<data>/sync/client.json`` (FORMATS.md §19); the device's token in
+``<instance>/secrets/sync-token.json``, readable by this computer's user only.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+from urllib.parse import urlsplit
+
+from ..accounts import _write_private
+from ..errors import ToolError
+from ..jobs import ACTIVE, WAITING, _valid_id
+from ..jobstore import folder_size, write_json
+from . import SYNC_API, manifest
+
+PREFIX = "/api/sync/v1"
+FORMAT = 1
+CHUNK = 8 * 1024 * 1024  # the size of each piece of an upload
+INTERVAL = 120  # seconds between syncs while nothing asks for one sooner
+
+
+class Offline(Exception):
+    """The lab's server can't be reached (no network, not the lab's network, the server is off)."""
+
+
+def http_connect(address: str, token: str | None):
+    """An HTTP client for the server at ``address`` (tests pass FastAPI's TestClient instead)."""
+    import httpx
+
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return httpx.Client(base_url=address, headers=headers, timeout=httpx.Timeout(30.0, read=300.0), follow_redirects=False)
+
+
+def clean_address(text: str) -> str:
+    """``labserver:8000`` → ``http://labserver:8000``; an address with a path or a user name is refused."""
+    text = str(text or "").strip().rstrip("/")
+    if not text:
+        raise ToolError("Type the lab server's address, e.g. https://labserver.tail1234.ts.net or http://192.168.1.20:8000.")
+    if "://" not in text:
+        text = "http://" + text
+    parts = urlsplit(text)
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.path not in ("", "/"):
+        raise ToolError("That isn't a server's address (e.g. http://192.168.1.20:8000).")
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+class SyncClient:
+    def __init__(self, data_path: Path, secrets_path: Path, jobs, *, connect: Callable = http_connect,
+                 interval: float = INTERVAL):
+        self.dir = data_path / "sync"
+        self.state_file = self.dir / "client.json"
+        self.token_file = secrets_path / "sync-token.json"
+        self.jobs = jobs
+        self.connect = connect
+        self.interval = interval
+        self.lock = threading.Lock()  # one sync at a time
+        self.state_lock = threading.RLock()
+        self.wake_event = threading.Event()
+        self.steps: list[Callable] = []  # (phase "push"/"pull", conn, client) → None: tools, remote jobs, modules
+        self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
+        self.busy = False
+        self._apply_device()
+
+    # ---- what the laptop remembers ----
+    def state(self) -> dict:
+        with self.state_lock:
+            try:
+                d = json.loads(self.state_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                d = {}
+            if not isinstance(d, dict):
+                d = {}
+            d.setdefault("format", FORMAT)
+            for k, v in (("server", {}), ("device", {}), ("person", {}), ("sent", {}), ("pulled", {}), ("uploads", {}),
+                         ("pinned", []), ("keep_jobs", 100), ("keep_gb", 20), ("cursor", None), ("last_sync", None),
+                         ("last_ok", None), ("last_error", ""), ("tool_where", {}), ("remote", {})):
+                d.setdefault(k, v)
+            return d
+
+    def save(self, d: dict) -> None:
+        with self.state_lock:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            write_json(self.state_file, d)
+
+    def update(self, **changes) -> dict:
+        with self.state_lock:
+            d = self.state()
+            d.update(changes)
+            self.save(d)
+            return d
+
+    def _token(self) -> str:
+        try:
+            return str(json.loads(self.token_file.read_text(encoding="utf-8")).get("token") or "")
+        except (OSError, ValueError, AttributeError):
+            return ""
+
+    @property
+    def paired(self) -> bool:
+        return bool(self._token() and self.state()["server"].get("address"))
+
+    @property
+    def device_name(self) -> str:
+        return str(self.state()["device"].get("name") or "")
+
+    def _apply_device(self) -> None:
+        """The jobs this laptop runs carry its name, and its short name in their ids (docs/CLIENT_PLAN.md §4.4)."""
+        dev = self.state()["device"]
+        self.jobs.device_name = str(dev.get("name") or "")
+        self.jobs.device_short = str(dev.get("short") or "")
+
+    # ---- talking to the server ----
+    @staticmethod
+    def _answer(r) -> dict:
+        try:
+            body = r.json()
+        except ValueError:
+            body = {}
+        if r.status_code == 401 and not body.get("error"):
+            raise ToolError("This computer isn't paired with the lab's server (or was removed). Pair it again.")
+        if r.status_code >= 400:
+            err = body.get("error") or body.get("detail") or f"HTTP {r.status_code}"
+            raise ToolError(str(err))
+        return body if isinstance(body, dict) else {}
+
+    def _call(self, c, method: str, path: str, **kw) -> dict:
+        try:
+            r = c.request(method, PREFIX + path, **kw)
+        except Exception as e:  # httpx's connection errors, timeouts, refused connections
+            if isinstance(e, ToolError):
+                raise
+            raise Offline(str(e)) from e
+        return self._answer(r)
+
+    def _open(self):
+        """A connection to the server at the first of its addresses that answers, after checking it is the same
+        server, speaking the same sync."""
+        st = self.state()
+        token = self._token()
+        addresses = [st["server"].get("address")] + [a for a in st["server"].get("addresses", []) if a != st["server"].get("address")]
+        last: Exception | None = None
+        for address in [a for a in addresses if a]:
+            c = self.connect(address, token)
+            try:
+                hello = self._call(c, "GET", "/hello")
+            except Offline as e:
+                last = e
+                _close(c)
+                continue
+            if hello.get("sync_api") != SYNC_API:
+                _close(c)
+                raise ToolError(f"The lab's server syncs in another way (version {hello.get('sync_api')}, this computer "
+                                f"{SYNC_API}): update {'this app' if (hello.get('sync_api') or 0) > SYNC_API else 'the server'}.")
+            if st["server"].get("instance_id") and hello.get("instance_id") != st["server"]["instance_id"]:
+                _close(c)
+                raise ToolError("Another server answers at this address, not the lab's server this computer was paired with.")
+            return c, hello
+        raise Offline(str(last or "no address"))
+
+    # ---- pairing ----
+    def pair(self, address: str, name: str, password: str, device: str, platform: str = "") -> dict:
+        address = clean_address(address)
+        c = self.connect(address, None)
+        try:
+            hello = self._call(c, "GET", "/hello")
+            if hello.get("sync_api") != SYNC_API:
+                raise ToolError("The lab's server syncs in another way: update this app or the server first.")
+            r = self._call(c, "POST", "/pair", json={"name": name, "password": password, "device": device, "platform": platform})
+        except Offline as e:
+            raise ToolError(f"The lab's server can't be reached at {address}: {e}") from e
+        finally:
+            _close(c)
+        _write_private(self.token_file, {"token": r["token"], "address": address})
+        st = self.state()
+        same = st["server"].get("instance_id") == r.get("instance_id")
+        st.update(server={"address": address, "addresses": [address], "instance_id": r.get("instance_id", ""),
+                          "lab_name": hello.get("lab_name", "")},
+                  device=r["device"], person=r["person"], last_error="")
+        if not same:  # a new server: start the history over (what was sent to another server isn't on this one)
+            st.update(cursor=None, sent={}, pulled={}, uploads={})
+        self.save(st)
+        self._apply_device()
+        return self.status()
+
+    def unpair(self) -> None:
+        """Stop syncing: the server forgets the device (when reachable); the jobs on this computer stay."""
+        if self.paired:
+            try:
+                c, _ = self._open()
+                try:
+                    self._call(c, "POST", "/unpair")
+                finally:
+                    _close(c)
+            except (Offline, ToolError):
+                pass
+        self.token_file.unlink(missing_ok=True)
+        st = self.state()
+        st.update(server={}, person={}, last_error="")
+        self.save(st)
+
+    # ---- the status line ----
+    def pending(self) -> list:
+        """This laptop's finished jobs not yet received by the server."""
+        sent = self.state()["sent"]
+        name = self.device_name
+        return [j for j in self.jobs.recent(10**9)
+                if name and j.device == name and j.status not in (*ACTIVE, WAITING) and j.id not in sent]
+
+    def waiting(self) -> list:
+        return [j for j in self.jobs.recent(10**9) if j.status == WAITING]
+
+    def status(self) -> dict:
+        st = self.state()
+        return {"paired": self.paired, "server": st["server"].get("address", ""), "lab_name": st["server"].get("lab_name", ""),
+                "person": st["person"].get("name", ""), "device": st["device"].get("name", ""),
+                "last_sync": st["last_sync"], "last_ok": st["last_ok"], "last_error": st["last_error"],
+                "online": bool(st["last_ok"]) and st["last_ok"] == st["last_sync"], "busy": self.busy,
+                "to_send": len(self.pending()), "waiting": len(self.waiting()), "keep_jobs": st["keep_jobs"],
+                "keep_gb": st["keep_gb"]}
+
+    # ---- one sync ----
+    def wake(self) -> None:
+        self.wake_event.set()
+
+    def run_forever(self) -> None:  # pragma: no cover - a background thread
+        while True:
+            self.wake_event.wait(self.interval)
+            self.wake_event.clear()
+            if self.paired:
+                try:
+                    self.sync_once()
+                except Exception as e:
+                    print(f"sync failed: {e}", flush=True)
+
+    def sync_once(self) -> dict:
+        if not self.paired:
+            return {"ok": False, "error": "not paired"}
+        if not self.lock.acquire(blocking=False):
+            return {"ok": False, "busy": True}
+        self.busy = True
+        now = time.time()
+        try:
+            c, hello = self._open()
+            try:
+                sent = self._push_jobs(c)
+                for step in self.steps:
+                    step("push", c, self)
+                got = self._pull(c)
+                for step in self.steps:
+                    step("pull", c, self)
+            finally:
+                _close(c)
+            removed = self.retention()
+            self.update(last_sync=now, last_ok=now, last_error="",
+                        server={**self.state()["server"], "lab_name": hello.get("lab_name", "")})
+            return {"ok": True, "sent": sent, "received": got, "removed": removed}
+        except Offline as e:
+            self.update(last_sync=now, last_error=f"The lab's server can't be reached: {e}")
+            return {"ok": False, "offline": True, "error": str(e)}
+        except ToolError as e:
+            self.update(last_sync=now, last_error=str(e))
+            return {"ok": False, "error": str(e)}
+        finally:
+            self.busy = False
+            self.lock.release()
+
+    # ---- sending this laptop's jobs ----
+    def upload_file(self, c, key: str, path: Path, size: int, sha: str) -> str:
+        """Send one file in pieces, resuming an upload begun before; returns the upload's id on the server."""
+        st = self.state()
+        known = st["uploads"].get(key)
+        info = None
+        if known and known.get("sha256") == sha:
+            try:
+                info = self._call(c, "GET", f"/uploads/{known['id']}")
+            except ToolError:
+                info = None
+        if info is None:
+            info = self._call(c, "POST", "/uploads", json={"name": path.name, "size": size, "sha256": sha})
+            with self.state_lock:
+                st = self.state()
+                st["uploads"][key] = {"id": info["id"], "sha256": sha}
+                self.save(st)
+        offset = info["offset"]
+        with path.open("rb") as fh:
+            while not info.get("done"):
+                fh.seek(offset)
+                piece = fh.read(CHUNK)
+                try:
+                    r = c.request("PUT", f"{PREFIX}/uploads/{info['id']}", params={"offset": offset}, content=piece)
+                except Exception as e:
+                    raise Offline(str(e)) from e
+                if r.status_code == 409:  # the server has a different amount: carry on from there
+                    info = r.json()
+                    offset = info["offset"]
+                    continue
+                info = self._answer(r)
+                offset = info["offset"]
+                if not piece and not info.get("done"):
+                    raise ToolError(f"{path.name} changed while it was being sent; it is sent again at the next sync.")
+        return info["id"]
+
+    def _push_jobs(self, c) -> int:
+        n = 0
+        for job in sorted(self.pending(), key=lambda j: j.created):
+            rec = self.jobs.store.read(job.id)
+            if rec is None:
+                continue
+            man = manifest.build(job.workdir, job.id)
+            files = []
+            for f in man["files"]:
+                uid = self.upload_file(c, f"{job.id}/{f['path']}", job.workdir / f["path"], f["size"], f["sha256"])
+                files.append({**f, "upload": uid})
+            self._call(c, "POST", f"/jobs/{job.id}/commit", json={"record": rec, "files": files})
+            with self.state_lock:
+                st = self.state()
+                st["sent"][job.id] = time.time()
+                st["uploads"] = {k: v for k, v in st["uploads"].items() if not k.startswith(job.id + "/")}
+                self.save(st)
+            n += 1
+        return n
+
+    # ---- taking in the person's jobs from the server ----
+    def _pull(self, c) -> int:
+        got = 0
+        st = self.state()
+        self.changed = set()
+        if st["cursor"] is None:  # the first sync (or the server's journal was cut): the newest jobs, then from now
+            listing = self._call(c, "GET", "/jobs", params={"scope": "mine", "limit": st["keep_jobs"]})
+            for row in listing.get("jobs", []):
+                got += self.fetch_job(c, row["id"])
+            self.update(cursor=listing.get("seq", 0))
+            self.changed = {"tools", "lab", "*"}
+            return got
+        cursor = st["cursor"]
+        while True:
+            ch = self._call(c, "GET", "/changes", params={"since": cursor})
+            if ch.get("reset"):
+                self.update(cursor=None)
+                return got + self._pull(c)
+            for e in ch.get("entries", []):
+                if e.get("kind") == "job":
+                    got += self.fetch_job(c, str(e.get("id") or ""))
+                else:
+                    self.changed.add(str(e.get("kind") or ""))
+            cursor = ch.get("seq", cursor)
+            self.update(cursor=cursor)
+            if not ch.get("more"):
+                return got
+
+    def _wanted(self, created: float) -> bool:
+        """Whether a job made at ``created`` is among the newest :attr:`keep_jobs` this laptop keeps."""
+        keep = self.state()["keep_jobs"]
+        mine = sorted((j.created for j in self.jobs.recent(10**9) if j.record), reverse=True)
+        return len(mine) < keep or created >= mine[keep - 1]
+
+    def fetch_job(self, c, job_id: str, force: bool = False) -> int:
+        """Bring one job from the server (its record and every file, checked), replacing this laptop's copy whole.
+        Returns 1 when something was taken in."""
+        if not _valid_id(job_id):
+            return 0
+        st = self.state()
+        local = self.jobs.get(job_id)
+        if local is not None and local.device and local.device == self.device_name and job_id in st["sent"] \
+                and local.status != WAITING:
+            return 0  # this laptop's own job, which it sent: the same here
+        try:
+            d = self._call(c, "GET", f"/jobs/{job_id}")
+        except ToolError:
+            return 0  # gone from the server meanwhile
+        rec = d.get("record") or {}
+        if d.get("active"):
+            if local is not None and local.status == WAITING:
+                self._note_remote(local, rec)
+            return 0
+        man = d.get("manifest") or {"files": []}
+        key = [rec.get("status"), rec.get("finished"), len(man["files"]), sum(f["size"] for f in man["files"])]
+        if local is not None and st["pulled"].get(job_id, {}).get("key") == key and local.status != WAITING:
+            if (rec.get("title") or "") != local.title:  # only renamed: the record, not the files
+                self.jobs.set_title(local, rec.get("title") or "")
+            return 0
+        if local is None and not force and not self._wanted(float(rec.get("created") or 0)):
+            return 0
+        part = self.jobs.root / f".{job_id}.sync-partial"
+        part.mkdir(parents=True, exist_ok=True)
+        for f in man["files"]:
+            rel = manifest.safe_path(f.get("path"))
+            if rel is None:
+                continue
+            self._download(c, job_id, rel, part / rel, f["size"])
+        problem = manifest.check(part, [f for f in man["files"] if manifest.safe_path(f.get("path"))])
+        if problem:
+            shutil.rmtree(part, ignore_errors=True)
+            raise ToolError(f"A file of a job from the server arrived damaged ({problem}); it is fetched again at the next sync.")
+        write_json(part / "job.json", rec)
+        dest = self.jobs.root / job_id
+        old = self.jobs.root / f".{job_id}.sync-old"
+        if local is not None or dest.exists():
+            self.jobs.forget(job_id)
+            shutil.rmtree(old, ignore_errors=True)
+            if dest.exists():
+                dest.rename(old)
+        part.rename(dest)
+        shutil.rmtree(old, ignore_errors=True)
+        self.jobs.adopt(job_id)
+        with self.state_lock:
+            st = self.state()
+            st["pulled"][job_id] = {"key": key, "at": time.time()}
+            if rec.get("device") and rec.get("device") == self.device_name:
+                st["sent"][job_id] = st["sent"].get(job_id) or time.time()
+            st["remote"].pop(job_id, None)
+            self.save(st)
+        return 1
+
+    def _note_remote(self, local, rec: dict) -> None:
+        """A job this laptop sent to the server is running there: say so on the laptop."""
+        msg = "Running on the lab's server." if rec.get("status") == "running" else "Queued on the lab's server."
+        if local.saved_message != msg:
+            local.saved_message = msg
+            local.save_meta()
+
+    def _download(self, c, job_id: str, rel: str, dest: Path, size: int) -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        have = dest.stat().st_size if dest.exists() else 0
+        if have == size:
+            return
+        if have > size:
+            dest.unlink()
+            have = 0
+        headers = {"Range": f"bytes={have}-"} if have else {}
+        try:
+            with c.stream("GET", f"{PREFIX}/jobs/{job_id}/files/{rel}", headers=headers) as r:
+                if r.status_code >= 400:
+                    r.read()
+                    self._answer(r)
+                mode = "ab" if r.status_code == 206 else "wb"
+                with dest.open(mode) as f:
+                    for chunk in r.iter_bytes():
+                        f.write(chunk)
+        except ToolError:
+            raise
+        except Exception as e:
+            raise Offline(str(e)) from e
+
+    # ---- keeping the laptop's share small ----
+    def retention(self) -> int:
+        """Keep the newest ``keep_jobs`` jobs and at most ``keep_gb``; never a job the server hasn't received, one
+        waiting for the server, one running, or one the person pinned."""
+        st = self.state()
+        sent, pinned, name = st["sent"], set(st["pinned"]), self.device_name
+
+        def protected(j) -> bool:
+            return (j.status in ACTIVE or j.status == WAITING or j.id in pinned
+                    or (j.device == name and name and j.id not in sent))
+
+        jobs = sorted((j for j in self.jobs.recent(10**9) if j.record), key=lambda j: j.created, reverse=True)
+        doomed, kept, size = [], 0, 0
+        cap = float(st["keep_gb"]) * 1024 ** 3
+        for j in jobs:
+            if protected(j):
+                continue
+            s = folder_size(j.workdir)
+            if kept >= st["keep_jobs"] or size + s > cap:
+                doomed.append(j)
+            else:
+                kept += 1
+                size += s
+        if doomed:
+            self.jobs.delete(doomed)
+            with self.state_lock:
+                st = self.state()
+                for j in doomed:
+                    st["pulled"].pop(j.id, None)
+                self.save(st)
+        return len(doomed)
+
+    def lab_jobs(self, scope: str = "mine", limit: int = 200) -> list[dict]:
+        """The person's (or the lab's) jobs on the server, while it is reachable (C1: the list, no files)."""
+        c, _ = self._open()
+        try:
+            return self._call(c, "GET", "/jobs", params={"scope": scope, "limit": limit}).get("jobs", [])
+        finally:
+            _close(c)
+
+    def bring(self, job_id: str) -> bool:
+        """Download one of the person's jobs that this laptop doesn't keep (any age the server still has)."""
+        c, _ = self._open()
+        try:
+            return bool(self.fetch_job(c, job_id, force=True))
+        finally:
+            _close(c)
+
+
+def _close(c) -> None:
+    close = getattr(c, "close", None)
+    if close and c.__class__.__name__ != "TestClient":
+        close()

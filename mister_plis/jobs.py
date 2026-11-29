@@ -33,6 +33,7 @@ from .prefs import signed_in_account
 from .toolkit import RunContext, Tool, safe_filename
 
 ACTIVE = ("queued", "running")
+WAITING = "waiting"  # a laptop's job for the server, not sent yet (mister_plis/sync)
 
 
 @dataclass
@@ -191,6 +192,7 @@ class Job:
     provenance: dict = field(default_factory=dict, repr=False)  # {"tool": {id, name, source, source_url, commit}, "base": {…}}
     worker: str = ""  # the computer that ran it, for a job a worker ran (0.11.0–0.18.0; read, no longer written)
     account: str = ""  # the id of the account that ran it (mister_plis/accounts.py; from 0.15.0, "" before or without accounts)
+    device: str = ""  # the laptop that ran it (docs/CLIENT_PLAN.md; from 0.25.0), "" for the server
     store: JobStore | None = field(default=None, repr=False, compare=False)
 
     # ---- a finished job loaded from its index row: the HEAVY fields are read from job.json when first needed ----
@@ -201,7 +203,7 @@ class Job:
                   started=row.get("started"), finished=row.get("finished"), error=row.get("error") or "",
                   traceback=row.get("traceback") or "", user=row.get("user") or "", keyword=row.get("keyword") or "",
                   backed_up=row.get("backed_up"), parent=row.get("parent") or "", title=row.get("title") or "",
-                  account=str(row.get("account") or ""))
+                  account=str(row.get("account") or ""), device=str(row.get("device") or ""))
         job.done.set()
         job.__dict__["_result_files"] = list(row.get("result_files") or [])
         job.__dict__["_upload_ids"] = list(row.get("upload_ids") or [])
@@ -325,6 +327,8 @@ class Job:
             d["worker"] = self.worker
         if self.account:
             d["account"] = self.account
+        if self.device:
+            d["device"] = self.device
         if logs:
             d["log"] = self.logs[-400:]
         return d
@@ -343,7 +347,7 @@ class Job:
             inputs=d.get("inputs") if isinstance(d.get("inputs"), dict) else {},
             prefs=d.get("prefs") if isinstance(d.get("prefs"), dict) and d.get("prefs") else dict(DEFAULT_PREFS),
             provenance={"tool": d.get("tool") or {}, "base": d.get("base") or {}}, worker=str(d.get("worker") or ""),
-            account=str(d.get("account") or ""),
+            account=str(d.get("account") or ""), device=str(d.get("device") or ""),
         )
         job.done.set()
         return job
@@ -415,6 +419,8 @@ class JobManager:
         self._loaded: OrderedDict[str, None] = OrderedDict()
         self._loaded_lock = threading.Lock()
         self.migration: dict = {}  # what moving jobs from legacy_root did (Settings → Jobs & backup)
+        self.device_name = ""  # on a laptop (role = "client"): its name, recorded with each job it runs
+        self.device_short = ""  # …and its short name, at the end of each job id
 
     # ---- lifecycle ----
     def load_history(self) -> None:
@@ -587,16 +593,26 @@ class JobManager:
         job.inputs = inputs
 
     # ---- running ----
-    def submit(self, tool: Tool, raw: dict, prefs: dict | None = None, keyword: str = "", parent: str = "", title: str = "") -> Job:
+    def new_id(self) -> str:
+        """A new job's id; on a laptop with the laptop's short name after it (docs/CLIENT_PLAN.md §4.4)."""
+        return _new_id() + (f"-{self.device_short}" if self.device_short else "")
+
+    def submit(self, tool: Tool, raw: dict, prefs: dict | None = None, keyword: str = "", parent: str = "", title: str = "",
+               job_id: str = "", account: str | None = None, device: str = "", start: bool = True) -> Job:
+        """Run ``tool``. ``job_id``, ``account``, ``device``: a job a laptop made (mister_plis/sync); ``start``: False
+        keeps it waiting (a laptop's job for the server, sent when the server is reached)."""
         from .updater import RUNNING
         from . import __version__
 
-        jid = _new_id()
-        record = bool(tool.history)
+        if job_id and (not _valid_id(job_id) or job_id in self.jobs or (self.root / job_id).exists()):
+            raise ToolError("A job with that id is here already.")
+        jid = job_id or self.new_id()
+        record = bool(tool.history) or not start
         job = Job(
             id=jid, tool_id=tool.id, tool_name=tool.name, params=raw, record=record,
             workdir=(self.root if record else self.live_root) / jid,
-            prefs=dict(prefs or DEFAULT_PREFS), user=clean_text((prefs or {}).get("name"), 60), account=signed_in_account.get(),
+            prefs=dict(prefs or DEFAULT_PREFS), user=clean_text((prefs or {}).get("name"), 60),
+            account=signed_in_account.get() if account is None else account, device=device or self.device_name,
             keyword=clean_text(keyword, 60), parent=parent if _valid_id(parent or "") else "", title=clean_text(title, 120),
             provenance={"tool": {"id": tool.id, "name": tool.name, "source": getattr(tool, "source", ""),
                                  "source_url": getattr(tool, "source_url", ""),
@@ -631,9 +647,36 @@ class JobManager:
                 job.save_meta()
                 job.done.set()
                 return job
+        if not start:
+            job.status, job.saved_message = WAITING, "Waiting for the lab's server: it is sent when this computer reaches it."
+            job.done.set()
+            job.save_meta()
+            return job
         job.save_meta()
         self.runner.start(self.spec(job, tool), tool, self)
         return job
+
+    def adopt(self, job_id: str) -> Job | None:
+        """Take in a job whose finished folder was just put into the jobs folder (one a laptop sent, or one a laptop
+        received from the server): it is listed, and its record read when needed."""
+        rec = self.store.read(job_id)
+        if rec is None:
+            return None
+        self.store.save(rec, self.root / job_id)
+        row = self.store.rows.get(job_id)
+        if row is None:
+            return None
+        job = Job.from_row(row, self.root / job_id, loader=lambda: self.store.read(job_id), on_load=self._on_load)
+        job.store = self.store
+        with self.lock:
+            self.jobs[job_id] = job
+        return job
+
+    def forget(self, job_id: str) -> None:
+        """Drop a job from the list without touching its folder (the caller moves or removes it)."""
+        with self.lock:
+            self.jobs.pop(job_id, None)
+        self.store.remove([job_id])
 
     def spec(self, job: Job, tool: Tool) -> JobSpec:
         """The job as a runner gets it."""

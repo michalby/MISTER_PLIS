@@ -35,6 +35,9 @@ def _in_home(p: Path) -> Path:
 
 @dataclass
 class Settings:
+    # "server": the lab's server (the default); "client": MISTER PLIS on someone's laptop, run by the client app
+    # (github.com/michalby/MISTER_PLIS-client) and synced with the lab's server (docs/CLIENT_PLAN.md)
+    role: str = "server"
     host: str = "0.0.0.0"
     port: int = 8000
     # Stored files (jobs, Time Machine) also come from an address of their own (mister_plis/fileorigin.py): "" = this

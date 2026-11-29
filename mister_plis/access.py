@@ -49,8 +49,16 @@ def mode() -> str:
     return "accounts" if has_accounts() else "open"
 
 
+# The sync API (mister_plis/sync): a laptop has no browser session; each of its routes checks the device's token itself
+# (sync_access), and hello / pair need none.
+DEVICE_ROUTES = "/api/sync/"
+# Set by the app (mister_plis/sync/server.py): a device token → the device, or None; an account's id → the account
+lookup_device: Callable[[str], dict | None] = lambda token: None
+account_of: Callable[[str], dict | None] = lambda account_id: None
+
+
 def is_public(path: str) -> bool:
-    if path.startswith(PUBLIC):
+    if path.startswith(PUBLIC) or path.startswith(DEVICE_ROUTES):
         return True
     parts = path.split("/")
     return len(parts) > 3 and parts[1] == "m" and parts[3] == "static"  # a module's own files: /m/<id>/static/…
@@ -98,6 +106,28 @@ def work_access(request: Request) -> Person:
     return person
 
 
+def sync_access(request: Request) -> Person:
+    """For the sync API (mister_plis/sync): a laptop paired with this server, by its device token (``Authorization:
+    Bearer mpd_…``, never a cookie, so another web site can't send it). Its person does their everyday work only. A
+    device whose account was removed is refused."""
+    auth = request.headers.get("authorization", "")
+    token = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
+    dev = lookup_device(token) if token else None
+    if dev is None:
+        raise HTTPException(401, tr("This computer isn't paired with the lab's server (or was removed). Pair it again."))
+    if dev.get("account") and has_accounts():
+        acct = account_of(dev["account"])
+        if acct is None:
+            raise HTTPException(401, tr("This computer isn't paired with the lab's server (or was removed). Pair it again."))
+        name, role = acct["name"], acct["role"]
+    else:
+        name, role = dev.get("person", ""), "member"
+    person = Person(name=name, role="member" if role not in ROLES else role, signed_in=True, account=dev.get("account", ""))
+    request.scope["mp_person"] = person
+    request.scope["mp_device"] = {k: dev.get(k) for k in ("id", "name", "short", "person", "account")}
+    return person
+
+
 def public_access(request: Request) -> None:
     """For the few routes that change something and need no signed-in person: signing in and out."""
     return None
@@ -106,6 +136,7 @@ def public_access(request: Request) -> None:
 settings_access.access = "settings"  # how tests/test_access.py recognises the marks
 work_access.access = "work"
 public_access.access = "public"
+sync_access.access = "sync"
 
 # ---- which names this server answers to (docs/SECURITY_AUDIT.md H1) ------------------------------------------------
 # A web page elsewhere can point a name of its own at this server's address ("DNS rebinding") and then talk to it as if

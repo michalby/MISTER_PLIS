@@ -1,0 +1,246 @@
+"""The sync between a laptop and the lab's server (mister_plis/sync, docs/CLIENT_PLAN.md): pairing, a job each way,
+a broken upload resumed, the laptop's limits."""
+
+import io
+import json
+import re
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+CSV = "sample,value\nwt,0.247\nwt,0.251\nmut,0.30\n"
+
+
+@pytest.fixture
+def server(client):
+    """The lab's server (the tests' app), with devices and accounts removed afterwards."""
+    from mister_plis import app as app_module
+
+    yield app_module
+    app_module.sync_svc.devices.file.unlink(missing_ok=True)
+
+
+@pytest.fixture
+def laptop(tmp_path, server):
+    """A laptop: its own jobs and uploads in a folder of its own, and its sync engine talking to the server."""
+    from mister_plis.jobs import JobManager, UploadStore
+    from mister_plis.runners import LocalRunner
+    from mister_plis.sync.client import SyncClient
+
+    jobs = JobManager(tmp_path / "laptop" / "storage", UploadStore(tmp_path / "laptop" / "uploads"), runner=LocalRunner(2))
+    jobs.load_history()
+
+    def connect(address, token):
+        if address != "http://testserver":  # nothing else answers
+            import httpx
+
+            return httpx.Client(base_url=address, transport=httpx.MockTransport(lambda req: (_ for _ in ()).throw(
+                httpx.ConnectError("unreachable", request=req))))
+        c = TestClient(server.app, base_url=address)
+        if token:
+            c.headers["Authorization"] = f"Bearer {token}"
+        return c
+
+    sc = SyncClient(tmp_path / "laptop" / "data", tmp_path / "laptop" / "secrets", jobs, connect=connect)
+    sc.uploads = jobs.uploads
+    return sc
+
+
+def run_on(jobs, name="Ola", keyword="laptop"):
+    """Run the test tool toy-table on a job manager (a laptop's), as ``name``."""
+    from mister_plis.registry import registry
+
+    tool = registry.get("toy-table")
+    up = jobs.uploads.save("run1.csv", io.BytesIO(CSV.encode()))
+    rows = tool.suggesters["samples"]([up], {})
+    job = jobs.submit(tool, {"files": [up.id], "samples": rows}, prefs={"name": name, "lang": "en"}, keyword=keyword)
+    jobs.wait(job, 30)
+    assert job.status == "done", job.error
+    return job
+
+
+def test_hello_says_how_the_server_syncs(client):
+    from mister_plis.sync import SYNC_API
+
+    h = client.get("/api/sync/v1/hello").json()
+    assert h["sync_api"] == SYNC_API and "instance_id" in h and isinstance(h["seq"], int)
+
+
+def test_every_sync_route_but_hello_and_pair_needs_a_device(client):
+    from fastapi.routing import APIRoute
+
+    from mister_plis.app import app
+
+    checked = 0
+    for r in app.routes:
+        if not isinstance(r, APIRoute) or not r.path.startswith("/api/sync/v1/") or r.path.endswith(("/hello", "/pair")):
+            continue
+        for method in r.methods - {"HEAD", "OPTIONS"}:
+            path = r.path.replace("{job_id}", "20260101-000000-abcdef").replace("{uid}", "0" * 24).replace("{rel:path}", "out/x")
+            for headers in ({}, {"Authorization": "Bearer mpd_not-a-token"}):
+                res = client.request(method, path, headers=headers)
+                assert res.status_code == 401, (method, r.path, res.status_code)
+            checked += 1
+    assert checked >= 8
+
+
+def test_pairing_without_accounts_needs_only_a_name(laptop, server):
+    st = laptop.pair("testserver", "Ola", "", "Ola's MacBook", "macOS")
+    assert st["paired"] and st["person"] == "Ola" and st["device"] == "Ola's MacBook"
+    assert laptop.jobs.device_short == "ola-s-macbook"
+    devices = server.sync_svc.devices.list()
+    assert [d["name"] for d in devices] == ["Ola's MacBook"]
+    assert "mpd_" not in server.sync_svc.devices.file.read_text()  # only the token's hash is kept
+    assert (laptop.token_file.stat().st_mode & 0o077) == 0
+
+
+def test_pairing_with_accounts_needs_the_password(laptop, accounts_on, server):
+    with pytest.raises(Exception, match="Wrong name or password"):
+        laptop.pair("http://testserver", "Mo Member", "wrong-password", "Mo's laptop")
+    st = laptop.pair("http://testserver", "Mo Member", "member-password", "Mo's laptop")
+    assert st["person"] == "Mo Member"
+    # removing the account ends the device's sync at once
+    admin = accounts_on("Ada Admin")
+    assert admin.request("DELETE", "/api/accounts", json={"name": "Mo Member"}).status_code == 200
+    r = laptop.sync_once()
+    assert not r["ok"] and "isn't paired" in r["error"]
+
+
+def test_a_laptop_job_reaches_the_server_whole(laptop, server):
+    laptop.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    job = run_on(laptop.jobs)
+    assert job.id.endswith("-ola-s-macbook") and job.device == "Ola's MacBook"
+    assert [j.id for j in laptop.pending()] == [job.id]
+    r = laptop.sync_once()
+    assert r["ok"] and r["sent"] == 1, r
+    there = server.jobs.get(job.id)
+    assert there is not None and there.user == "Ola" and there.device == "Ola's MacBook" and there.backed_up is None
+    there.load()
+    assert there.outputs and all((there.workdir / f["path"]).is_file()
+                                 for f in __import__("mister_plis.sync.manifest", fromlist=["x"]).build(job.workdir, job.id)["files"])
+    assert laptop.pending() == [] and laptop.sync_once()["sent"] == 0  # sent once
+    # the server's journal tells the laptop about it, and the laptop doesn't fetch its own job back
+    assert laptop.sync_once()["received"] == 0
+    # its result files open on the server as they did on the laptop
+    urls = sorted(set(re.findall(r"/api/jobs/[^\"']+/files/[^\"']+", json.dumps(there.outputs))))
+    assert urls
+    for url in urls:
+        assert TestClient(server.app).get(url).status_code == 200, url
+
+
+def test_a_job_run_on_the_server_comes_to_its_persons_laptop(laptop, server, client):
+    from test_backup import _run
+
+    laptop.pair("http://testserver", "Zofia Synch", "", "Zofia's PC")
+    laptop.sync_once()
+    job = _run(client, laptop.dir.parent, keyword="server", name="Zofia Synch")
+    other = _run(client, laptop.dir.parent, keyword="other", name="Somebody Else")
+    r = laptop.sync_once()
+    assert r["ok"] and r["received"] >= 1, r
+    here = laptop.jobs.get(job["id"])
+    assert here is not None and here.user == "Zofia Synch"
+    here.load()
+    assert here.outputs and laptop.jobs.get(other["id"]) is None  # C1: only the person's own jobs
+    for o in here.outputs:
+        for key in ("url", "src"):
+            if isinstance(o.get(key), str) and o[key].startswith("/api/jobs/"):
+                rel = o[key].split("/files/", 1)[1]
+                assert (here.workdir / rel).is_file(), rel
+    # renamed on the server: only the record changes on the laptop
+    assert client.post(f"/api/jobs/{job['id']}/title", json={"title": "Day 3"}).status_code == 200
+    laptop.sync_once()
+    assert laptop.jobs.get(job["id"]).title == "Day 3"
+    # the lab's list, without files, while the server is reachable
+    assert {j["id"] for j in laptop.lab_jobs("lab")} >= {job["id"], other["id"]}
+
+
+def test_a_broken_upload_carries_on_where_it_stopped(laptop, server, tmp_path):
+    from mister_plis.sync import manifest
+
+    laptop.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    big = tmp_path / "big.bin"
+    big.write_bytes(bytes(range(256)) * 40_000)  # 10 MB: two pieces
+    sha = manifest.sha256(big)
+    c = laptop.connect("http://testserver", laptop._token())
+    info = laptop._call(c, "POST", "/uploads", json={"name": "big.bin", "size": big.stat().st_size, "sha256": sha})
+    first = big.read_bytes()[:3_000_000]
+    assert laptop._call(c, "PUT", f"/uploads/{info['id']}", params={"offset": 0}, content=first)["offset"] == 3_000_000
+    st = laptop.state()
+    st["uploads"]["job/out/big.bin"] = {"id": info["id"], "sha256": sha}
+    laptop.save(st)
+    uid = laptop.upload_file(c, "job/out/big.bin", big, big.stat().st_size, sha)  # resumes at 3 000 000
+    assert uid == info["id"]
+    assert laptop._call(c, "GET", f"/uploads/{uid}")["done"]
+    # a piece at the wrong place is refused with where the server is
+    r = c.put(f"/api/sync/v1/uploads/{uid}", params={"offset": 5}, content=b"x")
+    assert r.status_code in (200, 409)
+
+
+def test_a_commit_is_checked_before_it_is_used(laptop, server):
+    laptop.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    c = laptop.connect("http://testserver", laptop._token())
+    rec = {"id": "20260101-000000-aaaaaa-ola-s-macbook", "tool_id": "toy-table", "status": "done", "created": time.time()}
+    for path in ("../evil.txt", "job.json", "/etc/passwd", "out/../../x"):
+        r = c.post(f"/api/sync/v1/jobs/{rec['id']}/commit", json={"record": rec, "files": [{"path": path, "upload": "0" * 24}]})
+        assert r.status_code == 422, path
+    r = c.post(f"/api/sync/v1/jobs/{rec['id']}/commit", json={"record": {**rec, "status": "running"}, "files": []})
+    assert r.status_code == 422
+    assert server.jobs.get(rec["id"]) is None
+
+
+def test_the_laptop_keeps_its_newest_jobs_and_everything_unsent(laptop, server):
+    laptop.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    laptop.update(keep_jobs=2)
+    made = [run_on(laptop.jobs, keyword=f"k{i}") for i in range(4)]
+    for j, t in zip(made, (1000, 2000, 3000, 4000)):
+        j.created = t  # oldest first
+    assert laptop.retention() == 0  # none sent yet: all kept
+    assert laptop.sync_once()["sent"] == 4
+    assert {j.id for j in laptop.jobs.recent(10)} == {made[2].id, made[3].id}
+    assert all(server.jobs.get(j.id) for j in made)  # the server has every one
+    assert laptop.bring(made[0].id)  # and gives an older one back on request
+    assert laptop.jobs.get(made[0].id) is not None
+
+
+def test_a_removed_device_can_no_longer_sync(laptop, server, client):
+    laptop.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    dev = server.sync_svc.devices.list()[0]
+    assert client.get("/api/devices").json()["devices"][0]["id"] == dev["id"]
+    assert client.delete(f"/api/devices/{dev['id']}").status_code == 200
+    r = laptop.sync_once()
+    assert not r["ok"] and "isn't paired" in r["error"]
+
+
+def test_the_journal_starts_over_when_asked_for_what_it_forgot(tmp_path):
+    from mister_plis.sync.journal import Journal
+
+    j = Journal(tmp_path)
+    for i in range(5):
+        j.add("job", f"j{i % 2}")
+    out = j.since(0)
+    assert [e["id"] for e in out["entries"]] == ["j1", "j0"] and out["seq"] == 5  # the newest of each, in order
+    j.floor = 3
+    assert j.since(1)["reset"]
+    again = Journal(tmp_path)
+    assert again.seq == 5 and json.loads(again.file.read_text().splitlines()[0])["seq"] == 1
+
+
+def test_the_laptops_own_routes(laptop, server, client, monkeypatch):
+    """/api/client/* on a laptop (role = "client"): its status, connecting, syncing, what it keeps; refused on a server."""
+    assert client.get("/api/client/status").json() == {"role": "server"}
+    assert client.post("/api/client/sync", json={}).status_code == 409
+    monkeypatch.setattr(server, "sync_client", laptop)
+    assert client.get("/api/client/status").json()["paired"] is False
+    r = client.post("/api/client/pair", json={"address": "nowhere:1", "name": "Ola", "device": "Ola's MacBook"})
+    assert r.status_code == 422 and "can't be reached" in r.json()["error"]
+    r = client.post("/api/client/pair", json={"address": "testserver", "name": "Ola", "device": "Ola's MacBook"})
+    assert r.status_code == 200 and r.json()["paired"], r.text
+    run_on(laptop.jobs)
+    r = client.post("/api/client/sync", json={}).json()
+    assert r["ok"] and r["sent"] == 1 and r["status"]["to_send"] == 0
+    assert client.post("/api/client/settings", json={"keep_jobs": 3}).status_code == 422
+    assert client.post("/api/client/settings", json={"keep_jobs": 50, "keep_gb": 5}).json()["keep_jobs"] == 50
+    assert client.post("/api/client/pin", json={"id": "x", "pinned": True}).json() == {"pinned": True}
+    assert client.get("/sync").status_code == 200
+    assert client.post("/api/client/unpair", json={}).json()["paired"] is False

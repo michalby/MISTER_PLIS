@@ -22,7 +22,7 @@ INDEX = "index.json"
 INDEX_FORMAT = "mister-plis-job-index"
 INDEX_VERSION = 1
 ROW_FIELDS = ("id", "tool_id", "tool_name", "user", "keyword", "title", "status", "created", "started", "finished",
-              "backed_up", "parent", "error", "n_outputs", "report", "account")
+              "backed_up", "parent", "error", "n_outputs", "report", "account", "device")
 
 
 def _valid_id(s: str) -> bool:
@@ -82,6 +82,7 @@ class JobStore:
         self.lock = threading.RLock()
         self.rows: dict[str, dict] = {}
         self.problems: list[str] = []  # folders whose record couldn't be read (shown on Settings → Jobs & backup)
+        self.on_save = None  # called with each record written to this folder (the sync's journal: mister_plis/sync)
 
     # ---- the index ----
     def _read_index(self) -> dict[str, dict]:
@@ -148,6 +149,8 @@ class JobStore:
         with self.lock:
             self.rows[rec["id"]] = make_row(rec, (folder / JOB_FILE).stat().st_mtime)
             self._write_index()
+        if self.on_save is not None:
+            self.on_save(rec)
 
     def remove(self, job_ids) -> None:
         """Drop the rows (the caller deletes the folders)."""

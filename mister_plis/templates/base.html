@@ -67,6 +67,7 @@
     <div class="side-foot">
       <a href="/guide" class="side-link {% if path == '/guide' %}active{% endif %}">{{ icon("book", 18) }}<span>{{ _("Add a tool") }}</span></a>
       <a href="/feedback" class="side-link side-feedback {% if path == '/feedback' %}active{% endif %}">{% with flask_id = "-side" %}{% include "partials/flask.html" %}{% endwith %}<span>{{ _c("page", "Feedback") }}</span><span class="side-count side-count-soft" id="feedback-count" title="{{ _('Feedback not done yet') }}"{% if not feedback_open %} hidden{% endif %}>{{ feedback_open }}</span></a>
+      {% if client_role %}<a href="/sync" class="side-link {% if path == '/sync' %}active{% endif %}">{{ icon("sync", 18) }}<span>{{ _("Lab server") }}</span></a>{% endif %}
       <a href="/settings" class="side-link {% if path == '/settings' %}active{% endif %}">{{ icon("settings", 18) }}<span>{{ _("Settings") }}</span></a>
       <div class="version" title="{{ running.subject }}">
         v{{ version }} · <code>{{ running.short }}</code>{% if running.date %} · {{ running.date[:10] }}{% endif %}
