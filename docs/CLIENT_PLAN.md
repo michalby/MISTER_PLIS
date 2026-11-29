@@ -1,0 +1,354 @@
+# The client app: MISTER PLIS on a laptop, synced with the lab's server
+
+*29 November 2026, written at 0.24.0. A plan, nothing of it built yet. It changes one decision of
+[FINAL_VERSION.md](FINAL_VERSION.md) §1 ("one computer", 0.19.0): the lab still has **one server**, but people may also
+run MISTER PLIS **on their own Mac or Windows laptop**, offline, and the laptop syncs with the server whenever it can
+reach it. The server never runs jobs on anyone's laptop, and it never connects to one: only laptops connect to it,
+which keeps this much simpler than the workers that 0.19.0 removed (FORMATS.md §17).*
+
+## 1. What it is
+
+```
+                       ┌──────────────── the lab ──────────────────────────────────────┐
+ laptop (Mac/Windows)  │  Mac Studio: MISTER PLIS server (the wrapper app, as today)   │
+ ┌──────────────────┐  │  ├─ every account, settings, tool sources, the lab's history │
+ │ MISTER PLIS app  │  │  ├─ Blender (and any tool marked "on the server")            │
+ │ ├─ most tools,   │◄─┼─►├─ jobs: the last 6 months                                   │
+ │ │  run here      │  │  ├─ Time Machine, the local model (Ollama), tidy-up          │
+ │ ├─ last 100 jobs │  │  ├─ the notebook and the inventory (GitHub, as today)        │
+ │ ├─ notebook copy │  │  └─ NAS: the permanent backup of every job                   │
+ │ └─ reagents copy │  └───────────────────────────────────────────────────────────────┘
+ └──────────────────┘   sync: lab Wi-Fi, faculty network, VPN or Tailscale — whatever reaches the server
+```
+
+**For the person using it:**
+
+- They open *MISTER PLIS* on their laptop, a window like any app's, and it works with **no network at all**: the
+  tools, their recent results, the lab notebook and the reagents list.
+- A tool marked **"runs on the server"** (Blender render, for now) can be set up offline as well. The job waits on the
+  laptop, marked *Waiting for the server*. When the laptop reaches the server, it sends the files, the server renders,
+  and the results come back to the laptop by themselves.
+- Every job run on the laptop is sent to the server too, so it is in the lab's history, backed up on the NAS, and can
+  be kept in Time Machine. The person's jobs run elsewhere (on the server's pages, on another laptop) come to the
+  laptop.
+- Reagent edits made offline are sent when the laptop reaches the server. If someone changed the same cell in the
+  meantime, the person sees both values and chooses.
+- A small status line says what is left to send ("3 jobs and 2 reagent changes to send · server last reached 10:42").
+
+**What stays only on the server:** accounts and the lab's settings, Time Machine (it can be opened from the laptop
+while the server is reachable), the local model and the tidy-up, the backups, the GitHub tokens, and tools that need
+the server (Blender, a GPU).
+
+### Where each thing lives, and for how long
+
+| What | Laptop | Server | NAS |
+|---|---|---|---|
+| Jobs and their results | the last **100** (a setting), plus everything not sent yet, plus jobs the person pins | **6 months** (`keep_days = 183`; a setting already: Settings → Jobs & backup) | **forever** (the backup, as today) |
+| Older jobs | still listed, opened from the server on demand | brought back from the NAS on demand (Import from backup, as today) | — |
+| Notebook | a read-only copy of the folders the lab shows | a sparse clone of the vault (as today) | — |
+| Reagents and consumables | a copy, with the person's own changes waiting to be sent | the clone of the inventory repository (as today), synced with GitHub | — |
+| Tools | the lab's tool sources at the **server's** commits | the tool sources (as today) | — |
+| Settings, accounts, tokens | only what the laptop needs: the lab's name, export and printing preferences, which tools run where, its own device token | everything (as today) | the settings' snapshots |
+
+Two rules make the retention safe:
+
+1. **Nothing is deleted before it is safe elsewhere.** The laptop drops a job only once the server has confirmed it
+   received it whole (every file's checksum). The server drops a job only after its NAS backup checks out (FORMATS.md
+   §11, as today).
+2. **Retention isn't synced.** The laptop forgetting job 101 doesn't delete it on the server, and the server's 6 months
+   don't delete anything on the laptop. Deleting a job *everywhere* is a separate, deliberate action (§4.4).
+
+## 2. Three repositories
+
+| Repository | What is in it | Who changes it |
+|---|---|---|
+| **`MISTER_PLIS`** (this one) | the app: the base and its modules. It gains a **client role** (`role = "client"` in `config.toml`) and the **sync API** (§4). The Mac Studio's wrapper app stays here, unchanged (`macos/`, `scripts/build_app.sh`). | as today |
+| **`MISTER_PLIS-client`** (new) | only the **shell**: the Mac and Windows apps that hold Python, download MISTER PLIS's code (beta or stable), start it on the laptop and show it in a window, with a tray/menu bar icon and the sync status. It contains no MISTER PLIS logic. | new |
+| **the tool repositories** (`MISTER_PLIS-basic-tools`, the lab's own) | the tools, as today | as today |
+
+The shell and the app meet through a small, versioned contract (`SHELL_API = 1`, written down in `docs/CLIENT.md` in
+this repository once it exists):
+
+- the shell starts `<python> -m mister_plis --role client --home <instance> --host 127.0.0.1 --port <free port>` with
+  a one-off **launch secret** in an environment variable (§6);
+- the app answers `/api/version` when it is ready (the shell waits up to 60 s);
+- `/api/client/status` gives the shell what it shows next to its icon (connected or not, what is waiting, the last
+  sync, a job that finished);
+- the shell stops the app with `/api/client/quit` (it finishes writing first), and kills it only if that fails.
+
+A shell that is older or newer than the app checks `SHELL_API` and says "update the app" instead of failing silently.
+
+## 3. The shell (`MISTER_PLIS-client`)
+
+### 3.1 What it does
+
+1. **First start: a short setup.**
+   - Choose the **channel: stable or beta** (stable is the default; beta says what that means).
+   - Download the code and install it (§3.3). Progress is shown; it needs the internet once.
+   - **Connect to the lab's server:** type its address (`https://labserver.tail1234.ts.net`, `http://192.168.1.20:8000`),
+     or pick one found on the network (Bonjour, §4.6). Then sign in with your MISTER PLIS account. Skippable, but the
+     laptop has no tools and no notebook until it has connected once (§4.3).
+2. **Every start:** start the app, wait for it, show it in a window. If a newer commit is on the chosen channel, say so
+   ("Update now / at next start"), and never update while a job runs.
+3. **While running:** an icon in the macOS menu bar or the Windows tray with the sync status, *Sync now*, *Open the
+   lab's server* (in the browser, when reachable), *Pause syncing*, and a notification when a server job finishes.
+4. **Settings of the shell itself:** the channel, starting at login, where the instance folder is, *Repair* (reinstall
+   the current version), *Go back to the previous version*.
+
+### 3.2 Which technology for the window
+
+What you asked for: a way to turn a web app into a Mac and Windows app. There are several, all of which show the
+pages in the system's own web view (WebKit on a Mac, Edge WebView2 on Windows) or in a bundled Chromium:
+
+| | Language of the shell | Size | Fits here because… | …but |
+|---|---|---|---|---|
+| **Tauri 2** (recommended) | Rust (+ a little HTML/JS for the setup) | ~10 MB + Python | native installers (`.dmg`, `.msi`/NSIS), tray icon, single instance, start at login, its own updater for the shell, and "sidecars" (a bundled program it starts and stops: our Python) all built in | needs a Rust toolchain to build; the Windows installer is built on Windows |
+| **pywebview** | Python | Python only (~0 extra) | everything stays Python, the shell is a small script run by the bundled Python | tray icons, installers and single-instance are each a separate library (pystray, Inno Setup / `create-dmg`); more glue to write |
+| **Electron** | JavaScript | ~150 MB + Python | the most used, very mature | bundles a whole Chromium; heavy for what is a window over `localhost` |
+| **Wails**, **Neutralino** | Go, JS | small | similar to Tauri | smaller communities, no sidecar comparable to Tauri's |
+| *No window: a tray icon that opens the browser* | any | smallest | simplest; Chrome and Edge can also "install" `http://localhost:<port>` as an app window (the PWA of 0.24.0) | depends on the person's browser; the port must never change |
+
+**Recommendation: Tauri 2.** It does out of the box what the shell needs (installers, tray, single instance, start at
+login, sidecar), the code is written by coding agents anyway, and it keeps the shell small and separate from the Python
+it updates. **pywebview** is the fallback if Rust turns out to be in the way.
+
+**Unsigned is fine** (your choice): on a Mac, the first start needs *right-click → Open*, or, on macOS 15 and newer,
+*System Settings → Privacy & Security → Open Anyway*; on Windows, SmartScreen's *More info → Run anyway*. The setup
+instructions for coworkers say so, with screenshots. Signing can be added later without changing anything else.
+
+### 3.3 Fully contained, on Windows too (no Docker, nothing installed separately)
+
+```
+macOS:   ~/Library/Application Support/MISTER PLIS Client/
+Windows: %LOCALAPPDATA%\MISTER PLIS Client\
+    runtime/            Python from python-build-standalone (relocatable; ships inside the installer)
+    versions/<commit>/  one installed version: the code at that commit + a virtual environment with its packages
+    current             which version runs (a small text file: works the same on Windows)
+    instance/           MISTER PLIS's own folder (MISTER_PLIS_HOME): config.toml, data/, storage/, secrets/, logs/
+    downloads/          partial downloads, cleaned up
+```
+
+- **Python** comes with the installer: python-build-standalone, the same relocatable Python the Mac Studio's wrapper
+  app already uses (`scripts/build_app.sh`), for `aarch64-apple-darwin`, `x86_64-apple-darwin` and
+  `x86_64-pc-windows-msvc`.
+- **The packages** install from `requirements.lock` with `--require-hashes` (docs/RELEASES.md §1; the lock file already
+  covers Windows and macOS). Every package MISTER PLIS uses has ready-made wheels for both, so nothing is compiled on
+  the laptop.
+- **No git on the laptop.** The code comes as an archive (§3.4), and the tools, the notebook and the inventory come
+  from the lab's server (§4), so the client needs neither git nor a GitHub token. (The client role switches off
+  `fetch_tool_sources` and the modules' own git syncs.)
+- **The window on Windows** uses WebView2, which is part of Windows 11 and of every updated Windows 10. For a laptop
+  without it, the installer includes Microsoft's small WebView2 bootstrapper (or, to be fully offline, the "fixed
+  version" runtime, ~180 MB).
+- **Windows details to handle:** long paths (job folders are kept short: `instance\` sits directly in
+  `%LOCALAPPDATA%`), files locked by antivirus while a version installs (retry, then say so), and quitting cleanly
+  when Windows shuts down.
+
+### 3.4 Updating the code: beta or stable
+
+Today's branches are the channels: **`stable`** and **`beta`** (CONTRIBUTING.md).
+
+1. The shell asks GitHub which commit the chosen branch is at (`api.github.com/repos/michalby/MISTER_PLIS/commits/<branch>`;
+   public, no token).
+2. If it is new: download that commit's archive (`codeload.github.com/…/zip/<commit>`) into `downloads/`, unpack it
+   into `versions/<commit>/`, make its virtual environment and install `requirements.lock`.
+3. Stop the app, switch `current`, start it. If `/api/version` doesn't answer within 60 s, switch back and say why.
+4. Keep the previous version for *Go back*, unless the newer one wrote a format the older one can't read
+   (`mister_plis/formats.py`): then *Go back* is refused rather than breaking the data. This is the side-by-side design
+   already agreed in FINAL_VERSION.md §3.
+
+**Later:** when releases are published, the shell reads the **signed release feed** (`feed-<channel>.json`,
+docs/RELEASES.md §2) instead of the branch, and installs the wheel it lists. Nothing else changes.
+
+**The laptop and the server may run different versions.** The sync has its own version (`SYNC_API`, §4.1). A laptop
+on beta with a server on stable keeps syncing as long as both speak the same `SYNC_API` and the server can read the
+formats the laptop writes. If not, the laptop keeps working offline and says exactly what to update.
+
+## 4. The sync (in `MISTER_PLIS`)
+
+### 4.1 Principles
+
+- **The laptop always starts the sync**, over HTTPS (or plain HTTP on the lab's own network, §6), to the server's
+  `/api/sync/v1/…`. It syncs when it starts, every few minutes while the server is reachable, when the network
+  changes, when a job finishes, and on *Sync now*.
+- **Ordered by the server, not by clocks.** The server keeps a **change journal**: every change to something a laptop
+  may hold (a job finished or renamed, a note, an inventory cell, a tool source updated) gets the next sequence number.
+  A laptop asks "what changed since 18 342?". Laptop clocks are only shown, never compared.
+- **Copy, check, then switch** (CLAUDE.md): every file sent either way comes with its size and SHA-256 (the backup
+  manifest's format, FORMATS.md §11) and goes in only once it checks out. A broken transfer resumes where it stopped.
+- **Every operation can be retried.** Each upload and each change has an id; sending the same one twice does it once.
+  A laptop that lost its Wi-Fi mid-sync just tries again.
+- **Old data stays readable.** The sync adds files and fields, never changes an old format (docs/FORMATS.md gets a
+  new section, and `tests/fixtures/sync_v1/` frozen fixtures).
+- **The base never names a module.** Jobs are the base's. The notebook, the inventory and Time Machine join in through
+  a new, optional part of the module interface, `Module.sync` (§4.5), like `hooks` today.
+
+### 4.2 Signing a laptop in: devices
+
+- **Pairing:** the laptop sends the person's account name and password once (`POST /api/sync/v1/pair`). The server
+  answers with a **device token** (`mpd_…`; only its hash is stored, like the sessions, FORMATS.md §18) and the server's
+  **instance id**. The laptop keeps the token in the macOS Keychain or the Windows Credential Manager.
+- **Settings → People → Devices:** the person's laptops, when each last synced, *Remove* (the token stops working at
+  once). Admins see everyone's. Pairing, removing and every sync go into the activity log.
+- **What a device may do:** the person's everyday work (`work_access`) through `/api/sync/…`, never the lab's settings.
+  `access.py` gets a third kind of route, `sync_access`, which accepts the device token instead of a session cookie
+  (the token is sent in a header, never in a cookie, so other web sites can't use it and `same_site` doesn't apply).
+  `tests/test_access.py` learns about it.
+- **A person who leaves, or a lost laptop:** removing the account, or the device, ends its sync. What was on the
+  laptop stays on the laptop: removing a device doesn't wipe it (say so in the docs).
+
+### 4.3 What syncs, one by one
+
+| What | Direction | How | Conflicts |
+|---|---|---|---|
+| **Tools** | server → laptop | `GET /tools`: the server's tool sources at their commits, each as an archive the server makes from its own clone (`git archive`), plus the packages each needs (installed into the laptop's environment from wheels). The laptop runs exactly the server's tool versions, so a result means the same on both. | none (the server's win) |
+| **Which tools run where** | server → laptop | a new lab setting per tool: **here** (default), **on the server**, or **either** (Settings → Tools; in the lab file, `labs/template.toml`). Also automatic: a tool whose `needs` (toolkit 1.2, e.g. `("program:blender",)`) the laptop can't meet runs on the server. | — |
+| **The laptop's own jobs** | laptop → server | when a job finishes: upload its folder (files first, then `POST /jobs/<id>/commit` with the manifest); the server checks every file, writes the job (copy, check, switch), adds it to the journal and answers *received*. It is then backed up to the NAS like any other job. | ids can't collide (§4.4) |
+| **Jobs run on the server** (Blender) | laptop → server → laptop | the job is created on the laptop at once (*Waiting for the server*) with its inputs; once reachable: upload the inputs (resumable, `.blend` files are large), `POST /remote-jobs`, the server queues and runs it; progress and the results come back through the journal; the laptop downloads the results. Offline in between is fine: the job keeps running on the server. | — |
+| **The person's other jobs** | server → laptop | jobs of the same account run on the server's pages or on another laptop: their records at once, their files in the background (the newest first, until the laptop's limit of 100). | — |
+| **Changes to a job** (title, keyword, deleting it) | both | small, separate operations with the time and the person; the newest wins per field; the record keeps who changed what. | per field, newest wins |
+| **Notebook** | server → laptop | `GET /notebook/snapshot?have=<rev>`: the folders the lab shows, as an archive, only when changed. Read-only, as on the server. | none |
+| **Reagents and consumables** | both | **down:** a snapshot of the workbooks at the server's revision. **Up:** each edit made on the laptop is an operation `{id, sheet, key, column, was, now, by, at}`. The server applies it through the inventory's own code (one commit per change, by the person, as today), so it reaches GitHub like any other edit. If the cell isn't `was` any more, the server doesn't apply it and answers with the current value: the laptop shows *Changed on the server meanwhile: keep yours / keep theirs*. New reagents get their number from the server (until then: *new, number on sync*). | per cell, the person decides |
+| **The lab's settings** | server → laptop | only what the laptop needs (the lab's name, the export and printing preferences, the tools' settings, which tools run where). Never accounts, tokens or the server's own settings. | the server's win |
+| **Time Machine** | laptop → server, as a request | *Keep in Time Machine* on the laptop is an operation sent after the job itself; Time Machine stays on the server. Browsing it: *Open the lab's server* while reachable. | — |
+
+### 4.4 Jobs: ids, limits, deleting
+
+- **Ids:** a job made on the laptop gets the usual id with the device's short name after it
+  (`20261129-142233-a1b2c3-ola-mbp`). The id format already allows it (letters, digits and `-`, under 64 characters,
+  `jobstore._valid_id`), so the server, its index, its backups and older versions read it as they are. Two laptops
+  can't make the same id, and nothing has to be renamed on sync.
+- **`job.json`** gets an optional field `device` (the laptop's name; missing = the server), shown like `worker` was
+  (FORMATS.md §10). Optional and additive: older versions ignore it.
+- **The laptop's limit** (Settings → You on the laptop): *keep the last 100 jobs* and *at most 20 GB*. Above either,
+  the oldest jobs that the server has confirmed and that aren't pinned lose their files. Their rows stay, marked
+  *On the server*; opening one downloads it again (when reachable). If the server has dropped it too (older than 6
+  months), the laptop offers *Ask the server to bring it back from the backup*.
+- **Deleting:** *Remove from this laptop* is local. *Delete everywhere* is a request to the server, with today's rules
+  for who may delete a job. The server keeps a record that it was deleted (so another laptop doesn't send it back),
+  and the NAS backup is untouched, as today.
+
+### 4.5 Modules join in: `Module.sync`
+
+An optional field in `mister_plis/modules.py`, so the base still never names a module (`API` stays 1: a module without
+it simply doesn't sync):
+
+```python
+@dataclass
+class SyncSpec:
+    snapshot: Callable[[ctx, str], tuple[str, Path] | None]  # server: (revision, archive) if newer than the one given
+    apply_snapshot: Callable[[ctx, str, Path], None]         # laptop: replace the copy (copy, check, switch)
+    apply_ops: Callable[[ctx, list[dict], Person], list[dict]] | None = None  # server: each op → applied / conflict / refused
+    pending_ops: Callable[[ctx], list[dict]] | None = None    # laptop: what waits to be sent
+    client_role: Literal["copy", "online-only", "off"] = "copy"  # what the module does on a laptop
+```
+
+The notebook: `snapshot` and `apply_snapshot`. The inventory: all four. Time Machine: `client_role = "online-only"`
+(its nav item opens the server). A module added later decides for itself.
+
+### 4.6 Finding the server
+
+The laptop keeps a list of the server's addresses, tried in order: the one it paired with, the others the server
+gives in `hello` (its `server_names` with their schemes), and, on the lab's network, the server found by **Bonjour**
+(the server announces `_mister-plis._tcp`, with its instance id, so the laptop knows it is *its* server). It also
+works over Tailscale or the university's VPN: whatever reaches the server works.
+
+### 4.7 The sync API (`/api/sync/v1/`)
+
+| Route | What it does |
+|---|---|
+| `GET hello` | the server's version, `SYNC_API`, its instance id, the formats it reads, its addresses, what this device may do |
+| `POST pair`, `POST unpair` | a device token from a name and password; ending it |
+| `GET changes?since=<seq>` | what changed since then: jobs, tools, settings, each module's revision (paged) |
+| `GET jobs/<id>/manifest`, `GET jobs/<id>/files/<path>` | a job's files with sizes and checksums; one file (with `Range`, to resume) |
+| `PUT uploads/<id>` (+ `PATCH` with an offset) | a file sent in pieces, resumable; checked against its SHA-256 at the end |
+| `POST jobs/<id>/commit` | a laptop's finished job: its manifest; the server checks, writes it, answers *received* |
+| `POST remote-jobs` | a job for the server to run, with its inputs (already uploaded) |
+| `POST ops` | changes to jobs and the modules' operations, each with its id; the result of each |
+| `GET tools`, `GET tools/<source>/<commit>.tar.gz` | the tool sources and their archives |
+| `GET modules/<id>/snapshot?have=<rev>` | a module's snapshot (§4.5) |
+
+## 5. Changes to the server (`MISTER_PLIS`)
+
+Grouped by where they land. Every new route is marked (`work_access` / `sync_access`), every new text has Polish, and
+every new setting goes into the lab file and `labs/template.toml` (CLAUDE.md).
+
+1. **`role`** in `config.toml` (`"server"`, the default, or `"client"`): a setting of the machine, not of the lab. In
+   the client role: no accounts or sign-in pages (one person: the device's), listening on `127.0.0.1` only, no backups
+   to a NAS, no tool-source fetching, the modules' own git syncs off, the sync loop on, and *Settings* reduced to
+   what is the laptop's own (You, Exports & printing, the laptop's limits, the server's address).
+2. **`mister_plis/sync/`** in the base: the journal (server), the sync API (server), the sync engine (laptop),
+   devices and their tokens (`accounts.py`), the upload store made resumable.
+3. **`Module.sync`** in `modules.py`, and its use in the notebook and the inventory (Time Machine: online-only).
+4. **Where a tool runs:** the per-tool setting, the *Waiting for the server* state of a job, and the server queuing
+   jobs sent by a laptop under that person's account (and `max_concurrent`, already there, so renders queue).
+5. **Retention:** nothing new on the server: `keep_days = 183` on Settings → Jobs & backup (it allows up to 3,650 days)
+   and today's rule of deleting only after the backup checks out.
+6. **Docs:** `docs/CLIENT.md` (the shell's contract, §2), FORMATS.md (devices, the journal, `device` in `job.json`),
+   ARCHITECTURE.md, and a page for coworkers: *Installing MISTER PLIS on your laptop*.
+
+## 6. Security
+
+- **The laptop's app listens only on `127.0.0.1`**, and needs the **launch secret** the shell gave it: the shell's
+  window gets it as a cookie when it opens, so another program or another user of the same computer can't use the app
+  through its port. `known_host` and `same_site` keep working as on the server.
+- **HTTPS to the server** whenever the sync leaves the lab's own room (Tailscale's `tailscale serve`, or Caddy:
+  DEPLOY_LINUX.md). With Caddy's own certificate (`tls internal`), the laptop **pins** the certificate it saw when
+  pairing, as SSH does, and refuses another one. Plain HTTP is allowed only to a private address, with a warning in
+  the shell.
+- **No GitHub token on any laptop.** Tools, the notebook and the inventory come from the server.
+- **A laptop holds the person's data**: their recent jobs, the notebook and the reagents. The instructions for
+  coworkers ask for the laptop's disk encryption (FileVault, BitLocker), which is on by default on most new laptops.
+- **What a stolen device token can do:** the person's everyday work through the sync API, until *Remove* on the
+  Devices page. Never the lab's settings.
+
+## 7. Later: syncing through a cloud folder
+
+The same sync can travel through a folder that Google Drive, OneDrive or iCloud keeps in step, for times when the
+laptop can't reach the server at all for a long while:
+
+- the laptop writes **only new, never-changed files** into `<cloud folder>/outbox/<device>/`: each finished job as a
+  bundle with its manifest, and the operations as numbered files;
+- the server reads the outboxes, takes in what checks out, and writes its own answers (the journal's entries, the
+  snapshots) into `<cloud folder>/from-server/`.
+
+This works with file-sync tools because no file is ever written by two computers or changed after it is written.
+The live data folders (`accounts.json`, the inventory's clone, `data/`) must **never** be in a cloud folder: two
+computers writing the same file make "conflicted copies" and lose data. **Before choosing a provider:** check the
+University of Warsaw's rules for research data in cloud storage (the university's own Microsoft 365 / OneDrive, or
+Google Workspace for Education, are the likely allowed ones).
+
+## 8. Order of work
+
+Each phase is usable on its own, and each ends with the tests passing on macOS and, from phase 2, on a Windows laptop
+(run by hand: no CI, CLAUDE.md).
+
+| Phase | Where | What | Result |
+|---|---|---|---|
+| **0** | server | HTTPS (Tailscale or Caddy), accounts on, `keep_days = 183`, the network decision (DEPLOY_LINUX.md, "On a phone") | the server can be reached safely from the laptops |
+| **1** | both | `role = "client"`; devices and pairing; `hello`, `changes`, the job manifest and download; tools from the server; the shell for **macOS** (Tauri: setup, channel, code download and install, window, start/stop) | a Mac laptop runs the lab's tools offline and shows the person's jobs from the server |
+| **2** | both | laptop → server: resumable uploads, `commit`, ids with the device's name, the laptop's limits, *Remove from this laptop*; the shell for **Windows** (installer, WebView2, Credential Manager) | everything run on a laptop reaches the server and the NAS; Windows works |
+| **3** | both | **jobs on the server**: the per-tool setting, *Waiting for the server*, `remote-jobs`, results coming back, the notification | Blender from a laptop, offline-first |
+| **4** | both | `Module.sync`; the notebook's snapshot; the inventory's snapshot and operations with conflicts | the notebook and the reagents offline, edits included |
+| **5** | shell | tray/menu bar status, *Sync now*, Bonjour, start at login, *Go back*, the coworkers' install page | ready to hand to other people |
+| **6** | both | the cloud-folder route (§7) | sync without reaching the server |
+
+**Tests:** the sync engine takes its transport as a parameter, so a test can wire a laptop's engine (its own instance
+folder) to the server's `TestClient` in one pytest run: pairing, a job each way, a broken upload resumed, an inventory
+conflict, a laptop on an older `SYNC_API`. Frozen fixtures in `tests/fixtures/sync_v1/`. The shell gets its own tests
+in its repository (setup, update and rollback against a local copy of the code).
+
+## 9. Open questions
+
+| # | Question | Suggested answer |
+|---|---|---|
+| C1 | Which jobs come to a laptop: the person's own, or the whole lab's? | the person's own; the lab's list (no files) on demand while reachable |
+| C2 | Tools that need a program the laptop may lack (Blender, a converter): bundle the program, or run them on the server? | on the server (automatic from `needs`); bundle nothing at first |
+| C3 | Printing reagent labels from a laptop | directly to the printer when the laptop is on the lab's network (as the server does); otherwise sent as an operation for the server to print |
+| C4 | Reagent edits offline from phase 4, or read-only at first? | read-only in the first release of phase 4, edits a version later |
+| C5 | The laptop on the branch it chose, or always on the server's version? | the chosen branch, and the sync blocks only on a different `SYNC_API` |
+| C6 | Tauri or pywebview for the shell | Tauri (§3.2) |
+| C7 | The largest file a laptop may send for a server job | the lab's upload limit (Settings → Jobs & backup), as on the pages |
+| C8 | The client repository's licence | GNU GPL v3.0 or later, as MISTER PLIS |
+| C9 | Which cloud storage for phase 6 | the one the university allows (§7) |
+| C10 | Intel Macs | build both (`x86_64` and `aarch64` Python; Tauri builds a universal app) |
