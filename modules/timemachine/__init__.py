@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from mister_plis.modules import Hooks, Module, NavItem
+from mister_plis.modules import Hooks, Module, NavItem, SyncSpec
 from mister_plis.storage import move_folder_once
 
 HERE = Path(__file__).resolve().parent
@@ -101,4 +101,5 @@ module = Module(
             # a line in each folder of the tab's overview: where it keeps its results, and where they are copied
             "settings:jobs-storage-map": ["panels/map_storage.html"], "settings:jobs-backup-map": ["panels/map_backup.html"]},  # its copy in the backup folder, on Settings → Jobs & backup
     hooks=Hooks(job_flags=_job_flags, people=_people, rename_person=_rename_person),
+    sync=SyncSpec(on_laptop="online"),  # Time Machine stays on the lab's server; a laptop sends its jobs there
 )

@@ -13,6 +13,8 @@ from types import SimpleNamespace
 from mister_plis.modules import Module, NavItem, SettingsTab, SetupField, SetupGroup, plan_rows
 from mister_plis.storage import move_folder_once
 
+from .sync import SYNC
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -62,6 +64,14 @@ def setup(ctx):
     except OSError as e:  # keep working from the old place rather than losing anything
         print(f"Inventory: {e}", flush=True)
         root = ctx.services.data_path / "reagents"
+    if getattr(ctx.services, "role", "server") == "client":  # a laptop: the server's copy, edits sent back (sync.py)
+        inv = Inventory(ctx.services.data_path, "", "main", root=root)
+        inv.copy_mode = True
+        inv.locked = ["repo", "branch"]
+        consumables = Consumables(inv)
+        tidy = Tidy(inv, "")
+        calculator = Calculator(ctx.services.registry, _setting(ctx, "calculator", inv.stored()))
+        return SimpleNamespace(inventory=inv, consumables=consumables, tidy=tidy, calculator=calculator)
     probe = Inventory(ctx.services.data_path, root=root)
     old = ctx.services_address("model") if callable(getattr(ctx, "services_address", None)) else ""
     _migrate(probe, ctx.settings, old)
@@ -198,11 +208,13 @@ def register(app, ctx, svc) -> None:
 
 
 def _sync_loop(svc) -> None:  # pragma: no cover - a background thread
-    svc.inventory.auto_sync_loop()
+    if not svc.inventory.on_laptop:
+        svc.inventory.auto_sync_loop()
 
 
 def _tidy_loop(svc) -> None:  # pragma: no cover - a background thread
-    svc.tidy.loop()
+    if not svc.inventory.on_laptop:  # the tidy-up runs on the server, on what the laptops sent
+        svc.tidy.loop()
 
 
 module = Module(
@@ -225,4 +237,5 @@ module = Module(
     setup_intro="The lab's reagents and consumables: two workbooks in a git repository, edited from the pages and synced cell by cell.",
     lab_settings=lab_settings,
     configure=configure,
+    sync=SYNC,  # on a laptop: a copy of the server's, edited offline and sent back (sync.py)
 )

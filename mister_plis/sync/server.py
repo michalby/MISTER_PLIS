@@ -378,6 +378,50 @@ def register(app, svc: SimpleNamespace) -> None:
                 svc.incoming.remove(str(e.get("upload") or ""))
         return {"accepted": True, "status": job.status}
 
+    # ---- labels a laptop asks the lab's printer for (C3) ----
+    @app.post(f"{PREFIX}/labels", dependencies=SYNC)
+    def labels(body: dict = Body(default={})):
+        try:
+            return {"message": svc.print_labels(body)}
+        except ToolError as e:
+            raise HTTPException(422, tr(str(e))) from None
+
+    # ---- the modules' data (Module.sync, §4.5) ----
+    def spec_of(mid: str):
+        for m, spec, service in svc.modules.sync_specs():
+            if m == mid:
+                return spec, service
+        raise HTTPException(404, tr("No such module."))
+
+    @app.get(f"{PREFIX}/modules", dependencies=SYNC)
+    def module_list():
+        out = {}
+        for mid, spec, service in svc.modules.sync_specs():
+            try:
+                out[mid] = {"revision": spec.revision(service) if spec.revision else ""}
+            except Exception as e:  # one module's trouble doesn't stop the others' sync
+                out[mid] = {"revision": "", "error": str(e)}
+        return {"modules": out}
+
+    @app.get(f"{PREFIX}/modules/{{mid}}/snapshot", dependencies=SYNC)
+    def module_snapshot(mid: str, have: str = ""):
+        spec, service = spec_of(mid)
+        if spec.revision and have and spec.revision(service) == have:
+            return {"same": True}
+        snap = spec.snapshot(service) if spec.snapshot else None
+        if snap is None:
+            return {"none": True}
+        rev, data = snap
+        return Response(data, media_type="application/gzip", headers={"X-Revision": rev})
+
+    @app.post(f"{PREFIX}/modules/{{mid}}/ops", dependencies=SYNC)
+    def module_ops(request: Request, mid: str, body: dict = Body(default={})):
+        spec, service = spec_of(mid)
+        if spec.apply_ops is None:
+            raise HTTPException(409, tr("This module takes no changes from laptops."))
+        ops = [o for o in body.get("ops") or [] if isinstance(o, dict) and o.get("id")][:500]
+        return {"results": spec.apply_ops(service, ops, person_of(request))}
+
     # ---- Settings → People → Devices: the person's own computers (an admin sees everyone's) ----
     @app.get("/api/devices")
     def device_list(request: Request):
@@ -444,10 +488,15 @@ def folder_version(folder: Path, commit: str) -> str:
     return "folder-" + h.hexdigest()[:16]
 
 
-def tar_folder(folder: Path, skip=(".git", "__pycache__")) -> bytes:
-    """A folder as a .tar.gz (what a laptop unpacks into its own copy), without git's own files."""
+def tar_folder(folder: Path, skip=(".git", "__pycache__"), extra: dict | None = None) -> bytes:
+    """A folder as a .tar.gz (what a laptop unpacks into its own copy), without git's own files; ``extra``: more
+    files to put in (name → bytes)."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name, data in (extra or {}).items():
+            info = tarfile.TarInfo(name)
+            info.size, info.mtime = len(data), int(time.time())
+            tar.addfile(info, io.BytesIO(data))
         for p in sorted(folder.rglob("*")):
             rel = p.relative_to(folder)
             if any(part in skip for part in rel.parts) or p.is_symlink():

@@ -72,7 +72,8 @@ class SyncClient:
         self.packages_dir = self.dir / "tool-packages"  # …and their own packages
         self.on_tools: Callable[[], None] | None = None  # the tools changed: load them again (set by the app)
         # (phase "push"/"pull", conn, client) → None: the server's jobs this laptop sends, the tools, the modules
-        self.steps: list[Callable] = [self._remote_step, self._tools_step]
+        self.steps: list[Callable] = [self._remote_step, self._tools_step, self._modules_step]
+        self.modules = None  # the app's modules (Module.sync: their data on this laptop)
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
         self._apply_device()
@@ -584,6 +585,57 @@ class SyncClient:
             return True
         return bool(tool.unavailable_reason()) and bool(st["tool_server_ok"].get(tool.id))
 
+    # ---- the modules' data (Module.sync) ----
+    def _modules_step(self, phase: str, c, _client) -> None:
+        if self.modules is None:
+            return
+        specs = self.modules.sync_specs()
+        if phase == "push":
+            for mid, spec, service in specs:
+                if spec.pending_ops is None:
+                    continue
+                ops = spec.pending_ops(service)
+                if ops:
+                    r = self._call(c, "POST", f"/modules/{mid}/ops", json={"ops": ops})
+                    if spec.ops_done is not None:
+                        spec.ops_done(service, r.get("results", []))
+            return
+        listing = self._call(c, "GET", "/modules").get("modules", {})
+        have = dict(self.state()["modules"])
+        for mid, spec, service in specs:
+            there = listing.get(mid)
+            if not there or there.get("error") or spec.apply_snapshot is None:
+                continue
+            if there.get("revision") and there["revision"] == have.get(mid):
+                continue
+            try:
+                r = c.request("GET", f"{PREFIX}/modules/{mid}/snapshot", params={"have": have.get(mid, "")})
+            except Exception as e:
+                raise Offline(str(e)) from e
+            if r.status_code >= 400:
+                self._answer(r)
+            if r.headers.get("content-type", "").startswith("application/json"):
+                continue  # the same, or nothing there yet
+            rev = r.headers.get("x-revision", "")
+            spec.apply_snapshot(service, rev, r.content)
+            have[mid] = rev
+        self.update(modules=have)
+
+    def conflicts(self) -> list[dict]:
+        out = []
+        for mid, spec, service in self.modules.sync_specs() if self.modules is not None else []:
+            if spec.conflicts is not None:
+                out += [{**c, "module": mid} for c in spec.conflicts(service)]
+        return out
+
+    def resolve(self, mid: str, cid: str, keep: str) -> None:
+        for m, spec, service in self.modules.sync_specs() if self.modules is not None else []:
+            if m == mid and spec.resolve is not None:
+                spec.resolve(service, cid, keep)
+                self.wake()
+                return
+        raise ToolError("No such change.")
+
     # ---- jobs this laptop keeps for the server to run ----
     def _remote_step(self, phase: str, c, _client) -> None:
         if phase != "push":
@@ -625,6 +677,17 @@ class SyncClient:
     def _give_up(self, job, why: str) -> None:
         job.status, job.error, job.finished, job.saved_message = "failed", why, time.time(), ""
         job.save_meta()
+
+    def print_labels(self, body: dict) -> str:
+        """Labels from a laptop are printed by the lab's server, on its printer (C3)."""
+        try:
+            c, _ = self._open()
+        except Offline:
+            raise ToolError("Labels are printed by the lab's server, which this computer can't reach now.") from None
+        try:
+            return str(self._call(c, "POST", "/labels", json=body).get("message") or "")
+        finally:
+            _close(c)
 
     def lab_jobs(self, scope: str = "mine", limit: int = 200) -> list[dict]:
         """The person's (or the lab's) jobs on the server, while it is reachable (C1: the list, no files)."""

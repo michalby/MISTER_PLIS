@@ -44,3 +44,9 @@
   <div class="people-list" id="people-list"><div class="fb-empty">{{ _("Loading…") }}</div></div>
 </section>
 {% for p in module_panels("settings:people") %}{% include p %}{% endfor %}
+
+<section class="panel" id="devices-panel">
+  <div class="panel-head"><h2>{{ icon("sync", 18) }} {{ _("Devices") }}</h2></div>
+  <p class="panel-text">{{ _("Computers that run MISTER PLIS on their own and sync with this server (the MISTER PLIS app). Remove one that is lost or no longer used: it stops syncing at once; what is on it stays there.") }}</p>
+  <div class="tset-list" id="device-list"><div class="muted pad">{{ _("Loading…") }}</div></div>
+</section>

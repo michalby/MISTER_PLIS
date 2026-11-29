@@ -1010,3 +1010,26 @@
   }
   MP.whenShown(list, load);
 })();
+
+// Settings → People → Devices: the computers that sync with this server (mister_plis/sync; /api/devices).
+(function () {
+  const { $, el, api } = MP;
+  const list = $("#device-list");
+  if (!list) return;
+
+  async function load() {
+    try {
+      const d = await api("/api/devices");
+      if (!d.devices.length) { list.replaceChildren(el("div", { class: "muted pad" }, MP.t("No computer syncs with this server yet."))); return; }
+      list.replaceChildren(...d.devices.map((dev) => el("div", { class: "device-row" },
+        el("div", {}, el("b", {}, dev.name), el("span", { class: "muted" }, ` · ${dev.person}${dev.platform ? " · " + dev.platform : ""}`)),
+        el("span", { class: "muted" }, dev.last_seen ? MP.t("Last synced {when}", { when: MP.ago(dev.last_seen) }) : MP.t("Not synced yet")),
+        el("button", { type: "button", class: "btn btn-small btn-danger", onclick: async () => {
+          if (!confirm(MP.t("Remove {name}? It stops syncing at once.", { name: dev.name }))) return;
+          try { await api(`/api/devices/${encodeURIComponent(dev.id)}`, { method: "DELETE" }); load(); }
+          catch (e) { MP.toast(e.message, 5000); }
+        } }, MP.t("Remove")))));
+    } catch (e) { list.replaceChildren(el("div", { class: "muted pad" }, e.message)); }
+  }
+  MP.whenShown(list, load);
+})();

@@ -245,6 +245,7 @@ class Inventory:
 
     CONFIG_FILE = CONFIG_FILE
     DEFAULT_CONFIG = DEFAULT_CONFIG
+    BOOK = "reagents"          # which workbook a laptop's change is about (sync.py)
     TRAILER = "Reagent"        # commit trailer naming the row ("Reagent: 12"), for its history
     INFO_FIELD = "reagent"     # the field of a note from the lab that names the row it is about
     PRODUCERS = ("Producers", "Producenci")
@@ -268,6 +269,17 @@ class Inventory:
         self.env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
         for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
             self.env.pop(k, None)
+        # On a laptop (role = "client"): a copy of the server's workbooks, no git; each change waits as an operation
+        # for the lab's server (sync.py in this module)
+        self.copy_mode = False
+
+    @property
+    def on_laptop(self) -> bool:
+        return self.main.copy_mode
+
+    def _server_only(self) -> None:
+        if self.on_laptop:
+            raise ToolError("On this computer, only the reagents and consumables themselves are edited: change this on the lab's server.")
 
     # ---- settings (not in the repository) --------------------------------------------
     def settings(self) -> dict:
@@ -296,7 +308,7 @@ class Inventory:
         """Start an empty reagents workbook (a new lab), when there is none: on an inventory kept on this server only,
         or once a sync has shown the repository has none — never before, so a repository's own workbook isn't
         shadowed. The consumables' workbook follows by itself."""
-        if self.main is not self or self.xlsx.exists() or (self.repo / ".git" / "MERGE_HEAD").exists():
+        if self.main is not self or self.on_laptop or self.xlsx.exists() or (self.repo / ".git" / "MERGE_HEAD").exists():
             return False
         if self.url and not self.settings()["synced_at"]:
             raise ToolError("Sync with the repository first: it may have the lab's workbook already.")
@@ -353,10 +365,15 @@ class Inventory:
     def git(self, *args: str, timeout: float = 120, network: bool = False, binary: bool = False):
         from mister_plis import gitutil
 
+        if self.on_laptop:  # no git on a laptop
+            return 1, b"" if binary else ""
         # network: with the code repository's token (one token for every repository)
         return gitutil.run(*args, cwd=self.repo, timeout=timeout, credentials=network, binary=binary)
 
     def ensure(self) -> bool:
+        if self.on_laptop:
+            self.repo.mkdir(parents=True, exist_ok=True)
+            return False
         if (self.repo / ".git").is_dir():
             return True
         self.repo.mkdir(parents=True, exist_ok=True)
@@ -372,6 +389,8 @@ class Inventory:
         return (self.repo / ".git").is_dir() and self.git("rev-parse", "--verify", "-q", "HEAD")[0] == 0
 
     def commit(self, subject: str, author: str = "", trailers: list[str] | None = None) -> str | None:
+        if self.on_laptop:  # the change waits as an operation (save, add_info); the server commits it
+            return None
         self.ensure()
         self.git("add", "-A")
         if self.git("diff", "--cached", "--quiet")[0] == 0 and self.has_commits():
@@ -624,6 +643,12 @@ class Inventory:
                        else f"{key} {rid} {_line(name, 60)}: {what}")
             if commit:
                 self.commit(subject, user, [f"{self.TRAILER}: {rid}", f"Action: {'add' if old is None else 'edit'}"])
+            if self.on_laptop:
+                from .sync import record
+
+                record(self, {"kind": "save", "rid": "" if old is None else str(rid), "local_rid": str(rid),
+                              "values": {k: new[k] for k in changed}, "base": {k: (old or {}).get(k) for k in changed},
+                              "user": _line(user, 60), "title": _line(name, 120)})
         return self.get(rid)
 
     def set_restock(self, rid: str, slot: int, state: str, user: str = "", amount: str | None = None,
@@ -661,6 +686,7 @@ class Inventory:
         return self.save(vals, user, rid)
 
     def set_columns(self, changes: list, display: dict, user: str = "") -> None:
+        self._server_only()
         """Rename columns on screen (label_pl / label_en in the `columns` sheet) and choose the quick filters, the
         list columns and what goes on the printed list (mister_plis.json)."""
         b = self._need_book()
@@ -767,12 +793,18 @@ class Inventory:
         with self.lock:
             self.ensure()
             _write_json(self._info_dir() / f"{iid}.json", item)
+            if self.on_laptop:
+                from .sync import record
+
+                record(self, {"kind": "info", "text": text, "reagent": str(reagent or ""), "consumable": str(consumable or ""),
+                              "page": _line(page, 300), "user": _line(user, 60), "title": _line(text, 80)})
             about = f" about {cat.config()['key']} {rid} {_line(name, 50)}" if rid else ""
             self.commit(f"Info from the lab{about}: {_line(text, 60)}", user,
                         [f"Info: {iid}"] + ([f"{cat.TRAILER}: {rid}"] if rid else []) + ["Action: info"])
         return item
 
     def set_info(self, iid: str, status: str, user: str = "") -> dict:
+        self._server_only()
         if status not in ("new", "done") or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}", iid or ""):
             raise ToolError("Unknown status.")
         with self.lock:
@@ -810,12 +842,14 @@ class Inventory:
 
     def discard_changes(self) -> None:
         """Undo files changed but not committed (a set of changes that failed half-way)."""
+        self._server_only()
         with self.lock:
             if self.has_commits():
                 self.git("checkout", "-q", "--", ".")
             self._book = None
 
     def delete_info(self, iid: str, user: str = "") -> None:
+        self._server_only()
         with self.lock:
             p = self._info_dir() / f"{iid}.json"
             if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}", iid or "") or not p.is_file():
@@ -959,6 +993,10 @@ class Inventory:
         return True, f"{sum(len(c) for c in mine.values())} cell(s) changed here kept"
 
     def sync(self, user: str = "") -> dict:
+        self._server_only()
+        return self._sync(user)
+
+    def _sync(self, user: str = "") -> dict:
         """Bring in GitHub's changes (merged, cell by cell for the workbook), then send ours back if allowed."""
         if self.main is not self:
             return self.main.sync(user)
@@ -1066,6 +1104,8 @@ class Inventory:
         return True, "; ".join(notes)
 
     def auto_sync_loop(self) -> None:  # pragma: no cover - a background thread
+        if self.on_laptop:
+            return
         last = 0.0
         while True:
             time.sleep(60)
@@ -1204,6 +1244,7 @@ class Consumables(Inventory):
 
     CONFIG_FILE = "mister_plis_consumables.json"
     DEFAULT_CONFIG = CONSUMABLES_CONFIG
+    BOOK = "consumables"
     TRAILER = "Consumable"
     INFO_FIELD = "consumable"
     PRODUCERS = ("Brands", "Marki")

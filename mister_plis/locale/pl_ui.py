@@ -76,6 +76,27 @@ UI: dict[str, str] = {
     "Queued on the lab's server.": "W kolejce na serwerze laboratorium.",
     "No such computer.": "Nie ma takiego komputera.",
     "Waiting for the server": "Czeka na serwer",
+    "Changed on the server meanwhile": "W międzyczasie zmienione na serwerze",
+    "Someone changed the same thing on the lab's server while this computer was away. The server's value is shown here now; choose which one stays.":
+        "Ktoś zmienił to samo na serwerze laboratorium, gdy ten komputer był poza siecią. Teraz widać tu wartość z serwera; wybierz, która zostaje.",
+    "Yours: {what}": "Twoja: {what}",
+    "On the server: {what}": "Na serwerze: {what}",
+    "Keep mine": "Zostaw moją",
+    "Keep the server's": "Zostaw z serwera",
+    "deleted": "usunięte",
+    "Choose yours or theirs.": "Wybierz swoją wersję lub wersję z serwera.",
+    "No such change.": "Nie ma takiej zmiany.",
+    "Devices": "Urządzenia",
+    "Computers that run MISTER PLIS on their own and sync with this server (the MISTER PLIS app). Remove one that is lost or no longer used: it stops syncing at once; what is on it stays there.":
+        "Komputery, które uruchamiają MISTER PLIS samodzielnie i synchronizują się z tym serwerem (aplikacja MISTER PLIS). Usuń zgubiony lub nieużywany: od razu przestaje się synchronizować; to, co na nim jest, zostaje na nim.",
+    "No computer syncs with this server yet.": "Żaden komputer nie synchronizuje się jeszcze z tym serwerem.",
+    "Last synced {when}": "Ostatnia synchronizacja: {when}",
+    "Not synced yet": "Jeszcze nie synchronizowany",
+    "Remove {name}? It stops syncing at once.": "Usunąć {name}? Od razu przestanie się synchronizować.",
+    "Labels are printed by the lab's server, which this computer can't reach now.":
+        "Etykiety drukuje serwer laboratorium, z którym ten komputer nie może się teraz połączyć.",
+    "This module takes no changes from laptops.": "Ten moduł nie przyjmuje zmian z laptopów.",
+    "No such module.": "Nie ma takiego modułu.",
     "This tool runs on the lab's server: your job waits here until this computer reaches the server, runs there, and its results come back here.":
         "To narzędzie działa na serwerze laboratorium: zadanie czeka tutaj, aż ten komputer połączy się z serwerem, wykonuje się na serwerze, a wyniki wracają tutaj.",
     "From laptops": "Z laptopów",

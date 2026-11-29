@@ -58,6 +58,30 @@
     }
   }
 
+  function cells(values) {
+    return Object.entries(values || {}).map(([k, v]) => `${k}: ${v === null || v === undefined || v === "" ? "—" : v}`).join(" · ");
+  }
+
+  async function listConflicts() {
+    const box = $("#conflict-list");
+    let d;
+    try { d = await api("/api/client/conflicts"); } catch (e) { return; }
+    $("#sync-conflicts").hidden = !d.conflicts.length;
+    box.replaceChildren(...d.conflicts.map((c) => {
+      const pick = (keep) => async () => {
+        try { await api("/api/client/resolve", { json: { module: c.module, id: c.id, keep } }); listConflicts(); MP.toast(MP.t("Saved")); }
+        catch (e) { MP.toast(e.message, 5000); }
+      };
+      return MP.el("div", { class: "sync-conflict" },
+        MP.el("div", {}, MP.el("b", {}, c.title || c.id), c.why ? MP.el("span", { class: "muted" }, ` · ${MP.t(c.why)}`) : null),
+        MP.el("div", { class: "muted" }, MP.t("Yours: {what}", { what: cells(c.yours) })),
+        MP.el("div", { class: "muted" }, MP.t("On the server: {what}", { what: cells(c.theirs) })),
+        MP.el("div", { class: "sync-actions" },
+          Object.keys(c.yours || {}).length ? MP.el("button", { type: "button", class: "btn btn-small", onclick: pick("yours") }, MP.t("Keep mine")) : null,
+          MP.el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: pick("theirs") }, MP.t("Keep the server's"))));
+    }));
+  }
+
   $("#sync-now").addEventListener("click", async (ev) => {
     ev.target.disabled = true;
     try {
@@ -65,6 +89,7 @@
       show(r.status);
       if (r.ok) MP.toast(MP.t("Synced."));
       listJobs();
+      listConflicts();
     } catch (e) { MP.toast(e.message, 4000); }
     ev.target.disabled = false;
   });
@@ -107,6 +132,6 @@
     });
   }
 
-  refresh().then((st) => { if (st.paired) listJobs(); });
+  refresh().then((st) => { if (st.paired) { listJobs(); listConflicts(); } });
   setInterval(refresh, 15000);
 })();

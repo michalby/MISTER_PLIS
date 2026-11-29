@@ -23,6 +23,12 @@
   </div>
 </section>
 
+<section class="panel" id="sync-conflicts" hidden>
+  <div class="panel-head"><h2>{{ icon("alert", 18) }} {{ _("Changed on the server meanwhile") }}</h2></div>
+  <p class="panel-text">{{ _("Someone changed the same thing on the lab's server while this computer was away. The server's value is shown here now; choose which one stays.") }}</p>
+  <div id="conflict-list"></div>
+</section>
+
 <section class="panel" id="sync-pair" hidden>
   <div class="panel-head"><h2>{{ icon("sync", 18) }} {{ _("Connect to the lab's server") }}</h2></div>
   <form class="sync-form" id="pair-form">

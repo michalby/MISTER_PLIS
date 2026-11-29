@@ -32,9 +32,22 @@ for _k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):  # a git hook's enviro
     ENV.pop(_k, None)
 
 
+def _no_git() -> bool:
+    from .config import settings
+
+    return settings.role == "client"
+
+
+_NO_GIT = _no_git()
+
+
 def run(*args: str, cwd: Path | str, timeout: float = 120, credentials: bool = False, binary: bool = False,
         options: tuple = ("-c", "commit.gpgsign=false", "-c", "core.quotepath=off")) -> tuple[int, str | bytes]:
-    """``git <args>`` in ``cwd``: (exit code, output). ``binary``: stdout as bytes (e.g. ``git show :1:file.xlsx``)."""
+    """``git <args>`` in ``cwd``: (exit code, output). ``binary``: stdout as bytes (e.g. ``git show :1:file.xlsx``).
+    Never on a laptop (role = "client"): it has no git, and on a Mac without Apple's developer tools merely calling
+    git asks the person to install them (docs/CLIENT_PLAN.md §3.3)."""
+    if _NO_GIT:
+        return 127, b"" if binary else "git isn't used on this computer"
     cmd = ["git", *options, *_safe(cwd), *(credential_args() if credentials else []), *args]
     try:
         r = subprocess.run(cmd, cwd=cwd, env=ENV, capture_output=True, timeout=timeout)

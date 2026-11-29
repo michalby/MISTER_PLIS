@@ -105,4 +105,7 @@ PL: dict[str, str] = {
         'Repozytorium git sejfu Obsidiana: na GitHubie albo folder na tym komputerze z gitem. Puste: notatnik wyłączony.',
     "The vault's folders, one per line (e.g. Protocols/Methods). Once it has synced, they can also be ticked on Settings → Lab notebook.":
         'Foldery sejfu, jeden w linii (np. Protokoły/Metody). Po synchronizacji można je też zaznaczyć w Ustawienia → Notatnik laboratoryjny.',
+    # a laptop's copy (sync.py)
+    "On this computer the notebook comes from the lab's server: Lab server → Sync now.":
+        "Na tym komputerze notatnik pochodzi z serwera laboratorium: Serwer laboratorium → Synchronizuj teraz.",
 }

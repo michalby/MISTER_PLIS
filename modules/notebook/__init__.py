@@ -12,6 +12,8 @@ from pathlib import Path
 from mister_plis.modules import Module, NavItem, SettingsTab, SetupField, SetupGroup, plan_rows
 from mister_plis.storage import move_folder_once
 
+from .sync import SYNC
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -58,6 +60,12 @@ def setup(ctx):
     probe = Notebook(ctx.services.data_path, "", "main", root=root)
     _migrate(probe, ctx.settings)
     stored = probe.stored()
+    if getattr(ctx.services, "role", "server") == "client":  # a laptop: the server's copy (sync.py), no repository
+        nb = Notebook(ctx.services.data_path, "", "main", root=root)
+        nb.copy_mode = True
+        nb.locked = ["repo", "branch"]
+        nb.load()
+        return nb
     nb = Notebook(ctx.services.data_path, _setting(ctx, "repo", stored), _setting(ctx, "branch", stored), root=root)
     nb.locked = sorted(k for k in ("repo", "branch") if k in ctx.settings)  # set in config.toml: not on the page
     nb.load()
@@ -155,4 +163,5 @@ module = Module(
     setup_intro="Chosen folders of the lab's Obsidian vault, read-only: a page of its own and a panel beside every page.",
     lab_settings=lab_settings,
     configure=configure,
+    sync=SYNC,  # on a laptop: a read-only copy of the server's (sync.py)
 )

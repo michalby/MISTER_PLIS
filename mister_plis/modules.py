@@ -98,6 +98,32 @@ class Hooks:
 
 
 @dataclass
+class SyncSpec:
+    """How a module's data reaches the laptops that run MISTER PLIS on their own (mister_plis/sync,
+    docs/CLIENT_PLAN.md §4.5). Every callable gets the module's service (what its setup returned).
+
+    ``on_laptop``: "copy" (the module runs on a laptop, from a copy of the server's data), "online" (it is the
+    server's only: not loaded on a laptop) or "off". A module without a SyncSpec isn't loaded on a laptop either."""
+
+    on_laptop: str = "copy"
+    # on the server: the data's current revision (cheap), and (revision, a .tar.gz of it) for a laptop
+    revision: Callable[[Any], str] | None = None
+    snapshot: Callable[[Any], tuple[str, bytes] | None] | None = None
+    # on a laptop: replace its copy with the server's (revision, .tar.gz)
+    apply_snapshot: Callable[[Any, str, bytes], None] | None = None
+    # changes made on a laptop: there, the ones waiting to be sent ([{"id", …}]); on the server, apply them as the
+    # person (service, ops, person) → [{"id", "status": "applied"|"conflict"|"refused", …}]; back on the laptop, what
+    # became of them (service, results)
+    pending_ops: Callable[[Any], list] | None = None
+    apply_ops: Callable[[Any, list, Any], list] | None = None
+    ops_done: Callable[[Any, list], None] | None = None
+    # on a laptop: changes the server didn't take because someone changed the same thing meanwhile
+    # (service) → [{"id", "title", "yours", "theirs"}], and the person's choice (service, id, "yours"|"theirs")
+    conflicts: Callable[[Any], list] | None = None
+    resolve: Callable[[Any, str, str], None] | None = None
+
+
+@dataclass
 class Module:
     id: str  # also its URL prefix, its data folder's name and its [modules.<id>] table in config.toml
     name: str
@@ -133,6 +159,8 @@ class Module:
     setup_intro: str = ""  # one sentence on the setup page: what the module is for
     lab_settings: Callable[["ModuleContext", Any], dict] | None = None
     configure: Callable[["ModuleContext", Any, dict, bool, str], list] | None = None
+    # its data on the laptops that sync with this server (SyncSpec above); None: the module isn't on a laptop
+    sync: SyncSpec | None = None
 
 
 @dataclass
@@ -165,6 +193,7 @@ class Modules:
         self.root = root or MODULES_DIR  # another folder of modules: for tests
         self.loaded: dict[str, Loaded] = {}
         self.broken: list = []  # [(module id, error)] — shown like broken tools
+        self.server_only: list[str] = []  # on a laptop: the modules that stay on the lab's server (SyncSpec)
 
     def available(self) -> list[str]:
         if not self.root.is_dir():
@@ -172,8 +201,10 @@ class Modules:
         return sorted(p.name for p in self.root.iterdir()
                       if p.is_dir() and (p / "__init__.py").is_file() and not p.name.startswith(("_", ".")))
 
-    def load(self, app, enabled, services, storage: Path, data: Path, settings_for: Callable[[str], dict], templates_env) -> None:
-        """Import, set up and register every enabled module (``enabled``: ids, or None for all there are)."""
+    def load(self, app, enabled, services, storage: Path, data: Path, settings_for: Callable[[str], dict], templates_env,
+             role: str = "server") -> None:
+        """Import, set up and register every enabled module (``enabled``: ids, or None for all there are). On a laptop
+        (``role`` "client") only the modules whose data comes to laptops (``sync.on_laptop == "copy"``)."""
         root = str(MODULES_DIR.parent)
         if root not in sys.path:
             sys.path.insert(0, root)
@@ -185,6 +216,9 @@ class Modules:
                     raise TypeError(f"modules/{mid}/__init__.py must define module = Module(id={mid!r}, …)")
                 if mod.api != API:
                     raise TypeError(f"written for module API {mod.api}; this MISTER PLIS has {API}")
+                if role == "client" and (mod.sync is None or mod.sync.on_laptop != "copy"):
+                    self.server_only.append(mid)
+                    continue
                 ctx = ModuleContext(mid, storage / "modules" / mid, data / "modules" / mid, settings_for(mid), services)
                 ctx.service = service = mod.setup(ctx)
                 if mod.register:
@@ -222,6 +256,11 @@ class Modules:
         for mid, l in self.loaded.items():
             for fn in l.module.threads:
                 threading.Thread(target=fn, args=(l.service,), daemon=True, name=f"module-{mid}-{getattr(fn, '__name__', 'loop')}").start()
+
+    def sync_specs(self) -> list[tuple[str, SyncSpec, Any]]:
+        """(id, SyncSpec, service) of each loaded module whose data goes to laptops."""
+        return [(mid, l.module.sync, l.service) for mid, l in self.loaded.items()
+                if l.module.sync is not None and l.module.sync.on_laptop == "copy"]
 
     def get(self, mid: str):
         """A loaded module's service object (None when the module is off)."""

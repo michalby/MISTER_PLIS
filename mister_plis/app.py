@@ -176,7 +176,8 @@ from .sync import server as sync_server  # noqa: E402
 sync_svc = sync_server.setup(SimpleNamespace(jobs=jobs, accounts=lab_accounts, throttle=sign_in_throttle, backups=backups,
                                              settings=settings, registry=registry, toolsources=toolsources, modules=modules,
                                              printer=printer, uploads=uploads,
-                                             tool_where=lambda: {i: "server" for i in toolsources.on_server()}))
+                                             tool_where=lambda: {i: "server" for i in toolsources.on_server()},
+                                             print_labels=lambda body: printer.print(_labels_from(body), _label_options(body))))
 if settings.role == "server":
     sync_server.register(app, sync_svc)
 # On a laptop: the sync engine, woken whenever a job of this laptop finishes
@@ -964,6 +965,24 @@ def api_client_settings(body: dict = Body(default={})):
     return client.status()
 
 
+@app.get("/api/client/conflicts")
+def api_client_conflicts():
+    """Changes made on this laptop that the server didn't take, because someone changed the same thing meanwhile."""
+    return {"conflicts": _client().conflicts()}
+
+
+@app.post("/api/client/resolve", dependencies=WORK)
+def api_client_resolve(body: dict = Body(default={})):
+    keep = str(body.get("keep") or "")
+    if keep not in ("yours", "theirs"):
+        return JSONResponse({"error": tr("Choose yours or theirs.")}, status_code=422)
+    try:
+        _client().resolve(str(body.get("module") or ""), str(body.get("id") or ""), keep)
+    except ToolError as e:
+        return JSONResponse({"error": tr(str(e))}, status_code=422)
+    return {"conflicts": _client().conflicts()}
+
+
 @app.post("/api/client/pin", dependencies=WORK)
 def api_client_pin(body: dict = Body(default={})):
     """Keep a job on this laptop whatever its age (or stop keeping it)."""
@@ -1304,6 +1323,12 @@ async def api_label_preview(body: dict = Body(default={})):
 
 @app.post("/api/label/print", dependencies=WORK)
 async def api_label_print(body: dict = Body(default={})):
+    if sync_client is not None:  # a laptop: the lab's server prints, on the lab's printer (C3)
+        try:
+            message = await asyncio.to_thread(sync_client.print_labels, body)
+        except ToolError as e:
+            return JSONResponse({"error": tr(str(e))}, status_code=422)
+        return {"message": tr(message)}
     try:
         message = await asyncio.to_thread(printer.print, _labels_from(body), _label_options(body))
     except ToolError as e:
@@ -2058,6 +2083,7 @@ class _Services:
 
     jobs, backups, uploads, registry, printer, feedback = jobs, backups, uploads, registry, printer, feedback
     data_path = settings.data_path
+    role = settings.role  # "server", or "client" on a laptop: a module runs there from a copy (Module.sync)
 
     @property
     def lab_name(self):  # set on Settings → Server & updates, else config.toml
@@ -2135,7 +2161,10 @@ class _Services:
         return updater.git(*args, **kw)
 
 
-modules.load(app, settings.enabled_modules(), _Services(), settings.storage_path, settings.data_path, settings.module_settings, templates.env)
+modules.load(app, settings.enabled_modules(), _Services(), settings.storage_path, settings.data_path, settings.module_settings,
+             templates.env, role=settings.role)
+if sync_client is not None:
+    sync_client.modules = modules  # the modules' data on this laptop (Module.sync)
 lab = labsetup.LabSetup(settings.data_path, backups=backups, printer=printer, toolsources=toolsources, modules=modules,
                         registry=registry, jobs_count=lambda: len(jobs.recent(10**9)), updater=updater, storage=storage)
 lab.apply_pending_modules()  # a lab file's [module.<id>] tables that waited for their module

@@ -186,9 +186,15 @@ class Notebook:
         self.index = Index.empty()
         self.last_error = ""
         self._lock = threading.Lock()
+        # On a laptop (role = "client"): a copy of the server's vault folders, with no git (sync.py in this module)
+        self.copy_mode = False
+
+    COPY_MARK = ".mister-plis-copy.json"  # in a laptop's vault: the server's commit it is a copy of
 
     @property
     def enabled(self) -> bool:
+        if self.copy_mode:
+            return (self.vault / self.COPY_MARK).is_file()
         return bool(self.url)
 
     @property
@@ -262,7 +268,7 @@ class Notebook:
 
     def auto_sync_loop(self) -> None:  # pragma: no cover - a background thread
         tried = 0.0  # a failing sync (no network, no token) waits a whole interval too
-        while True:
+        while not self.copy_mode:
             time.sleep(60)
             m = self.auto_minutes()
             if not (self.enabled and m):
@@ -297,9 +303,13 @@ class Notebook:
 
     # ---- git --------------------------------------------------------------------------
     def git(self, *args: str, cwd: Path | None = None, timeout: float = 180) -> tuple[int, str]:
+        if self.copy_mode:  # a laptop has no git (and a Mac without its developer tools would ask to install them)
+            return 1, "On this computer the notebook comes from the lab's server."
         return gitutil.run(*args, cwd=cwd or self.vault, timeout=timeout, credentials=True)
 
     def cloned(self) -> bool:
+        if self.copy_mode:
+            return (self.vault / self.COPY_MARK).is_file()
         return (self.vault / ".git").is_dir()
 
     def _clone(self) -> tuple[int, str]:
@@ -329,10 +339,19 @@ class Notebook:
         return self.git("fetch", "--prune", "origin", f"+refs/heads/{self.branch}:refs/remotes/origin/{self.branch}", timeout=300)
 
     def _ls(self, ref: str) -> list[str]:
+        if self.copy_mode:  # the files of the copy
+            return sorted(_nfc(p.relative_to(self.vault).as_posix()) for p in self.vault.rglob("*")
+                          if p.is_file() and p.name != self.COPY_MARK) if self.vault.is_dir() else []
         code, out = self.git("ls-tree", "-r", "-z", "--name-only", ref)
         return [_nfc(p) for p in out.split("\0") if p] if code == 0 else []
 
     def _commit(self, ref: str = "HEAD") -> dict | None:
+        if self.copy_mode:
+            try:
+                d = json.loads((self.vault / self.COPY_MARK).read_text(encoding="utf-8")).get("commit")
+            except (OSError, ValueError, AttributeError):
+                return None
+            return d if isinstance(d, dict) else None
         code, out = self.git("log", "-1", "--format=%H%x1f%h%x1f%cI%x1f%s", ref)
         if code != 0 or not out:
             return None
@@ -433,6 +452,8 @@ class Notebook:
 
     def sync(self) -> dict:
         """Download the newest version of the chosen folders and re-index. Returns a step log."""
+        if self.copy_mode:
+            raise ToolError("On this computer the notebook comes from the lab's server: Lab server → Sync now.")
         steps: list[dict] = []
 
         def step(name: str, code: int, out: str) -> bool:
