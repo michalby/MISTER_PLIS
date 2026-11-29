@@ -176,7 +176,14 @@ def load_settings() -> Settings:
         if isinstance(v, list):
             v = os.pathsep.join(str(x) for x in v)
         clean[k] = int(v) if isinstance(default, int) else str(v)
-    return Settings(**clean, explicit=frozenset(clean))
+    if clean.get("role") not in (None, "server", "client"):
+        print(f"config.toml: role {clean['role']!r} is neither \"server\" nor \"client\" — taken as \"server\".", file=sys.stderr)
+        clean["role"] = "server"
+    if clean.get("role") == "client":  # a laptop: only its own window uses it (docs/CLIENT_PLAN.md §6)
+        clean.setdefault("host", "127.0.0.1")
+        clean.setdefault("files_origin", "off")
+        clean.setdefault("fetch_tool_sources", 0)
+    return Settings(**clean, explicit=frozenset(k for k in clean if k in values))
 
 
 settings = load_settings()
