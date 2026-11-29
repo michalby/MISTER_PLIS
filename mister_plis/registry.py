@@ -32,9 +32,11 @@ class Registry:
         self.folders: list[dict] = []  # the folders loaded last (what a job's own process loads: runners.ProcessRunner)
 
     def load(self, folders: list[dict] | None = None) -> None:
-        """Load the tools of every source folder (``folders``: from ToolSources.folders(); default: the sources)."""
-        self.tools.clear()
-        self.broken.clear()
+        """Load the tools of every source folder (``folders``: from ToolSources.folders(); default: the sources). The
+        new list replaces the old one whole: a page asked for meanwhile (a laptop taking in new tools) sees one or the
+        other, never half."""
+        tools: dict[str, Tool] = {}
+        broken: list[BrokenTool] = []
         if folders is None:
             from .toolsources import sources
 
@@ -43,9 +45,10 @@ class Registry:
         self._use_packages([f.get("packages") for f in folders if not f.get("error")])
         for src in folders:
             if src.get("error"):
-                self.broken.append(BrokenTool(f"tool source {src['name']}", src["error"]))
+                broken.append(BrokenTool(f"tool source {src['name']}", src["error"]))
                 continue
-            self._load_folder(src)
+            self._load_folder(src, tools, broken)
+        self.tools, self.broken = tools, broken
 
     def _use_packages(self, paths: list) -> None:
         """Make the enabled sources' own packages importable — appended, so the app's own packages win — and drop
@@ -60,7 +63,9 @@ class Registry:
         self._package_paths = wanted
         importlib.invalidate_caches()
 
-    def _load_folder(self, src: dict) -> None:
+    def _load_folder(self, src: dict, tools: dict | None = None, broken: list | None = None) -> None:
+        tools = self.tools if tools is None else tools
+        broken = self.broken if broken is None else broken
         path, name = Path(src["path"]), src["name"]
         # each source its own package, so helper modules of two sources never collide. ``package`` lets a tools
         # repository's own tests load it under the name they import it by (``tools``).
@@ -80,20 +85,20 @@ class Registry:
             try:
                 mod = importlib.import_module(modname)
             except Exception:
-                self.broken.append(BrokenTool(modname, traceback.format_exc(limit=6)))
+                broken.append(BrokenTool(modname, traceback.format_exc(limit=6)))
                 continue
             found = [v for v in vars(mod).values() if isinstance(v, Tool)]
             if not found:
-                self.broken.append(BrokenTool(modname, "No `tool = Tool(...)` defined in this module."))
+                broken.append(BrokenTool(modname, "No `tool = Tool(...)` defined in this module."))
             for t in found:
-                if t.id in self.tools and src.get("bundled"):
+                if t.id in tools and src.get("bundled"):
                     continue  # the lab's own tool of that id (a source loaded before) stands in for the one MISTER PLIS brings
-                if t.id in self.tools:
-                    first = self.tools[t.id].source
-                    self.broken.append(BrokenTool(modname, f"Duplicate tool id {t.id!r} (already used by the tool source {first!r})"))
+                if t.id in tools:
+                    first = tools[t.id].source
+                    broken.append(BrokenTool(modname, f"Duplicate tool id {t.id!r} (already used by the tool source {first!r})"))
                     continue
                 t.source, t.source_url, t.source_commit = name, src.get("url", ""), src.get("commit", "")
-                self.tools[t.id] = t
+                tools[t.id] = t
 
     def get(self, tool_id: str) -> Tool | None:
         return self.tools.get(tool_id)

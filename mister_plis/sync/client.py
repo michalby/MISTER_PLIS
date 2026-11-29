@@ -29,6 +29,7 @@ PREFIX = "/api/sync/v1"
 FORMAT = 1
 CHUNK = 8 * 1024 * 1024  # the size of each piece of an upload
 INTERVAL = 120  # seconds between syncs while nothing asks for one sooner
+WATCHING = 15  # …while a job of this laptop is out on the server: its results come back soon after it finishes
 
 
 class Offline(Exception):
@@ -240,9 +241,14 @@ class SyncClient:
     def wake(self) -> None:
         self.wake_event.set()
 
+    def next_wait(self) -> float:
+        """How long until the next sync: sooner while a job sent to the server hasn't come back."""
+        out = self.state()["remote"]
+        return WATCHING if any(j.id in out for j in self.waiting()) else self.interval
+
     def run_forever(self) -> None:  # pragma: no cover - a background thread
         while True:
-            self.wake_event.wait(self.interval)
+            self.wake_event.wait(self.next_wait())
             self.wake_event.clear()
             if self.paired:
                 try:
