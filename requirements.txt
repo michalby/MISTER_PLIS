@@ -18,3 +18,5 @@ scipy>=1.13
 xlrd>=2.0
 # printable PDF reports of result tables
 reportlab>=4.2
+# a laptop's sync with the lab's server (mister_plis/sync/client.py)
+httpx>=0.27

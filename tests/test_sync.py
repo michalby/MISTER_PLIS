@@ -301,3 +301,11 @@ def test_where_tools_run_is_a_lab_setting(client):
         assert any(t["id"] == "toy-table" and t["on_server"] for t in client.get("/api/tools/where").json()["tools"])
     finally:
         toolsources.set_on_server([])
+
+
+def test_what_the_laptops_sync_imports_is_installed_everywhere():
+    """httpx is a development package too (FastAPI's TestClient): a laptop needs it as one of the app's own."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    assert "\nhttpx" in (root / "requirements.txt").read_text() and "\nhttpx==" in (root / "requirements.lock").read_text()
