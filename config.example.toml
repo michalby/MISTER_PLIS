@@ -2,6 +2,8 @@
 # repository folder, or the folder MISTER_PLIS_HOME names (then relative paths below are relative to that folder).
 # Every setting can also be given as an environment variable: MISTER_PLIS_PORT=9000
 
+# role = "server"              # "client": MISTER PLIS on a laptop, run by the MISTER PLIS app and synced with the lab's
+#                             # server (docs/CLIENT.md); it then listens on 127.0.0.1 only and never runs git
 # host = "0.0.0.0"            # listen on the whole network ("127.0.0.1" = this computer only)
 # port = 8000
 # files_port = 8001            # stored files from an address of their own (default: port + 1)

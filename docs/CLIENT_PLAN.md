@@ -1,6 +1,9 @@
 # The client app: MISTER PLIS on a laptop, synced with the lab's server
 
-*29 November 2026, written at 0.24.0; the decisions are in §9. It changes one decision of
+*29 November 2026, written at 0.24.0; the decisions are in §9. **Built in 0.25.0:** phases 1–5 (the base:
+mister_plis/sync, `role = "client"`, Module.sync for the notebook and the inventory; the shell:
+[MISTER_PLIS-client](https://github.com/michalby/MISTER_PLIS-client)) — what differs from the plan is in §10. Phase 6
+(a cloud folder) is not built. It changes one decision of
 [FINAL_VERSION.md](FINAL_VERSION.md) §1 ("one computer", 0.19.0): the lab still has **one server**, but people may also
 run MISTER PLIS **on their own Mac or Windows laptop**, offline, and the laptop syncs with the server whenever it can
 reach it. The server never runs jobs on anyone's laptop, and it never connects to one: only laptops connect to it,
@@ -352,3 +355,20 @@ in its repository (setup, update and rollback against a local copy of the code).
 | C8 | The client repository's licence | GNU GPL v3.0 or later; the repository is `michalby/MISTER_PLIS-client` |
 | C9 | Cloud storage for phase 6 | later, the one the university allows |
 | C10 | Which laptops | **Apple Silicon and Intel Macs** (a universal app), **Windows x64** |
+
+## 10. As built (0.25.0), and what is left
+
+**Differences from the plan above:**
+
+- The device token is kept in `<instance>/secrets/sync-token.json` (readable by the computer's user only), not in the
+  Keychain / Credential Manager: the shell never sees it, and MISTER PLIS runs the same on both systems.
+- A laptop's older jobs are removed from the laptop (not kept as rows); the **Lab server** page lists the person's jobs
+  on the server, with *Bring here*.
+- Certificate pinning for `tls internal` isn't built: use a certificate the laptops trust (Tailscale's `serve`, or a
+  name with a public certificate), or plain HTTP on the lab's own network.
+- Bonjour discovery isn't built: the person types the server's address once.
+- *Go back to the previous version* is automatic only (a new version that doesn't start); there is no menu item.
+- Labels from a laptop that can't reach the server are refused, not queued (a print an hour later would surprise).
+
+**Left to do:** phase 6 (a cloud folder, §7); signing the apps (optional); notifications when a server job finishes;
+a laptop's edits made *during* a sync wait for the next one.

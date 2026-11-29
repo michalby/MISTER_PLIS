@@ -632,3 +632,60 @@ removed once the lab's first account exists.
 (mister_plis/fileorigin.py): 64 hex digits, made once. Never copied; a new one (deleting it) only makes the links pages
 hold now stop working. The links themselves are never stored: `<origin>/f/<token>/<file's path>`, the token holding the
 folder (inside the storage or data folder) and when it expires (2 hours), signed.
+
+## 19. Laptops that sync with the server (from 0.25.0; mister_plis/sync, docs/CLIENT_PLAN.md)
+
+**On the server: `<instance>/secrets/devices.json`** — the computers that sync with it (Settings → People → Devices). In
+the secrets folder (§14): never copied, never in a lab file.
+
+```json
+{"format": 1, "devices": [{"id": "9f3c…", "name": "Ola's MacBook", "short": "ola-s-macbook", "person": "Aleksandra Nowak",
+  "account": "<the account's id, §18; \"\" on a server without accounts>", "role": "member", "platform": "Darwin",
+  "sha256": "<sha256 of the token>", "added": 1795950000.0, "last_seen": 1795960000.0}]}
+```
+
+Only the token's hash is kept; the token (`mpd_…`) is given to the laptop once. `short` (lower-case letters, digits,
+`-`; unique on the server) goes at the end of the ids of the jobs the laptop makes. A device whose account is gone is
+refused.
+
+**On the server: `<data>/sync/journal.jsonl`** — every change a laptop may want, numbered: one JSON object a line,
+`{"seq": 18342, "at": …, "kind": "job", "id": "<job id>", "account": "…", "user": "…"}`. The newest 50 000 lines are
+kept; a laptop that asks for an older number starts over (it lists its person's newest jobs). A rebuildable cache: losing
+it only makes laptops start over.
+
+**On the server: `<data>/sync/incoming/<upload id>/`** — a file a laptop is sending, in pieces: `meta.json`
+(`{"id", "device", "name", "size", "sha256", "started", "done"}`) and `data`. Removed once used, or after 7 days.
+
+**A job (§10)** made on a laptop has an id ending in its laptop's `short` name (`20261129-142233-a1b2c3-ola-s-macbook`:
+the same characters as ever) and `"device": "Ola's MacBook"` in its `job.json` and its index row. Missing = run on the
+server. Its status may be `"waiting"` on the laptop: kept for the lab's server to run (its input files are in
+`inputs/`, whatever their size), not sent yet.
+
+**What the sync sends of a job** (`format: "mister-plis-sync-manifest"`, `format_version: 1`): `{"job_id", "files":
+[{"path", "size", "sha256"}]}` — every file under `out/`, `inputs/` and `tables/`; the record (`job.json`) goes beside it
+as JSON. The receiving side checks every file before the job is put in place (copy, check, switch); `backed_up` is
+each side's own business (the server's NAS backup).
+
+**On a laptop (`role = "client"`): `<data>/sync/client.json`** — what it remembers about its server:
+
+```json
+{"format": 1, "server": {"address": "https://labserver.tail1234.ts.net", "addresses": ["…"], "instance_id": "…",
+  "lab_name": "…"}, "device": {"id", "name", "short", "person", "account", "role", …}, "person": {"name", "account", "role"},
+ "cursor": 18342, "sent": {"<job id>": <when>}, "pulled": {"<job id>": {"key": […], "at": …}},
+ "uploads": {"<job id>/<path>": {"id", "sha256"}}, "remote": {"<job id>": <when sent to run>}, "pinned": ["<job id>"],
+ "keep_jobs": 100, "keep_gb": 20, "tool_where": {"<tool id>": "here"|"server"}, "tool_server_ok": {…},
+ "tool_versions": {"<source>": "<commit or folder hash>"}, "tool_requirements": {…}, "modules": {"<module>": "<revision>"},
+ "last_sync": …, "last_ok": …, "last_error": ""}
+```
+
+Its token is in `<instance>/secrets/sync-token.json` (`{"token", "address"}`, readable by the computer's user only).
+The server's tool sources are unpacked in `<data>/sync/tools/<source>/` (their packages in `<data>/sync/tool-packages/`).
+
+**The modules on a laptop (Module.sync):** the notebook's copy is `<data>/modules/notebook/vault/` with
+`.mister-plis-copy.json` (`{"commit": {…}, "folders": […]}`) and no `.git`. The inventory's copy is
+`<data>/modules/inventory/repo/` without `.git`; the changes made on the laptop wait in
+`<data>/modules/inventory/laptop-outbox.json` (`{"format": 1, "ops": [{"id", "kind": "save"|"info", "book":
+"reagents"|"consumables", "rid", "local_rid", "values", "base", "user", "title", "at"}]}`), and the ones the server
+didn't take in `laptop-conflicts.json` (`{"format": 1, "items": [{"id", "op", "cells": {"<column>": {"yours", "theirs",
+"base"}}, "title", "why"?}]}`). On the server, `<data>/modules/inventory/laptop-ops-applied.json` (`{"format": 1, "ids":
+[…]}`, the newest 5 000) makes an operation sent twice count once.

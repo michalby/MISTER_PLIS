@@ -1,0 +1,42 @@
+# The client app's contract (`SHELL_API = 1`)
+
+*The MISTER PLIS app for Macs and Windows computers lives in its own repository,
+[michalby/MISTER_PLIS-client](https://github.com/michalby/MISTER_PLIS-client): a shell (Tauri 2) that holds Python,
+downloads this repository's code (the `stable` or `beta` branch) and runs it on the laptop. Everything MISTER PLIS does
+there — the tools, the sync with the lab's server, the pages — is this repository's (`role = "client"`,
+mister_plis/sync/client.py; docs/CLIENT_PLAN.md). This page is what the two sides promise each other. Change both
+together, and raise `SHELL_API` (in the client's `src-tauri/src/server.rs`) when an older MISTER PLIS couldn't follow.*
+
+## Starting
+
+```
+<versions/<commit>/venv>/python -m mister_plis --host 127.0.0.1 --port <a free port>
+    current directory:          versions/<commit>/code
+    MISTER_PLIS_HOME            the instance folder (config.toml with role = "client", data/, secrets/, logs/)
+    MISTER_PLIS_ROLE=client
+    MISTER_PLIS_LAUNCH_SECRET   a new random secret each start
+    MISTER_PLIS_COMMIT          the commit it runs (there is no git on a laptop: mister_plis/updater.head_info)
+    MISTER_PLIS_SHELL_API=1
+```
+
+The code is GitHub's archive of the commit; its packages are installed from `requirements.lock` with
+`--require-hashes`. In the client role MISTER PLIS listens on 127.0.0.1 only, serves no files port, fetches no tool
+sources (they come from the lab's server), never runs git (mister_plis/gitutil.run), and needs no lab setup.
+
+## Talking to it
+
+| What | How |
+|---|---|
+| Ready | `GET /api/version` answers 200 (the only address that needs no secret) |
+| The window | opens `http://127.0.0.1:<port>/?launch=<secret>`: MISTER PLIS sets the secret as a cookie (`mp_launch`, HttpOnly, SameSite=Lax) and redirects to `/`; every later request carries it |
+| The app itself | sends the secret as the header `X-MP-Launch` |
+| Status (its icon) | `GET /api/client/status` → `{"role": "client", "paired", "server", "lab_name", "person", "device", "last_sync", "last_ok", "last_error", "online", "busy", "to_send", "waiting", "keep_jobs", "keep_gb"}` |
+| Sync now | `POST /api/client/sync` |
+| Stop | `POST /api/client/quit` `{"force": false}` → 409 while a job runs (the app asks the person), else MISTER PLIS stops within a second; the app kills it after 10 s |
+
+A request without the secret (another program, another user of the computer) gets 403.
+
+## What the app never does
+
+- touch `instance/` beyond writing `config.toml` once: everything the person made is there;
+- run git or Docker, or need Python installed on the computer.

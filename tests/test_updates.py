@@ -17,12 +17,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_the_register_says_what_each_writer_writes():
     from mister_plis import accounts, backup, jobformat, jobstore, labsetup, toolsettings
+    from mister_plis.sync import client as sync_client, devices, manifest
 
     assert formats.WRITES == {
         "job": jobformat.VERSION, "job_index": jobstore.INDEX_VERSION, "backup": backup.VERSION,
         "backup_catalogue": backup.CATALOGUE_VERSION, "lab_file": labsetup.FORMAT, "lab_state": labsetup.FORMAT,
         "transfer": transfer.VERSION, "tool_settings": toolsettings.FORMAT, "release_feed": updates.FEED_VERSION,
-        "accounts": accounts.FORMAT,
+        "accounts": accounts.FORMAT, "devices": devices.FORMAT, "sync_journal": 1, "sync_client": sync_client.FORMAT,
+        "sync_manifest": manifest.VERSION,
     }
     for name, version in formats.WRITES.items():  # it reads what it writes
         lo, hi = formats.READS[name]
