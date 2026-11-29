@@ -68,7 +68,11 @@ class SyncClient:
         self.lock = threading.Lock()  # one sync at a time
         self.state_lock = threading.RLock()
         self.wake_event = threading.Event()
-        self.steps: list[Callable] = []  # (phase "push"/"pull", conn, client) → None: tools, remote jobs, modules
+        self.tools_dir = self.dir / "tools"  # the server's tool sources, as the server has them
+        self.packages_dir = self.dir / "tool-packages"  # …and their own packages
+        self.on_tools: Callable[[], None] | None = None  # the tools changed: load them again (set by the app)
+        # (phase "push"/"pull", conn, client) → None: the server's jobs this laptop sends, the tools, the modules
+        self.steps: list[Callable] = [self._remote_step, self._tools_step]
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
         self._apply_device()
@@ -85,7 +89,8 @@ class SyncClient:
             d.setdefault("format", FORMAT)
             for k, v in (("server", {}), ("device", {}), ("person", {}), ("sent", {}), ("pulled", {}), ("uploads", {}),
                          ("pinned", []), ("keep_jobs", 100), ("keep_gb", 20), ("cursor", None), ("last_sync", None),
-                         ("last_ok", None), ("last_error", ""), ("tool_where", {}), ("remote", {})):
+                         ("last_ok", None), ("last_error", ""), ("tool_where", {}), ("tool_server_ok", {}),
+                         ("tool_versions", {}), ("tool_requirements", {}), ("remote", {}), ("modules", {})):
                 d.setdefault(k, v)
             return d
 
@@ -485,6 +490,141 @@ class SyncClient:
                     st["pulled"].pop(j.id, None)
                 self.save(st)
         return len(doomed)
+
+    # ---- tools: the server's, at its versions (§4.3) ----
+    def tool_folders(self) -> list[Path]:
+        return sorted(p for p in self.tools_dir.iterdir() if p.is_dir() and not p.name.startswith(".")
+                      and not p.name.endswith((".sync-partial", ".sync-old"))) if self.tools_dir.is_dir() else []
+
+    def packages_path(self, name: str) -> Path | None:
+        """Where a synced tool source's own packages are imported from (as on the server: ToolSources.packages_path)."""
+        import sysconfig
+
+        prefix = self.packages_dir / name
+        if not prefix.is_dir():
+            return None
+        return Path(sysconfig.get_path("purelib", vars={"base": str(prefix), "platbase": str(prefix)}))
+
+    def _tools_step(self, phase: str, c, _client) -> None:
+        if phase != "pull":
+            return
+        from .server import untar_into
+
+        d = self._call(c, "GET", "/tools")
+        st = self.state()
+        versions, reqs = dict(st["tool_versions"]), dict(st["tool_requirements"])
+        changed = False
+        names = set()
+        for s in d.get("sources", []):
+            name = str(s.get("name") or "")
+            if not name or "/" in name or "\\" in name or name.startswith("."):
+                continue
+            names.add(name)
+            if versions.get(name) == s.get("version") and (self.tools_dir / name).is_dir():
+                continue
+            try:
+                r = c.request("GET", f"{PREFIX}/tools/{name}.tar.gz")
+            except Exception as e:
+                raise Offline(str(e)) from e
+            if r.status_code >= 400:
+                self._answer(r)
+            self.tools_dir.mkdir(parents=True, exist_ok=True)
+            untar_into(r.content, self.tools_dir / name)
+            if s.get("requirements") and s["requirements"] != reqs.get(name):
+                self.install_packages(name)
+                reqs[name] = s["requirements"]
+            versions[name] = s.get("version")
+            changed = True
+        for gone in [p for p in self.tool_folders() if p.name not in names]:  # a source the lab removed
+            shutil.rmtree(gone, ignore_errors=True)
+            versions.pop(gone.name, None)
+            changed = True
+        self.update(tool_versions=versions, tool_requirements=reqs,
+                    tool_where={t["id"]: t.get("where", "here") for t in d.get("tools", [])},
+                    tool_server_ok={t["id"]: bool(t.get("available")) for t in d.get("tools", [])})
+        if changed and self.on_tools is not None:
+            self.on_tools()
+
+    def install_packages(self, name: str) -> None:
+        """A tool source's own packages, as on the server (mister_plis/toolsources.py): only ready-made ones, and only
+        those that change none of MISTER PLIS's own."""
+        import os
+        import subprocess
+        import sys
+
+        from ..pins import write_constraints
+        from ..toolsources import read_manifest
+
+        folder = self.tools_dir / name
+        req = folder / str(read_manifest(folder).get("requirements") or "requirements.txt")
+        if not req.is_file():
+            return
+        dest = self.packages_dir / name
+        part = dest.with_name(dest.name + ".partial")
+        shutil.rmtree(part, ignore_errors=True)
+        part.parent.mkdir(parents=True, exist_ok=True)
+        pins = write_constraints(self.dir / "constraints.txt", everything=True)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PIP_TARGET", "PIP_PREFIX", "PIP_USER")}
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+                            "--prefix", str(part), "-r", str(req), "-c", str(pins), "--only-binary", ":all:"],
+                           capture_output=True, text=True, timeout=1800, encoding="utf-8", errors="replace", env=env)
+        if r.returncode != 0:
+            shutil.rmtree(part, ignore_errors=True)
+            raise ToolError(f"The packages of the tool source {name} couldn't be installed: {(r.stdout + r.stderr)[-500:]}")
+        shutil.rmtree(dest, ignore_errors=True)
+        part.rename(dest)
+
+    def runs_on_server(self, tool) -> bool:
+        """Whether a job of ``tool`` goes to the server: the lab says so ([tools] on_server), or this laptop can't run
+        it (a program, a GPU it doesn't have) and the server can (C2)."""
+        st = self.state()
+        if not self.paired:
+            return False
+        if st["tool_where"].get(tool.id) == "server":
+            return True
+        return bool(tool.unavailable_reason()) and bool(st["tool_server_ok"].get(tool.id))
+
+    # ---- jobs this laptop keeps for the server to run ----
+    def _remote_step(self, phase: str, c, _client) -> None:
+        if phase != "push":
+            return
+        sent = self.state()["remote"]
+        for job in sorted(self.waiting(), key=lambda j: j.created):
+            if job.id in sent:
+                continue
+            job.load()
+            files: dict[str, list] = {}
+            for name, entries in (job.inputs or {}).items():
+                for e in entries if isinstance(entries, list) else []:
+                    path = job.workdir / str(e.get("path") or "")
+                    if not e.get("kept") or not path.is_file():
+                        self._give_up(job, "A file of this job is no longer on this computer, so it can't be sent.")
+                        break
+                    uid = self.upload_file(c, f"{job.id}/{e['path']}", path, path.stat().st_size, manifest.sha256(path))
+                    files.setdefault(name, []).append({"upload": uid, "id": e.get("id"), "name": e.get("name") or path.name,
+                                                       "size": path.stat().st_size, "sha256": manifest.sha256(path)})
+                else:
+                    continue
+                break
+            else:
+                try:
+                    r = self._call(c, "POST", "/remote-jobs", json={
+                        "id": job.id, "tool_id": job.tool_id, "params": job.params, "files": files, "keyword": job.keyword,
+                        "title": job.title, "prefs": {k: v for k, v in (job.prefs or {}).items() if isinstance(v, str)}})
+                except ToolError as e:
+                    self._give_up(job, str(e))
+                    continue
+                with self.state_lock:
+                    st = self.state()
+                    st["remote"][job.id] = time.time()
+                    st["uploads"] = {k: v for k, v in st["uploads"].items() if not k.startswith(job.id + "/")}
+                    self.save(st)
+                job.saved_message = "Queued on the lab's server." if r.get("status") == "queued" else "Running on the lab's server."
+                job.save_meta()
+
+    def _give_up(self, job, why: str) -> None:
+        job.status, job.error, job.finished, job.saved_message = "failed", why, time.time(), ""
+        job.save_meta()
 
     def lab_jobs(self, scope: str = "mine", limit: int = 200) -> list[dict]:
         """The person's (or the lab's) jobs on the server, while it is reachable (C1: the list, no files)."""

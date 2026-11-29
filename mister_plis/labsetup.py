@@ -103,6 +103,14 @@ def _names(v) -> list[str]:
     return sorted(set(v))
 
 
+def _tool_ids(v) -> list[str]:
+    from .toolsources import TOOL_ID
+
+    if not isinstance(v, list) or not all(isinstance(x, str) and TOOL_ID.match(x) for x in v):
+        raise ValueError('should be a list of tool ids, e.g. ["blender-render"]')
+    return sorted(set(v))
+
+
 def _feed(v) -> str:
     if not isinstance(v, str) or (v.strip() and not v.strip().startswith("https://")):
         raise ValueError("should be an https:// address, or empty")
@@ -159,6 +167,7 @@ BASE: dict[str, dict[str, tuple[str, Callable]]] = {
     "tools": {
         "bundled_off": ("Tool sources that come with MISTER PLIS, switched off", lambda v: _names(v)),
         "catalogue": ("Tool catalogue", lambda v: _feed(v)),
+        "on_server": ("Tools laptops send to the server", lambda v: _tool_ids(v)),
     },
 }
 # Settings lab files once had that this version no longer takes: an older lab file still loads, with a note
@@ -626,6 +635,10 @@ class LabSetup:
         if "catalogue" in tools:
             yield (self._row("tools", "catalogue", BASE["tools"]["catalogue"][0], self.toolsources.catalogue(), tools["catalogue"]),
                    lambda v=tools["catalogue"]: self.toolsources.set_catalogue(v))
+        if "on_server" in tools:
+            yield (self._row("tools", "on_server", BASE["tools"]["on_server"][0], ", ".join(self.toolsources.on_server()),
+                             ", ".join(tools["on_server"])),
+                   lambda v=tools["on_server"]: self.toolsources.set_on_server(v))
         if "auto" in lab.get("updates", {}):
             new = lab["updates"]["auto"]
             yield (self._row("updates", "auto", BASE["updates"]["auto"][0], self.updater.auto_settings()["mode"], new),
@@ -819,7 +832,8 @@ class LabSetup:
             "tool_sources": [{"name": s["name"], "url": s["url"], "branch": s["branch"], "trusted": bool(s.get("trusted"))}
                              for s in self.toolsources.sources()],
             "modules": {"on": "all" if on is None else on},
-            "tools": {"bundled_off": self.toolsources.bundled_off(), "catalogue": self.toolsources.catalogue()},
+            "tools": {"bundled_off": self.toolsources.bundled_off(), "catalogue": self.toolsources.catalogue(),
+                      "on_server": self.toolsources.on_server()},
             "module": {mid: t for mid, t in self.modules.lab_settings().items() if t},
             "jobs": {"keep_days": cur.keep_days or settings.job_retention_days,
                      "keep_uploads_days": cur.keep_uploads_days or settings.upload_retention_days,

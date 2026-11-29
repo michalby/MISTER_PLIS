@@ -613,6 +613,7 @@ pre.text-out { margin: 0; padding: 12px 16px 16px; white-space: pre-wrap; font-s
 .dot.done { background: #7dd3a8; }
 .dot.failed, .dot.interrupted { background: var(--bad); }
 .dot.running, .dot.queued { background: var(--accent); box-shadow: 0 0 0 0 var(--accent); animation: ping 1.4s infinite; }
+.dot.waiting { background: var(--ink-3); }
 @keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
 
 /* ---------- system ---------- */
@@ -1176,3 +1177,4 @@ details.setup-group > summary .muted { font-size: 13px; }
 .sync-job { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 0;
             border-top: 1px solid var(--line); }
 .sync-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where-row { padding: 6px 20px; }

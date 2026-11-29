@@ -15,6 +15,7 @@
 
 {% set reason = unavailable(tool) %}
 {% if reason %}<div class="alert alert-warning">{{ icon("alert", 16) }} <span>{{ _(reason) }}</span></div>{% endif %}
+{% if runs_on_server(tool) %}<div class="alert">{{ icon("sync", 16) }} <span>{{ _("This tool runs on the lab's server: your job waits here until this computer reaches the server, runs there, and its results come back here.") }}</span></div>{% endif %}
 
 <div class="tool-layout {% if tool.live %}is-live{% endif %} {% if tool.wide %}is-wide{% endif %}">
   <form class="panel form-panel" id="tool-form" autocomplete="off" novalidate>

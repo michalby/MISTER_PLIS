@@ -175,7 +175,8 @@ from .sync import server as sync_server  # noqa: E402
 
 sync_svc = sync_server.setup(SimpleNamespace(jobs=jobs, accounts=lab_accounts, throttle=sign_in_throttle, backups=backups,
                                              settings=settings, registry=registry, toolsources=toolsources, modules=modules,
-                                             printer=printer, uploads=uploads))
+                                             printer=printer, uploads=uploads,
+                                             tool_where=lambda: {i: "server" for i in toolsources.on_server()}))
 if settings.role == "server":
     sync_server.register(app, sync_svc)
 # On a laptop: the sync engine, woken whenever a job of this laptop finishes
@@ -190,6 +191,27 @@ if settings.role == "client":
             sync_client.wake()
 
     jobs.store.on_save = _on_save
+
+    def _laptop_tools() -> None:
+        """The lab's tool sources as the server has them (<data>/sync/tools/), before this machine's own tool_folders."""
+        folders = sync_client.tool_folders()
+        toolsources.local_paths = [*settings.tool_folder_paths(), *folders]
+        toolsources.local_packages = {p.name: sync_client.packages_path(p.name) for p in folders if sync_client.packages_path(p.name)}
+
+    def _tools_changed() -> None:
+        _laptop_tools()
+        registry.load()
+        locale.reload()
+
+    _laptop_tools()
+    sync_client.on_tools = _tools_changed
+
+
+def _unavailable(tool) -> str | None:
+    """Why a tool can't run here; on a laptop, nothing when the lab's server runs it (it is sent there)."""
+    if sync_client is not None and sync_client.runs_on_server(tool):
+        return None
+    return tool.unavailable_reason()
 
 
 LAUNCH_COOKIE = "mp_launch"
@@ -223,7 +245,7 @@ async def launched_here(request: Request, call_next):
     given = request.query_params.get("launch")
     if given is not None and hmac.compare_digest(given, secret):
         r = RedirectResponse(request.url.remove_query_params("launch").path or "/", status_code=303)
-        r.set_cookie(LAUNCH_COOKIE, secret, httponly=True, samesite="strict", path="/")
+        r.set_cookie(LAUNCH_COOKIE, secret, httponly=True, samesite="lax", path="/")  # lax: the window comes from the app's own page
         return r
     have = request.cookies.get(LAUNCH_COOKIE) or request.headers.get("x-mp-launch") or ""
     if not hmac.compare_digest(have, secret):
@@ -359,7 +381,8 @@ def _search_text(t) -> str:
 
 
 templates.env.globals.update(client_role=settings.role == "client", icon=icon_svg, tone=lambda cat: sum(map(ord, cat.lower())) % 6, _=tr, _n=tn, _c=trc,
-                             search_text=_search_text, langs=LANGS, unavailable=lambda tool: tool.unavailable_reason(), module_panels=modules.panels, module_shell=modules.shell,
+                             search_text=_search_text, langs=LANGS, unavailable=_unavailable,
+                             runs_on_server=lambda tool: sync_client is not None and sync_client.runs_on_server(tool), module_panels=modules.panels, module_shell=modules.shell,
                              module_scripts=lambda kind: modules.scripts(str(kind).strip()),
                              feedback_kinds=[(k, label, hint) for k, (label, hint) in FEEDBACK_KINDS.items()])
 
@@ -974,8 +997,12 @@ def api_version():
 
 
 def _tool_spec(tool, translate: bool = False) -> dict:
-    """A tool's form for the browser."""
-    return tool.spec(translate=translate)
+    """A tool's form for the browser. On a laptop, a tool the lab's server runs says so (and isn't unavailable)."""
+    spec = tool.spec(translate=translate)
+    if sync_client is not None and sync_client.runs_on_server(tool):
+        spec["unavailable"] = None
+        spec["on_server"] = True
+    return spec
 
 
 @app.get("/api/tools")
@@ -988,6 +1015,12 @@ async def api_run(request: Request, tool_id: str, body: dict = Body(default={}))
     tool = registry.get(tool_id)
     if not tool:
         raise HTTPException(404, tr("No tool {id}", id=repr(tool_id)))
+    if sync_client is not None and sync_client.runs_on_server(tool):  # a laptop: kept, and sent to the lab's server
+        job = await asyncio.to_thread(jobs.submit, tool, body.get("params") or {}, prefs=from_cookies(request.cookies),
+                                      keyword=str(body.get("keyword") or ""), parent=str(body.get("parent") or ""),
+                                      title=str(body.get("title") or ""), start=False)
+        sync_client.wake()
+        return _job_dict(job, request)
     reason = tool.unavailable_reason()
     if reason:
         raise HTTPException(409, tr(reason))
@@ -1697,6 +1730,24 @@ def _tool_settings_row(tool) -> dict:
     return {"id": tool.id, "name": tr(tool.name), "source": tool.source, "inputs": spec["inputs"],
             "values": toolsettings.values(tool), "status": toolsettings.status(tool) or None,  # the tool translates it (tr)
             "changed": {k: toolsettings.record(tool.id).get(k) for k in ("changed_by", "changed_at")}}
+
+
+@app.get("/api/tools/where")
+def api_tools_where():
+    """Settings → Tools → From laptops: which tools laptops send to this server (docs/CLIENT_PLAN.md §4.3)."""
+    on = set(toolsources.on_server())
+    return {"tools": [{"id": t.id, "name": tr(t.name), "source": t.source, "needs": list(t.needs), "on_server": t.id in on}
+                      for t in sorted(registry.tools.values(), key=lambda t: tr(t.name)) if t.history],
+            "devices": len(sync_svc.devices.list())}
+
+
+@app.post("/api/tools/where", dependencies=SETTINGS)
+def api_tools_where_save(body: dict = Body(default={})):
+    try:
+        on = toolsources.set_on_server([str(i) for i in body.get("on_server") or []])
+    except ToolError as e:
+        return JSONResponse({"error": tr(str(e))}, status_code=422)
+    return {"on_server": on}
 
 
 @app.get("/api/tools/settings")

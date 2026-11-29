@@ -89,6 +89,7 @@ BUNDLED_LIST = ROOT / "bundled-tools.toml"
 BUNDLED_MARK = ".bundled.json"  # in each bundled source's folder: {"url", "tag", "commit"} it was fetched at
 TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
+TOOL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 
 
 def bundled_list(path: Path | None = None) -> list[dict]:
@@ -111,6 +112,7 @@ def bundled_list(path: Path | None = None) -> list[dict]:
 class ToolSources:
     def __init__(self, data_path: Path, local_paths: list[Path] | None = None, bundled_root: Path | None = None):
         self.local_paths = list(local_paths or [])
+        self.local_packages: dict[str, Path] = {}  # a local folder's own packages, by its name (a laptop: mister_plis/sync)
         self.bundled_root = bundled_root or BUNDLED_DIR
         self.file = data_path / "tool_sources.json"
         self.root = data_path / "tool-sources"
@@ -241,6 +243,18 @@ class ToolSources:
         self._save(bundled_off=sorted({str(n) for n in names}))
         return self.bundled_off()
 
+    def on_server(self) -> list[str]:
+        """The tools a laptop sends to this server to run (``[tools] on_server``; docs/CLIENT_PLAN.md §4.3), whatever
+        the laptop has. A tool whose ``needs`` a laptop can't meet goes to the server anyway."""
+        ids = self._stored().get("on_server")
+        return [str(x) for x in ids if isinstance(x, str)] if isinstance(ids, list) else []
+
+    def set_on_server(self, ids: list[str]) -> list[str]:
+        if not isinstance(ids, list) or not all(isinstance(i, str) and TOOL_ID.match(i) for i in ids):
+            raise ToolError("Give a list of tool ids.")
+        self._save(on_server=sorted(set(ids)))
+        return self.on_server()
+
     def catalogue(self) -> str:
         """The address of the tool catalogue this lab browses (``[tools] catalogue``), "" for none."""
         c = self._stored().get("catalogue")
@@ -307,7 +321,10 @@ class ToolSources:
         out = []
         for f in self.local_folders():
             code, commit = gitutil.run("rev-parse", "HEAD", cwd=f["path"], timeout=10) if (f["path"] / ".git").exists() else (1, "")
-            out.append(entry(f["name"], f["path"], str(f["path"]), commit.strip() if code == 0 else "", f["manifest"], local=True))
+            e = entry(f["name"], f["path"], str(f["path"]), commit.strip() if code == 0 else "", f["manifest"], local=True)
+            if self.local_packages.get(f["name"]):
+                e["packages"] = self.local_packages[f["name"]]
+            out.append(e)
         local = {f["name"] for f in out}
         for s in self.sources():
             if not s.get("enabled") or not self.cloned(s["name"]) or s["name"] in local:

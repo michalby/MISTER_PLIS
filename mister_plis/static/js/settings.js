@@ -981,3 +981,32 @@
   $("#sign-out")?.addEventListener("click", () => out(false));
   $("#sign-out-all")?.addEventListener("click", () => out(true));
 })();
+
+// Settings → Tools → From laptops: the tools laptops (the client app) send to this server to run ([tools] on_server).
+(function () {
+  const { $, el, api } = MP;
+  const list = $("#where-list");
+  if (!list) return;
+
+  async function save() {
+    const on = [...list.querySelectorAll("input:checked")].map((i) => i.value);
+    try {
+      await api("/api/tools/where", { json: { on_server: on } });
+      MP.toast(MP.t("Saved for the whole lab"));
+    } catch (e) { MP.toast(e.message, 5000); load(); }
+  }
+
+  async function load() {
+    try {
+      const d = await api("/api/tools/where");
+      list.replaceChildren(...d.tools.map((t) => {
+        const box = el("input", { type: "checkbox", value: t.id });
+        box.checked = t.on_server;
+        box.addEventListener("change", save);
+        return el("label", { class: "tset-check where-row" }, box, el("span", {}, MP.t(t.name)),
+          t.needs.length ? el("span", { class: "muted" }, ` · ${MP.t("needs {what}", { what: t.needs.join(", ") })}`) : null);
+      }));
+    } catch (e) { list.replaceChildren(el("div", { class: "muted pad" }, e.message)); }
+  }
+  MP.whenShown(list, load);
+})();

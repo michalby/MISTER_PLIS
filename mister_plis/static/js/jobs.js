@@ -9,10 +9,11 @@
     return p.map(([k, v]) => `${k}=${v}`).join(" · ");
   }
 
-  const STATUS = { queued: "Queued", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled", interrupted: "Interrupted" };
+  const STATUS = { queued: "Queued", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled", interrupted: "Interrupted",
+                   waiting: "Waiting for the server" };
 
   MP.jobRow = function (job) {
-    const active = job.status === "running" || job.status === "queued";
+    const active = job.status === "running" || job.status === "queued" || job.status === "waiting";
     const status = MP.t(STATUS[job.status] || job.status);
     const when = active ? (job.message || status) : `${job.status === "done" ? "" : status + " · "}${MP.ago(job.finished || job.created)}`;
     return el("a", { class: "job-row", href: `/tool/${job.tool_id}?job=${job.id}`, title: `${MP.datetime(job.created)} · ${job.id}` },
@@ -93,7 +94,7 @@
 
     const render = () => {
       const keep = (j) => st.status === "all" ? true
-        : st.status === "active" ? ["running", "queued"].includes(j.status)
+        : st.status === "active" ? ["running", "queued", "waiting"].includes(j.status)
         : st.status === "failed" ? ["failed", "interrupted", "cancelled"].includes(j.status)
         : j.status === st.status;
       const who = (j) => !st.person || (st.person === NONAME ? !j.user : j.user === st.person);

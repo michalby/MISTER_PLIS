@@ -244,3 +244,60 @@ def test_the_laptops_own_routes(laptop, server, client, monkeypatch):
     assert client.post("/api/client/pin", json={"id": "x", "pinned": True}).json() == {"pinned": True}
     assert client.get("/sync").status_code == 200
     assert client.post("/api/client/unpair", json={}).json()["paired"] is False
+
+
+def test_the_laptop_gets_the_servers_tools(laptop, server):
+    laptop.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    changed = []
+    laptop.on_tools = lambda: changed.append(1)
+    assert laptop.sync_once()["ok"]
+    names = {p.name for p in laptop.tool_folders()}
+    assert names == {f["name"] for f in server.registry.folders} and changed
+    some = laptop.tool_folders()[0]
+    assert (some / "mister-plis-tools.toml").is_file() or any(some.glob("*.py"))
+    changed.clear()
+    laptop.sync_once()
+    assert not changed  # the same versions: nothing fetched again
+
+
+def test_a_tool_the_lab_runs_on_the_server_waits_on_the_laptop_then_comes_back(laptop, server, client):
+    from mister_plis.jobs import WAITING
+    from mister_plis.registry import registry
+
+    assert client.post("/api/tools/where", json={"on_server": ["toy-table"]}).status_code == 200
+    try:
+        laptop.pair("http://testserver", "Ola", "", "Ola's MacBook")
+        laptop.sync_once()  # learns where each tool runs
+        tool = registry.get("toy-table")
+        assert laptop.runs_on_server(tool) and not laptop.runs_on_server(registry.get("toy-calc"))
+        up = laptop.jobs.uploads.save("run1.csv", io.BytesIO(CSV.encode()))
+        rows = tool.suggesters["samples"]([up], {})
+        job = laptop.jobs.submit(tool, {"files": [up.id], "samples": rows}, prefs={"name": "Ola"}, keyword="render", start=False)
+        assert job.status == WAITING and job.inputs["files"][0]["kept"]
+        assert laptop.status()["waiting"] == 1
+        r = laptop.sync_once()  # sends it; the server runs it
+        assert r["ok"], r
+        there = server.jobs.get(job.id)
+        assert there is not None and there.device == "Ola's MacBook"
+        server.jobs.wait(there, 30)
+        assert there.status == "done", there.error
+        laptop.sync_once()  # brings the results back
+        here = laptop.jobs.get(job.id)
+        assert here.status == "done" and here.workdir.is_dir()
+        here.load()
+        assert here.outputs and laptop.status()["waiting"] == 0
+        assert laptop.pending() == []  # the server has it already: nothing to send back
+    finally:
+        client.post("/api/tools/where", json={"on_server": []})
+
+
+def test_where_tools_run_is_a_lab_setting(client):
+    from mister_plis.app import lab, toolsources
+
+    try:
+        assert client.post("/api/tools/where", json={"on_server": ["bad id!"]}).status_code == 422
+        assert client.post("/api/tools/where", json={"on_server": ["toy-table"]}).json()["on_server"] == ["toy-table"]
+        assert lab.current()["tools"]["on_server"] == ["toy-table"]
+        assert any(t["id"] == "toy-table" and t["on_server"] for t in client.get("/api/tools/where").json()["tools"])
+    finally:
+        toolsources.set_on_server([])

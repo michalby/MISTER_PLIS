@@ -75,6 +75,17 @@ UI: dict[str, str] = {
     "Running on the lab's server.": "Działa na serwerze laboratorium.",
     "Queued on the lab's server.": "W kolejce na serwerze laboratorium.",
     "No such computer.": "Nie ma takiego komputera.",
+    "Waiting for the server": "Czeka na serwer",
+    "This tool runs on the lab's server: your job waits here until this computer reaches the server, runs there, and its results come back here.":
+        "To narzędzie działa na serwerze laboratorium: zadanie czeka tutaj, aż ten komputer połączy się z serwerem, wykonuje się na serwerze, a wyniki wracają tutaj.",
+    "From laptops": "Z laptopów",
+    "Laptops with the MISTER PLIS app run the tools on their own. Ticked tools are sent to this server instead (a render, say), and their results come back. A tool needing a program or a GPU the laptop doesn't have is sent here anyway.":
+        "Laptopy z aplikacją MISTER PLIS uruchamiają narzędzia samodzielnie. Zaznaczone narzędzia są zamiast tego wysyłane na ten serwer (np. renderowanie), a wyniki wracają. Narzędzie wymagające programu lub karty graficznej, których laptop nie ma, i tak trafia tutaj.",
+    "needs {what}": "wymaga: {what}",
+    "Tools laptops send to the server": "Narzędzia, które laptopy wysyłają na serwer",
+    "The lab's server doesn't have this tool.": "Serwer laboratorium nie ma tego narzędzia.",
+    "No such tool source.": "Nie ma takiego źródła narzędzi.",
+    "A file of this job is no longer on this computer, so it can't be sent.": "Pliku tego zadania nie ma już na tym komputerze, więc nie można go wysłać.",
     "Find a tool": "Wyszukaj narzędzie",
     "All tools": "Wszystkie narzędzia",
     "Tools": "Narzędzia",

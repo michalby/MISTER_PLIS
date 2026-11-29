@@ -472,13 +472,13 @@
 
   function handle(job, my) {
     if (my !== seq) return;
-    if (job.status === "queued" || job.status === "running") {
-      setBusy(!spec.background);
+    if (job.status === "queued" || job.status === "running" || job.status === "waiting") {
+      setBusy(!spec.background && job.status !== "waiting");
       showStatus(job, my);
       pollTimer = setTimeout(async () => {
         try { handle(await api(`/api/jobs/${job.id}`), my); }
         catch (e) { if (my === seq) pollTimer = setTimeout(() => handle(job, my), 2000); }
-      }, 700);
+      }, job.status === "waiting" ? 5000 : 700);  // a laptop's job for the server: it comes back after a sync
       return;
     }
     setBusy(false);
@@ -503,8 +503,9 @@
     }
     const elapsed = job.started ? ` · ${MP.duration(Date.now() / 1000 - job.started)}` : "";
     const where = job.worker && job.status === "running" ? ` · ${MP.t("on {name}", { name: job.worker })}` : "";
-    card.querySelector(".run-status-title").textContent = MP.t(job.status === "queued" ? "Queued" : "Running") + where + elapsed;
-    card.querySelector(".run-status-msg").textContent = job.message || MP.t(job.status === "queued" ? "Waiting to start" : spec.background ? "You can leave this page — the job keeps running. Find it under Jobs." : "Working…");
+    const title = { queued: "Queued", running: "Running", waiting: "Waiting for the server" }[job.status] || "Running";
+    card.querySelector(".run-status-title").textContent = MP.t(title) + where + (job.status === "waiting" ? "" : elapsed);
+    card.querySelector(".run-status-msg").textContent = job.message ? MP.t(job.message) : MP.t(job.status === "queued" ? "Waiting to start" : spec.background ? "You can leave this page — the job keeps running. Find it under Jobs." : "Working…");
     const prog = card.querySelector(".progress");
     prog.classList.toggle("indeterminate", job.progress == null);
     prog.firstChild.style.width = job.progress == null ? "" : `${Math.round(job.progress * 100)}%`;

@@ -312,6 +312,72 @@ def register(app, svc: SimpleNamespace) -> None:
             svc.incoming.remove(f["upload"])
         return {"received": True}
 
+    # ---- tools: the laptop runs the server's tool sources, at the server's versions (§4.3) ----
+    def source_entries() -> list[dict]:
+        out = []
+        for f in svc.registry.folders:
+            path = Path(f["path"])
+            out.append({"name": f["name"], "version": folder_version(path, f.get("commit") or ""),
+                        "requirements": requirements_of(path, f.get("manifest") or {})})
+        return out
+
+    @app.get(f"{PREFIX}/tools", dependencies=SYNC)
+    def tools():
+        """The tool sources (name, version) and where each tool runs: "here" (on the laptop, the default), "server"
+        (the lab's choice, Settings → Tools) or by what the tool needs (a laptop without Blender: the server)."""
+        where = svc.tool_where()
+        return {"sources": source_entries(),
+                "tools": [{"id": t.id, "source": t.source, "needs": list(t.needs), "where": where.get(t.id, "here"),
+                           "available": not t.unavailable_reason()} for t in svc.registry.sorted()]}
+
+    @app.get(f"{PREFIX}/tools/{{name}}.tar.gz", dependencies=SYNC)
+    def tool_archive(name: str):
+        f = next((f for f in svc.registry.folders if f["name"] == name), None)
+        if f is None:
+            raise HTTPException(404, tr("No such tool source."))
+        return Response(tar_folder(Path(f["path"])), media_type="application/gzip")
+
+    # ---- jobs a laptop sends for the server to run (a Blender render, say: §4.3) ----
+    @app.post(f"{PREFIX}/remote-jobs", dependencies=SYNC)
+    def remote_job(request: Request, body: dict = Body(default={})):
+        dev, person = request.scope["mp_device"], person_of(request)
+        job_id = str(body.get("id") or "")
+        if not _valid_id(job_id) or job_id.startswith("."):
+            raise HTTPException(422, tr("That isn't a job's id."))
+        have = jobs.get(job_id)
+        if have is not None:
+            if is_mine(have, person):
+                return {"accepted": True, "already": True, "status": have.status}
+            raise HTTPException(409, tr("A job with that id is here already."))
+        tool = svc.registry.get(str(body.get("tool_id") or ""))
+        if tool is None:
+            raise HTTPException(409, tr("The lab's server doesn't have this tool."))
+        reason = tool.unavailable_reason()
+        if reason:
+            raise HTTPException(409, tr(reason))
+        params = dict(body.get("params") or {})
+        files = body.get("files") if isinstance(body.get("files"), dict) else {}
+        renamed: dict[str, str] = {}  # the laptop's upload id → this server's (a sample table names its files by id)
+        for name, entries in files.items():
+            ids = []
+            for e in entries if isinstance(entries, list) else []:
+                src = svc.incoming.take(str(e.get("upload") or ""), dev, e.get("size"), str(e.get("sha256") or ""))
+                with src.open("rb") as fh:
+                    up = svc.uploads.save(str(e.get("name") or "file"), fh)
+                ids.append(up.id)
+                if e.get("id"):
+                    renamed[str(e["id"])] = up.id
+            params[name] = ids
+        params = _swap_ids(params, renamed)
+        prefs = {k: v for k, v in (body.get("prefs") or {}).items() if isinstance(v, str)}
+        prefs["name"] = person.name
+        job = jobs.submit(tool, params, prefs=prefs, keyword=str(body.get("keyword") or ""), title=str(body.get("title") or ""),
+                          job_id=job_id, account=person.account, device=dev["name"])
+        for entries in files.values():
+            for e in entries if isinstance(entries, list) else []:
+                svc.incoming.remove(str(e.get("upload") or ""))
+        return {"accepted": True, "status": job.status}
+
     # ---- Settings → People → Devices: the person's own computers (an admin sees everyone's) ----
     @app.get("/api/devices")
     def device_list(request: Request):
@@ -332,6 +398,50 @@ def register(app, svc: SimpleNamespace) -> None:
         svc.devices.remove(device_id)
         svc.accounts.audit(person.name, f"removed the computer {dev['name']} of {dev['person']}", access.where(request))
         return {"ok": True}
+
+
+def _swap_ids(value, renamed: dict):
+    """``value`` (a job's settings) with each of the laptop's upload ids replaced by this server's, also inside a
+    longer string (a sample table's row keys are "<upload id>:<row>"). The ids are 16 random hex digits."""
+    if isinstance(value, str):
+        for old, new in renamed.items():
+            if old in value:
+                value = value.replace(old, new)
+        return value
+    if isinstance(value, list):
+        return [_swap_ids(v, renamed) for v in value]
+    if isinstance(value, dict):
+        return {k: _swap_ids(v, renamed) for k, v in value.items()}
+    return value
+
+
+def requirements_of(folder: Path, man: dict) -> str:
+    """The SHA-256 of a tool source's requirements file ("" for none): a laptop installs its packages when it changes."""
+    req = folder / str(man.get("requirements") or "requirements.txt")
+    try:
+        text = req.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    if not [x for x in text.splitlines() if x.strip() and not x.strip().startswith("#")]:
+        return ""
+    import hashlib
+
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def folder_version(folder: Path, commit: str) -> str:
+    """What identifies a tool source's contents: its commit, else (a folder without git) its files' sizes and times."""
+    if commit:
+        return commit
+    import hashlib
+
+    h = hashlib.sha256()
+    for p in sorted(folder.rglob("*")):
+        rel = p.relative_to(folder)
+        if p.is_file() and not any(part in (".git", "__pycache__") for part in rel.parts):
+            st = p.stat()
+            h.update(f"{rel.as_posix()}|{st.st_size}|{int(st.st_mtime)}\n".encode())
+    return "folder-" + h.hexdigest()[:16]
 
 
 def tar_folder(folder: Path, skip=(".git", "__pycache__")) -> bytes:

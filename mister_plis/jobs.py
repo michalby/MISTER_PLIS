@@ -559,9 +559,10 @@ class JobManager:
                     return True
         return False
 
-    def _keep_inputs(self, job: Job, tool: Tool) -> None:
+    def _keep_inputs(self, job: Job, tool: Tool, always: bool = False) -> None:
         """Copy the job's uploaded files into ``inputs/<input name>/`` (D3: up to KEEP_INPUTS_BYTES in total; beyond
-        that only their names, sizes and checksums are kept)."""
+        that only their names, sizes and checksums are kept). ``always``: whatever their size (a laptop's job waiting
+        for the server: its files are sent from there)."""
         found = []
         for inp in tool.inputs:
             if not isinstance(inp, FileInput):
@@ -572,7 +573,7 @@ class JobManager:
                     found.append((inp.name, self.uploads.get(str(uid))))
                 except ToolError:
                     pass
-        keep = sum(up.size for _, up in found) <= KEEP_INPUTS_BYTES
+        keep = always or sum(up.size for _, up in found) <= KEEP_INPUTS_BYTES
         inputs: dict[str, list] = {}
         for name, up in found:
             h = hashlib.sha256()
@@ -641,7 +642,7 @@ class JobManager:
                     del self.jobs[old.id]
         if record:  # the uploads it uses become files of the job (a runner elsewhere finds them with the job)
             try:
-                self._keep_inputs(job, tool)
+                self._keep_inputs(job, tool, always=not start)
             except OSError as e:
                 job.status, job.error, job.finished = "failed", f"Couldn't keep the job's input files: {e}", time.time()
                 job.save_meta()
@@ -756,6 +757,10 @@ class JobManager:
         job.done.wait(timeout)
 
     def cancel(self, job: Job) -> None:
+        if job.status == WAITING:  # a laptop's job for the server, not sent yet: it won't be
+            job.status, job.finished, job.saved_message = "cancelled", time.time(), ""
+            job.save_meta()
+            return
         if job.status in ACTIVE and job.ctx:
             job.ctx.cancel()
             self.runner.cancel(job.id)

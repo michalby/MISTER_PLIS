@@ -87,6 +87,8 @@ format = 1
 # [tools]
 # bundled_off = []            # tool sources that come with MISTER PLIS, switched off, e.g. ["basic"]
 # catalogue = ""              # a tool catalogue's https:// address: Settings → Tools → Browse lists what it offers
+# on_server = []              # tools that laptops (the client app) send to this server to run, e.g. ["blender-render"];
+#                             # a tool whose needs a laptop can't meet (a program, a GPU) goes to the server anyway
 
 # ---- a tool's own settings (Settings → Tools), by tool id: what the tool needs on this computer -----------------------
 # [tool."<tool id>"]

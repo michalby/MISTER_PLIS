@@ -232,6 +232,8 @@ def _show_setup_code() -> None:
     computer."""
     from . import labsetup, setupcode
 
+    if settings.role == "client":  # a laptop: set up from the lab's server, never from another computer
+        return
     if labsetup.is_new():
         code = setupcode.ensure()
         print(f"\n  This server isn't set up yet. Its setup code: {code}\n"
