@@ -1,7 +1,7 @@
 # Releases: pinned, signed, and where the code comes from
 
 *November 2026, 0.16.0 (docs/SECURITY_AUDIT.md M5). How a release is made so that what reaches a lab is exactly what
-was tested: the packages pinned with their checksums, the release feed signed, and `main` protected on GitHub. The
+was tested: the packages pinned with their checksums, the release feed signed, and `stable` and `beta` protected on GitHub. The
 release steps themselves are in `scripts/release.sh`; the direction is in [FINAL_VERSION.md](FINAL_VERSION.md) §3.*
 
 ## 1. The packages: `requirements.lock`
@@ -65,16 +65,17 @@ release at once. Servers need `ssh-keygen` to check signatures: it comes with ma
 **The Docker image:** give `make_feed.py` the image by its digest (`ghcr.io/<owner>/mister-plis@sha256:…`, from
 `docker push`), not by a tag, which can be moved to another image later.
 
-## 3. `main` on GitHub (the owner, in GitHub's settings)
+## 3. `stable` and `beta` on GitHub (the owner, in GitHub's settings)
 
-Until labs update from releases, servers that update with git take whatever is on `main` (or the branch they follow),
-every night if asked. So whoever can push to `main` can change every such server. In the repository's settings on
+Until labs update from releases, servers that update with git take whatever is on the branch they follow (`stable` or
+`beta`), every night if asked. So whoever can push to a branch can change every server that follows it. In the repository's settings on
 github.com:
 
-1. **Settings → Rules → Rulesets → New branch ruleset** for `main` (and any branch a lab's server follows):
+1. **Settings → Rules → Rulesets → New branch ruleset** for `stable` and `beta` (and any other branch a lab's server follows):
    - **Block force pushes** and **Restrict deletions** — history that servers already run can't be rewritten or
      removed;
-   - leave *Require a pull request* off while the owner and the coding agents push to `main` directly (CLAUDE.md);
+   - leave *Require a pull request* off while the owner and the coding agents push to `beta` directly, and move
+     `stable` forward to it when the owner asks (CLAUDE.md);
      turn it on if more people get write access.
 2. **Settings → Collaborators:** as few people with write access as possible; remove those who no longer need it.
 3. **Every account with write access uses two-factor authentication** (each person's GitHub *Settings → Password and
@@ -85,5 +86,5 @@ github.com:
    key*; `git config --global gpg.format ssh`, `user.signingkey`, `commit.gpgsign true`), and in the ruleset,
    **Require signed commits**.
 
-A server that updates with git does not check commit signatures itself: these rules are what keeps `main` trustworthy
+A server that updates with git does not check commit signatures itself: these rules are what keeps `stable` and `beta` trustworthy
 until labs install signed releases instead.

@@ -358,7 +358,8 @@ Obsidian + Git plugin ──┴─ push ─► notebook ─── sync every 15 
 ### The code: Claude Code on the web, or another computer
 
 - **Claude Code on the web** (claude.ai/code): start a session on the `michalby/MISTER_PLIS` repository. The
-  repository's `CLAUDE.md` tells it to run the tests and push to `main` when a change is done.
+  repository's `CLAUDE.md` tells it to run the tests and push to `beta` when a change is done; `stable` moves only when
+  the owner asks.
 - **Another computer:** clone the repository, `./scripts/setup.sh --dev`, try a change with `./scripts/dev.sh`
   (http://localhost:8000), run `.venv/bin/python -m pytest`, then push. To try work in progress on the lab
   server, push a branch and pick it under **Settings → Server & updates → Run another branch**.

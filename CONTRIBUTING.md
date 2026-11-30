@@ -2,19 +2,19 @@
 
 Thank you for helping. The short version:
 
-1. **Make a branch** for your change: in your **fork** of this repository (or, for its maintainers, in the repository
-   itself).
+1. **Make a branch** for your change in your **fork** of this repository. (Maintainers work on `beta` directly, after
+   the tests pass: CLAUDE.md, "Git workflow".)
 2. Set it up for development: `./scripts/setup.sh --dev`, then run the tests: `.venv/bin/python -m pytest`.
 3. Open a **pull request into `beta`** (never into `stable`). Say what a lab will notice, and add a line to
    `CHANGELOG.md` under a new version (see "Versions" in CLAUDE.md).
-4. Once `beta` has run for a while without trouble, it goes to `stable` by a pull request.
+4. Once `beta` has run for a while without trouble, a maintainer moves `stable` forward to it.
 
 ## Branches
 
 | Branch | Who runs it | How code gets there |
 |---|---|---|
-| `stable` | labs (the default branch) | a pull request from `beta`, after testing |
-| `beta` | labs that test new versions | pull requests from branches and forks |
+| `stable` | labs (the default branch) | a maintainer moves it forward to `beta`, after testing |
+| `beta` | labs that test new versions | maintainers push to it, after the tests pass; pull requests from forks |
 
 A server follows the branch it was cloned with. Settings → Server & updates → *Run another branch* switches it, e.g.
 to `beta` for a test computer.

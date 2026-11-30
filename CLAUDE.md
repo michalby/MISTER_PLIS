@@ -1,10 +1,22 @@
 # Notes for Claude / coding agents
 
-- **Where work goes:** never push to `stable` or `beta`. Work on a branch of your own — a branch of this repository
-  for its maintainers, a fork for everyone else —, run the tests (`.venv/bin/python -m pytest`), and open a pull
-  request **into `beta`**. `beta` goes to `stable` by a pull request once it has run for a while without trouble
-  (CONTRIBUTING.md, "Branches"). If a session was given a working branch, that is the branch to push to.
-- **No CI:** the tests are run by hand, before a pull request; don't add GitHub Actions workflows.
+## Git workflow
+
+For the maintainer's own work. **Everyone else:** work in a fork and open a pull request into `beta` (CONTRIBUTING.md).
+
+- **Work goes to `beta`.** A fresh clone starts on `stable`, so switch to `beta` first. When a change is done, run the
+  tests. Once they pass, commit and push to `beta` automatically, without being asked, unless the maintainer says
+  otherwise. If the session has another branch, get the finished work into `beta`.
+- **If the tests fail or can't be run, don't push:** say why.
+- **`stable` moves only when the maintainer asks,** after `beta` has run without trouble for a while:
+  `git push origin beta:stable` (it refuses if the two have split). Never commit to `stable` directly, never force-push
+  `stable` or `beta`, and never move `stable` on your own initiative.
+- **No CI:** the tests are run by hand, before pushing; don't add GitHub Actions workflows.
+
+## Python environment
+
+This repository has its own `.venv` (`./scripts/setup.sh --dev` makes it). Don't use a shared or global environment.
+Tests: `.venv/bin/python -m pytest`.
 
 ## How the code is organised
 

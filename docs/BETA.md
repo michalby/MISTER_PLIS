@@ -5,7 +5,7 @@ another machine (e.g. the faculty's server) with everything it holds.*
 
 ## 1. The servers
 
-Every server runs the same code (`michalby/MISTER_PLIS`, branch `main`) and has its **own data**: its jobs, Time
+Every server runs the same code (`michalby/MISTER_PLIS`, branch `stable` or `beta`) and has its **own data**: its jobs, Time
 Machine, settings and people. Nothing is shared between servers except the code, the tools, and the lab's own
 repositories (inventory, notebook) that a server is set up to use.
 
@@ -48,8 +48,8 @@ specific token first, then the Keychain. No classic token needed.
    has an Obsidian vault in git; his folders and printer. **Check**, **Set up**, **Restart now**.
 5. **Download as a lab file** (on the setup page) keeps all of it in one file, to set up his next server the same way.
 
-**Updates:** he gets what you push to `main` — by **Sync with git**, or by itself at night if he turns on **Update by
-itself**. So keep `main` working: run the tests before pushing, and try risky work on a branch first (**Run another
+**Updates:** he gets what reaches the branch his server follows (`stable` or `beta`) — by **Sync with git**, or by itself at night if he turns on **Update by
+itself**. So keep both working: run the tests before pushing, and try risky work on a branch first (**Run another
 branch** lets one server follow it).
 
 **What he sends you:** the **Feedback** list is per server, so his lab's feedback stays on his Mac. Ask him to copy
