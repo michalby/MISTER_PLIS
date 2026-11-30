@@ -1,9 +1,9 @@
-"""The server's change journal (docs/CLIENT_PLAN.md §4.1): every change a laptop may want gets the next number, and a
-laptop asks "what changed since 18 342?". Laptop clocks are never compared.
+"""The server's change journal (docs/CLIENT_PLAN.md §4.1): every change a client may want gets the next number, and a
+client asks "what changed since 18 342?". Client clocks are never compared.
 
 ``<data>/sync/journal.jsonl``: one JSON object a line, ``{"seq", "at", "kind", "id", "account", "user"}``. ``kind``:
 ``job`` (a job was made or changed: its record), ``tools`` (the tool sources changed), ``lab`` (the lab's settings a
-laptop uses), ``module:<id>`` (a module's data). The newest :data:`KEEP` lines are kept; a laptop that asks for older
+client uses), ``module:<id>`` (a module's data). The newest :data:`KEEP` lines are kept; a client that asks for older
 ones is told to start over (``reset``).
 """
 

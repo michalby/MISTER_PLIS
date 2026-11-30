@@ -18,7 +18,7 @@ UI: dict[str, str] = {
     "Connect to a network the server can be reached from (the lab's Wi-Fi, or the VPN your lab uses), then try again.":
         "Połącz się z siecią, z której serwer jest dostępny (Wi-Fi laboratorium lub VPN, z którego korzysta laboratorium), i spróbuj ponownie.",
     "Try again": "Spróbuj ponownie",
-    # --- a laptop and the lab's server (templates/sync.html, static/js/sync.js, mister_plis/sync) ----------------------
+    # --- a client and the lab's server (templates/sync.html, static/js/sync.js, mister_plis/sync) ----------------------
     "Lab server": "Serwer laboratorium",
     "The lab's server": "Serwer laboratorium",
     "Sync": "Synchronizacja",
@@ -31,10 +31,9 @@ UI: dict[str, str] = {
     "Connect to the lab's server": "Połącz z serwerem laboratorium",
     "The server's address": "Adres serwera",
     "e.g. https://labserver.tail1234.ts.net or 192.168.1.20:8000": "np. https://labserver.tail1234.ts.net lub 192.168.1.20:8000",
-    "as on the lab server, e.g. Anna Kowalska": "jak na serwerze laboratorium, np. Anna Kowalska",
+    "as on the lab server": "jak na serwerze laboratorium",
     "if the lab server has accounts": "jeśli serwer laboratorium ma konta",
     "This computer's name": "Nazwa tego komputera",
-    "e.g. Anna’s MacBook": "np. MacBook Anny",
     "Connect": "Połącz",
     "Connected.": "Połączono.",
     "What this computer keeps": "Co przechowuje ten komputer",
@@ -56,7 +55,7 @@ UI: dict[str, str] = {
         "{n} zadanie czeka na serwer.|{n} zadania czekają na serwer.|{n} zadań czeka na serwer.",
     "Everything is sent.": "Wszystko zostało wysłane.",
     "Last reached {when}": "Ostatnie połączenie: {when}",
-    "This is the lab's server: laptops sync with it.": "To jest serwer laboratorium: laptopy synchronizują się z nim.",
+    "This is the lab's server: clients sync with it.": "To jest serwer laboratorium: klienci synchronizują się z nim.",
     "The lab's server can't be reached: {why}": "Nie można połączyć się z serwerem laboratorium: {why}",
     "Choose a number from {low} to {high}.": "Wybierz liczbę od {low} do {high}.",
     "A job is still running.": "Zadanie nadal trwa.",
@@ -65,7 +64,7 @@ UI: dict[str, str] = {
         "Ten komputer nie jest połączony z serwerem laboratorium (lub został usunięty). Połącz go ponownie.",
     "Another server answers at this address, not the lab's server this computer was paired with.":
         "Pod tym adresem odpowiada inny serwer, a nie serwer laboratorium, z którym połączono ten komputer.",
-    "Give this computer a name (e.g. Ola's MacBook).": "Nadaj temu komputerowi nazwę (np. MacBook Oli).",
+    "Give this computer a name, as it will be listed on the server.": "Nadaj temu komputerowi nazwę, pod którą będzie widoczny na serwerze.",
     "Give your name, as it appears on your results.": "Podaj swoje imię i nazwisko, tak jak na Twoich wynikach.",
     "Type the lab server's address, e.g. https://labserver.tail1234.ts.net or http://192.168.1.20:8000.":
         "Wpisz adres serwera laboratorium, np. https://labserver.tail1234.ts.net lub http://192.168.1.20:8000.",
@@ -95,15 +94,15 @@ UI: dict[str, str] = {
     "Remove {name}? It stops syncing at once.": "Usunąć {name}? Od razu przestanie się synchronizować.",
     "Labels are printed by the lab's server, which this computer can't reach now.":
         "Etykiety drukuje serwer laboratorium, z którym ten komputer nie może się teraz połączyć.",
-    "This module takes no changes from laptops.": "Ten moduł nie przyjmuje zmian z laptopów.",
+    "This module takes no changes from clients.": "Ten moduł nie przyjmuje zmian od klientów.",
     "No such module.": "Nie ma takiego modułu.",
     "This tool runs on the lab's server: your job waits here until this computer reaches the server, runs there, and its results come back here.":
         "To narzędzie działa na serwerze laboratorium: zadanie czeka tutaj, aż ten komputer połączy się z serwerem, wykonuje się na serwerze, a wyniki wracają tutaj.",
-    "From laptops": "Z laptopów",
-    "Laptops with the MISTER PLIS app run the tools on their own. Ticked tools are sent to this server instead (a render, say), and their results come back. A tool needing a program or a GPU the laptop doesn't have is sent here anyway.":
-        "Laptopy z aplikacją MISTER PLIS uruchamiają narzędzia samodzielnie. Zaznaczone narzędzia są zamiast tego wysyłane na ten serwer (np. renderowanie), a wyniki wracają. Narzędzie wymagające programu lub karty graficznej, których laptop nie ma, i tak trafia tutaj.",
+    "From clients": "Od klientów",
+    "Clients (computers with the MISTER PLIS app) run the tools on their own. Ticked tools are sent to this server instead (a render, say), and their results come back. A tool needing a program or a GPU the client doesn't have is sent here anyway.":
+        "Klienci (komputery z aplikacją MISTER PLIS) uruchamiają narzędzia samodzielnie. Zaznaczone narzędzia są zamiast tego wysyłane na ten serwer (np. renderowanie), a wyniki wracają. Narzędzie wymagające programu lub karty graficznej, których klient nie ma, i tak trafia tutaj.",
     "needs {what}": "wymaga: {what}",
-    "Tools laptops send to the server": "Narzędzia, które laptopy wysyłają na serwer",
+    "Tools clients send to the server": "Narzędzia, które klienci wysyłają na serwer",
     "The lab's server doesn't have this tool.": "Serwer laboratorium nie ma tego narzędzia.",
     "No such tool source.": "Nie ma takiego źródła narzędzi.",
     "A file of this job is no longer on this computer, so it can't be sent.": "Pliku tego zadania nie ma już na tym komputerze, więc nie można go wysłać.",

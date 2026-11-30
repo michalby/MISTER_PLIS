@@ -23,7 +23,7 @@ WRITES = {
     "accounts": 1,          # <data>/accounts.json, <instance>/secrets/sessions.json (accounts.FORMAT)
     "devices": 1,           # <instance>/secrets/devices.json (sync.devices.FORMAT)
     "sync_journal": 1,      # <data>/sync/journal.jsonl (sync.journal)
-    "sync_client": 1,       # a laptop's <data>/sync/client.json (sync.client.FORMAT)
+    "sync_client": 1,       # a client's <data>/sync/client.json (sync.client.FORMAT)
     "sync_manifest": 1,     # a job's files as the sync sends them (sync.manifest.VERSION)
 }
 

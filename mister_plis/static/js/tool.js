@@ -478,7 +478,7 @@
       pollTimer = setTimeout(async () => {
         try { handle(await api(`/api/jobs/${job.id}`), my); }
         catch (e) { if (my === seq) pollTimer = setTimeout(() => handle(job, my), 2000); }
-      }, job.status === "waiting" ? 5000 : 700);  // a laptop's job for the server: it comes back after a sync
+      }, job.status === "waiting" ? 5000 : 700);  // a client's job for the server: it comes back after a sync
       return;
     }
     setBusy(false);

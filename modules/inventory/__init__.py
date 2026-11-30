@@ -64,7 +64,7 @@ def setup(ctx):
     except OSError as e:  # keep working from the old place rather than losing anything
         print(f"Inventory: {e}", flush=True)
         root = ctx.services.data_path / "reagents"
-    if getattr(ctx.services, "role", "server") == "client":  # a laptop: the server's copy, edits sent back (sync.py)
+    if getattr(ctx.services, "role", "server") == "client":  # a client: the server's copy, edits sent back (sync.py)
         inv = Inventory(ctx.services.data_path, "", "main", root=root)
         inv.copy_mode = True
         inv.locked = ["repo", "branch"]
@@ -208,12 +208,12 @@ def register(app, ctx, svc) -> None:
 
 
 def _sync_loop(svc) -> None:  # pragma: no cover - a background thread
-    if not svc.inventory.on_laptop:
+    if not svc.inventory.on_client:
         svc.inventory.auto_sync_loop()
 
 
 def _tidy_loop(svc) -> None:  # pragma: no cover - a background thread
-    if not svc.inventory.on_laptop:  # the tidy-up runs on the server, on what the laptops sent
+    if not svc.inventory.on_client:  # the tidy-up runs on the server, on what the clients sent
         svc.tidy.loop()
 
 
@@ -237,5 +237,5 @@ module = Module(
     setup_intro="The lab's reagents and consumables: two workbooks in a git repository, edited from the pages and synced cell by cell.",
     lab_settings=lab_settings,
     configure=configure,
-    sync=SYNC,  # on a laptop: a copy of the server's, edited offline and sent back (sync.py)
+    sync=SYNC,  # on a client: a copy of the server's, edited offline and sent back (sync.py)
 )

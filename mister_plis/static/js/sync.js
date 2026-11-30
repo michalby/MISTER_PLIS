@@ -1,5 +1,5 @@
-// A laptop's page about its lab server (templates/sync.html, role = "client"): the sync's state, connecting to the
-// server, how much the laptop keeps, and the person's jobs on the server (/api/client/*, mister_plis/sync/client.py).
+// A client's page about its lab server (templates/sync.html, role = "client"): the sync's state, connecting to the
+// server, how much the client keeps, and the person's jobs on the server (/api/client/*, mister_plis/sync/client.py).
 (function () {
   const { $, api } = MP;
   if (!$("#sync-status")) return;

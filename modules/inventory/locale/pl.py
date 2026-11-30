@@ -461,7 +461,7 @@ PL: dict[str, str] = {
     'Runs': 'Uruchamiane',
     'At': 'O godzinie',
     'What it may change by itself': 'Co może zmienić samo',
-    # a laptop's copy (sync.py)
+    # a client's copy (sync.py)
     "On this computer, only the reagents and consumables themselves are edited: change this on the lab's server.":
         "Na tym komputerze edytuje się tylko same odczynniki i materiały: zmień to na serwerze laboratorium.",
 }

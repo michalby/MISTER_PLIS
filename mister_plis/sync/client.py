@@ -1,6 +1,6 @@
-"""The sync engine on a laptop (``role = "client"``; docs/CLIENT_PLAN.md §4).
+"""The sync engine on a client (``role = "client"``; docs/CLIENT_PLAN.md §4).
 
-The laptop always starts the sync, and only when it can reach the lab's server: it sends the jobs it ran (their files
+The client always starts the sync, and only when it can reach the lab's server: it sends the jobs it ran (their files
 in pieces that resume after a broken connection, then the record), sends the jobs it keeps for the server to run, takes
 in its person's jobs from the server, and keeps the newest :attr:`keep_jobs` of them. The steps of the tool sources and
 the modules join in through :attr:`SyncClient.steps`.
@@ -29,7 +29,7 @@ PREFIX = "/api/sync/v1"
 FORMAT = 1
 CHUNK = 8 * 1024 * 1024  # the size of each piece of an upload
 INTERVAL = 120  # seconds between syncs while nothing asks for one sooner
-WATCHING = 15  # …while a job of this laptop is out on the server: its results come back soon after it finishes
+WATCHING = 15  # …while a job of this client is out on the server: its results come back soon after it finishes
 
 
 class Offline(Exception):
@@ -72,14 +72,14 @@ class SyncClient:
         self.tools_dir = self.dir / "tools"  # the server's tool sources, as the server has them
         self.packages_dir = self.dir / "tool-packages"  # …and their own packages
         self.on_tools: Callable[[], None] | None = None  # the tools changed: load them again (set by the app)
-        # (phase "push"/"pull", conn, client) → None: the server's jobs this laptop sends, the tools, the modules
+        # (phase "push"/"pull", conn, client) → None: the server's jobs this client sends, the tools, the modules
         self.steps: list[Callable] = [self._remote_step, self._tools_step, self._modules_step]
-        self.modules = None  # the app's modules (Module.sync: their data on this laptop)
+        self.modules = None  # the app's modules (Module.sync: their data on this client)
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
         self._apply_device()
 
-    # ---- what the laptop remembers ----
+    # ---- what the client remembers ----
     def state(self) -> dict:
         with self.state_lock:
             try:
@@ -123,7 +123,7 @@ class SyncClient:
         return str(self.state()["device"].get("name") or "")
 
     def _apply_device(self) -> None:
-        """The jobs this laptop runs carry its name, and its short name in their ids (docs/CLIENT_PLAN.md §4.4)."""
+        """The jobs this client runs carry its name, and its short name in their ids (docs/CLIENT_PLAN.md §4.4)."""
         dev = self.state()["device"]
         self.jobs.device_name = str(dev.get("name") or "")
         self.jobs.device_short = str(dev.get("short") or "")
@@ -219,7 +219,7 @@ class SyncClient:
 
     # ---- the status line ----
     def pending(self) -> list:
-        """This laptop's finished jobs not yet received by the server."""
+        """This client's finished jobs not yet received by the server."""
         sent = self.state()["sent"]
         name = self.device_name
         return [j for j in self.jobs.recent(10**9)
@@ -288,7 +288,7 @@ class SyncClient:
             self.busy = False
             self.lock.release()
 
-    # ---- sending this laptop's jobs ----
+    # ---- sending this client's jobs ----
     def upload_file(self, c, key: str, path: Path, size: int, sha: str) -> str:
         """Send one file in pieces, resuming an upload begun before; returns the upload's id on the server."""
         st = self.state()
@@ -373,13 +373,13 @@ class SyncClient:
                 return got
 
     def _wanted(self, created: float) -> bool:
-        """Whether a job made at ``created`` is among the newest :attr:`keep_jobs` this laptop keeps."""
+        """Whether a job made at ``created`` is among the newest :attr:`keep_jobs` this client keeps."""
         keep = self.state()["keep_jobs"]
         mine = sorted((j.created for j in self.jobs.recent(10**9) if j.record), reverse=True)
         return len(mine) < keep or created >= mine[keep - 1]
 
     def fetch_job(self, c, job_id: str, force: bool = False) -> int:
-        """Bring one job from the server (its record and every file, checked), replacing this laptop's copy whole.
+        """Bring one job from the server (its record and every file, checked), replacing this client's copy whole.
         Returns 1 when something was taken in."""
         if not _valid_id(job_id):
             return 0
@@ -387,7 +387,7 @@ class SyncClient:
         local = self.jobs.get(job_id)
         if local is not None and local.device and local.device == self.device_name and job_id in st["sent"] \
                 and local.status != WAITING:
-            return 0  # this laptop's own job, which it sent: the same here
+            return 0  # this client's own job, which it sent: the same here
         try:
             d = self._call(c, "GET", f"/jobs/{job_id}")
         except ToolError:
@@ -437,7 +437,7 @@ class SyncClient:
         return 1
 
     def _note_remote(self, local, rec: dict) -> None:
-        """A job this laptop sent to the server is running there: say so on the laptop."""
+        """A job this client sent to the server is running there: say so on the client."""
         msg = "Running on the lab's server." if rec.get("status") == "running" else "Queued on the lab's server."
         if local.saved_message != msg:
             local.saved_message = msg
@@ -466,7 +466,7 @@ class SyncClient:
         except Exception as e:
             raise Offline(str(e)) from e
 
-    # ---- keeping the laptop's share small ----
+    # ---- keeping the client's share small ----
     def retention(self) -> int:
         """Keep the newest ``keep_jobs`` jobs and at most ``keep_gb``; never a job the server hasn't received, one
         waiting for the server, one running, or one the person pinned."""
@@ -582,7 +582,7 @@ class SyncClient:
         part.rename(dest)
 
     def runs_on_server(self, tool) -> bool:
-        """Whether a job of ``tool`` goes to the server: the lab says so ([tools] on_server), or this laptop can't run
+        """Whether a job of ``tool`` goes to the server: the lab says so ([tools] on_server), or this client can't run
         it (a program, a GPU it doesn't have) and the server can (C2)."""
         st = self.state()
         if not self.paired:
@@ -642,7 +642,7 @@ class SyncClient:
                 return
         raise ToolError("No such change.")
 
-    # ---- jobs this laptop keeps for the server to run ----
+    # ---- jobs this client keeps for the server to run ----
     def _remote_step(self, phase: str, c, _client) -> None:
         if phase != "push":
             return
@@ -685,7 +685,7 @@ class SyncClient:
         job.save_meta()
 
     def print_labels(self, body: dict) -> str:
-        """Labels from a laptop are printed by the lab's server, on its printer (C3)."""
+        """Labels from a client are printed by the lab's server, on its printer (C3)."""
         try:
             c, _ = self._open()
         except Offline:
@@ -704,7 +704,7 @@ class SyncClient:
             _close(c)
 
     def bring(self, job_id: str) -> bool:
-        """Download one of the person's jobs that this laptop doesn't keep (any age the server still has)."""
+        """Download one of the person's jobs that this client doesn't keep (any age the server still has)."""
         c, _ = self._open()
         try:
             return bool(self.fetch_job(c, job_id, force=True))

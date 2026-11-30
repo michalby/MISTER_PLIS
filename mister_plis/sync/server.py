@@ -1,6 +1,6 @@
 """The sync API on the lab's server: ``/api/sync/v1/`` (docs/CLIENT_PLAN.md §4.7).
 
-A laptop pairs once (``pair``: its person's name and password → a device token), then asks what changed (``changes``),
+A client pairs once (``pair``: its person's name and password → a device token), then asks what changed (``changes``),
 downloads its person's jobs (``jobs/<id>``, ``jobs/<id>/files/…``), sends its own (``uploads`` in pieces, then
 ``jobs/<id>/commit``), sends jobs for the server to run (``remote-jobs``), gets the tool sources (``tools``) and the
 modules' data (``modules/<id>/…``). Every route but ``hello`` and ``pair`` needs the device's token
@@ -43,7 +43,7 @@ INCOMING_DAYS = 7  # an upload never used is removed after this
 
 
 class Incoming:
-    """Files a laptop is sending, in pieces: ``<data>/sync/incoming/<id>/`` holds ``meta.json`` and ``data``."""
+    """Files a client is sending, in pieces: ``<data>/sync/incoming/<id>/`` holds ``meta.json`` and ``data``."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -177,7 +177,7 @@ def register(app, svc: SimpleNamespace) -> None:
 
     @app.post(f"{PREFIX}/pair", dependencies=PUBLIC)
     async def pair(request: Request, body: dict = Body(default={})):
-        """A laptop asks to sync: its person's name and password (with accounts), and its own name."""
+        """A client asks to sync: its person's name and password (with accounts), and its own name."""
         name, password = str(body.get("name") or ""), str(body.get("password") or "")
         ip = access.where(request)
         keys = (f"ip:{ip}", "name:" + " ".join(name.split()).casefold())
@@ -268,7 +268,7 @@ def register(app, svc: SimpleNamespace) -> None:
 
     @app.post(f"{PREFIX}/jobs/{{job_id}}/commit", dependencies=SYNC)
     def commit(request: Request, job_id: str, body: dict = Body(default={})):
-        """A laptop's finished job: its record and its files (already uploaded). Checked, then put in place whole."""
+        """A client's finished job: its record and its files (already uploaded). Checked, then put in place whole."""
         dev, person = request.scope["mp_device"], person_of(request)
         if not _valid_id(job_id) or job_id.startswith("."):
             raise HTTPException(422, tr("That isn't a job's id."))
@@ -312,7 +312,7 @@ def register(app, svc: SimpleNamespace) -> None:
             svc.incoming.remove(f["upload"])
         return {"received": True}
 
-    # ---- tools: the laptop runs the server's tool sources, at the server's versions (§4.3) ----
+    # ---- tools: the client runs the server's tool sources, at the server's versions (§4.3) ----
     def source_entries() -> list[dict]:
         out = []
         for f in svc.registry.folders:
@@ -323,8 +323,8 @@ def register(app, svc: SimpleNamespace) -> None:
 
     @app.get(f"{PREFIX}/tools", dependencies=SYNC)
     def tools():
-        """The tool sources (name, version) and where each tool runs: "here" (on the laptop, the default), "server"
-        (the lab's choice, Settings → Tools) or by what the tool needs (a laptop without Blender: the server)."""
+        """The tool sources (name, version) and where each tool runs: "here" (on the client, the default), "server"
+        (the lab's choice, Settings → Tools) or by what the tool needs (a client without Blender: the server)."""
         where = svc.tool_where()
         return {"sources": source_entries(),
                 "tools": [{"id": t.id, "source": t.source, "needs": list(t.needs), "where": where.get(t.id, "here"),
@@ -337,7 +337,7 @@ def register(app, svc: SimpleNamespace) -> None:
             raise HTTPException(404, tr("No such tool source."))
         return Response(tar_folder(Path(f["path"])), media_type="application/gzip")
 
-    # ---- jobs a laptop sends for the server to run (a Blender render, say: §4.3) ----
+    # ---- jobs a client sends for the server to run (a Blender render, say: §4.3) ----
     @app.post(f"{PREFIX}/remote-jobs", dependencies=SYNC)
     def remote_job(request: Request, body: dict = Body(default={})):
         dev, person = request.scope["mp_device"], person_of(request)
@@ -357,7 +357,7 @@ def register(app, svc: SimpleNamespace) -> None:
             raise HTTPException(409, tr(reason))
         params = dict(body.get("params") or {})
         files = body.get("files") if isinstance(body.get("files"), dict) else {}
-        renamed: dict[str, str] = {}  # the laptop's upload id → this server's (a sample table names its files by id)
+        renamed: dict[str, str] = {}  # the client's upload id → this server's (a sample table names its files by id)
         for name, entries in files.items():
             ids = []
             for e in entries if isinstance(entries, list) else []:
@@ -378,7 +378,7 @@ def register(app, svc: SimpleNamespace) -> None:
                 svc.incoming.remove(str(e.get("upload") or ""))
         return {"accepted": True, "status": job.status}
 
-    # ---- labels a laptop asks the lab's printer for (C3) ----
+    # ---- labels a client asks the lab's printer for (C3) ----
     @app.post(f"{PREFIX}/labels", dependencies=SYNC)
     def labels(body: dict = Body(default={})):
         try:
@@ -418,7 +418,7 @@ def register(app, svc: SimpleNamespace) -> None:
     def module_ops(request: Request, mid: str, body: dict = Body(default={})):
         spec, service = spec_of(mid)
         if spec.apply_ops is None:
-            raise HTTPException(409, tr("This module takes no changes from laptops."))
+            raise HTTPException(409, tr("This module takes no changes from clients."))
         ops = [o for o in body.get("ops") or [] if isinstance(o, dict) and o.get("id")][:500]
         return {"results": spec.apply_ops(service, ops, person_of(request))}
 
@@ -445,7 +445,7 @@ def register(app, svc: SimpleNamespace) -> None:
 
 
 def _swap_ids(value, renamed: dict):
-    """``value`` (a job's settings) with each of the laptop's upload ids replaced by this server's, also inside a
+    """``value`` (a job's settings) with each of the client's upload ids replaced by this server's, also inside a
     longer string (a sample table's row keys are "<upload id>:<row>"). The ids are 16 random hex digits."""
     if isinstance(value, str):
         for old, new in renamed.items():
@@ -460,7 +460,7 @@ def _swap_ids(value, renamed: dict):
 
 
 def requirements_of(folder: Path, man: dict) -> str:
-    """The SHA-256 of a tool source's requirements file ("" for none): a laptop installs its packages when it changes."""
+    """The SHA-256 of a tool source's requirements file ("" for none): a client installs its packages when it changes."""
     req = folder / str(man.get("requirements") or "requirements.txt")
     try:
         text = req.read_text(encoding="utf-8")
@@ -489,7 +489,7 @@ def folder_version(folder: Path, commit: str) -> str:
 
 
 def tar_folder(folder: Path, skip=(".git", "__pycache__"), extra: dict | None = None) -> bytes:
-    """A folder as a .tar.gz (what a laptop unpacks into its own copy), without git's own files; ``extra``: more
+    """A folder as a .tar.gz (what a client unpacks into its own copy), without git's own files; ``extra``: more
     files to put in (name → bytes)."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:

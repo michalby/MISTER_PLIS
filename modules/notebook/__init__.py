@@ -60,7 +60,7 @@ def setup(ctx):
     probe = Notebook(ctx.services.data_path, "", "main", root=root)
     _migrate(probe, ctx.settings)
     stored = probe.stored()
-    if getattr(ctx.services, "role", "server") == "client":  # a laptop: the server's copy (sync.py), no repository
+    if getattr(ctx.services, "role", "server") == "client":  # a client: the server's copy (sync.py), no repository
         nb = Notebook(ctx.services.data_path, "", "main", root=root)
         nb.copy_mode = True
         nb.locked = ["repo", "branch"]
@@ -163,5 +163,5 @@ module = Module(
     setup_intro="Chosen folders of the lab's Obsidian vault, read-only: a page of its own and a panel beside every page.",
     lab_settings=lab_settings,
     configure=configure,
-    sync=SYNC,  # on a laptop: a read-only copy of the server's (sync.py)
+    sync=SYNC,  # on a client: a read-only copy of the server's (sync.py)
 )

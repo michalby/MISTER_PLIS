@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{#- A laptop's own page (role = "client"): the lab's server it syncs with, what waits to be sent, how much it keeps,
+{#- A client's own page (role = "client"): the lab's server it syncs with, what waits to be sent, how much it keeps,
     and the person's jobs on the server (mister_plis/sync/client.py, static/js/sync.js). -#}
 {% block title %}{{ _("Lab server") }} · MISTER PLIS{% endblock %}
 {% block page %}sync{% endblock %}
@@ -35,11 +35,11 @@
     <label class="field"><span class="field-label">{{ _("The server's address") }}</span>
       <div class="control"><input type="text" name="address" required placeholder="{{ _('e.g. https://labserver.tail1234.ts.net or 192.168.1.20:8000') }}"></div></label>
     <label class="field"><span class="field-label">{{ _("Your name") }}</span>
-      <div class="control"><input type="text" name="name" required autocomplete="username" placeholder="{{ _('as on the lab server, e.g. Anna Kowalska') }}"></div></label>
+      <div class="control"><input type="text" name="name" required autocomplete="username" placeholder="{{ _('as on the lab server') }}"></div></label>
     <label class="field"><span class="field-label">{{ _("Your password") }}</span>
       <div class="control"><input type="password" name="password" autocomplete="current-password" placeholder="{{ _('if the lab server has accounts') }}"></div></label>
     <label class="field"><span class="field-label">{{ _("This computer's name") }}</span>
-      <div class="control"><input type="text" name="device" required maxlength="60" placeholder="{{ _('e.g. Anna’s MacBook') }}"></div></label>
+      <div class="control"><input type="text" name="device" required maxlength="60"></div></label>
     <div><button type="submit" class="btn">{{ _("Connect") }}</button></div>
   </form>
 </section>

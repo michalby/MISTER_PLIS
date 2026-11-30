@@ -167,7 +167,7 @@ BASE: dict[str, dict[str, tuple[str, Callable]]] = {
     "tools": {
         "bundled_off": ("Tool sources that come with MISTER PLIS, switched off", lambda v: _names(v)),
         "catalogue": ("Tool catalogue", lambda v: _feed(v)),
-        "on_server": ("Tools laptops send to the server", lambda v: _tool_ids(v)),
+        "on_server": ("Tools clients send to the server", lambda v: _tool_ids(v)),
     },
 }
 # Settings lab files once had that this version no longer takes: an older lab file still loads, with a note

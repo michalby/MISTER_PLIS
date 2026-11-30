@@ -1,6 +1,6 @@
-"""The lab notebook on the laptops that run MISTER PLIS on their own (mister_plis/modules.py, SyncSpec;
+"""The lab notebook on the clients that run MISTER PLIS on their own (mister_plis/modules.py, SyncSpec;
 docs/CLIENT_PLAN.md §4.3): read-only there too. The server sends the folders it shows (its sparse copy of the vault,
-without git) at its commit; a laptop keeps them and indexes them as the server does."""
+without git) at its commit; a client keeps them and indexes them as the server does."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ def revision(nb) -> str:
 
 
 def shown_files(nb) -> list[str]:
-    """What a laptop may have: the notes of the folders the lab shows, and the pictures and files they use — never
+    """What a client may have: the notes of the folders the lab shows, and the pictures and files they use — never
     another folder of the vault, whatever the server's own copy holds."""
     idx = nb.index
     files = {n.path for n in idx.notes.values()} | set(idx.attachments)
@@ -56,4 +56,4 @@ def apply_snapshot(nb, rev: str, data: bytes) -> None:
     nb.index = nb.build_index()
 
 
-SYNC = SyncSpec(on_laptop="copy", revision=revision, snapshot=snapshot, apply_snapshot=apply_snapshot)
+SYNC = SyncSpec(on_client="copy", revision=revision, snapshot=snapshot, apply_snapshot=apply_snapshot)

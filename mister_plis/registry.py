@@ -33,7 +33,7 @@ class Registry:
 
     def load(self, folders: list[dict] | None = None) -> None:
         """Load the tools of every source folder (``folders``: from ToolSources.folders(); default: the sources). The
-        new list replaces the old one whole: a page asked for meanwhile (a laptop taking in new tools) sees one or the
+        new list replaces the old one whole: a page asked for meanwhile (a client taking in new tools) sees one or the
         other, never half."""
         tools: dict[str, Tool] = {}
         broken: list[BrokenTool] = []

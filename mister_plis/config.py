@@ -35,7 +35,7 @@ def _in_home(p: Path) -> Path:
 
 @dataclass
 class Settings:
-    # "server": the lab's server (the default); "client": MISTER PLIS on someone's laptop, run by the client app
+    # "server": the lab's server (the default); "client": MISTER PLIS on someone's client, run by the client app
     # (github.com/michalby/MISTER_PLIS-client) and synced with the lab's server (docs/CLIENT_PLAN.md)
     role: str = "server"
     host: str = "0.0.0.0"
@@ -179,7 +179,7 @@ def load_settings() -> Settings:
     if clean.get("role") not in (None, "server", "client"):
         print(f"config.toml: role {clean['role']!r} is neither \"server\" nor \"client\" — taken as \"server\".", file=sys.stderr)
         clean["role"] = "server"
-    if clean.get("role") == "client":  # a laptop: only its own window uses it (docs/CLIENT_PLAN.md §6)
+    if clean.get("role") == "client":  # a client: only its own window uses it (docs/CLIENT_PLAN.md §6)
         clean.setdefault("host", "127.0.0.1")
         clean.setdefault("files_origin", "off")
         clean.setdefault("fetch_tool_sources", 0)

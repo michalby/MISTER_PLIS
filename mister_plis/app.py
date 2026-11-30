@@ -102,7 +102,7 @@ def _maintenance_loop():
     """Every 10 minutes: copy results that are due to the backup folder; every hour: delete old ones
     (except those still waiting for their backup)."""
     for n in range(10**9):
-        if settings.role == "client":  # a laptop: the server backs up what it sent; the laptop keeps its newest jobs
+        if settings.role == "client":  # a client: the server backs up what it sent; the client keeps its newest jobs
             try:
                 if sync_client is not None:
                     sync_client.retention()
@@ -140,7 +140,7 @@ def _auto_update_loop():  # pragma: no cover - a background thread
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if settings.fetch_tool_sources and settings.role != "client":  # a laptop gets its tools from the lab's server
+    if settings.fetch_tool_sources and settings.role != "client":  # a client gets its tools from the lab's server
         await asyncio.to_thread(toolsources.ensure_bundled)  # the basic tools, on a server running from a git checkout
         await asyncio.to_thread(toolsources.ensure_cloned)  # the lab's tools repository the first time, say
         await asyncio.to_thread(toolsources.ensure_requirements)  # and the packages its tools need, once
@@ -169,8 +169,8 @@ PUBLIC = [Depends(access.public_access)]  # signing in and out: no signed-in per
 SETTINGS = [Depends(access.settings_access)]
 WORK = [Depends(access.work_access)]
 
-# The sync with the laptops that run MISTER PLIS on their own (docs/CLIENT_PLAN.md): on the lab's server, the sync API
-# (mister_plis/sync/server.py); on a laptop (role = "client"), the sync engine (mister_plis/sync/client.py).
+# The sync with the clients that run MISTER PLIS on their own (docs/CLIENT_PLAN.md): on the lab's server, the sync API
+# (mister_plis/sync/server.py); on a client (role = "client"), the sync engine (mister_plis/sync/client.py).
 from .sync import server as sync_server  # noqa: E402
 
 sync_svc = sync_server.setup(SimpleNamespace(jobs=jobs, accounts=lab_accounts, throttle=sign_in_throttle, backups=backups,
@@ -180,7 +180,7 @@ sync_svc = sync_server.setup(SimpleNamespace(jobs=jobs, accounts=lab_accounts, t
                                              print_labels=lambda body: printer.print(_labels_from(body), _label_options(body))))
 if settings.role == "server":
     sync_server.register(app, sync_svc)
-# On a laptop: the sync engine, woken whenever a job of this laptop finishes
+# On a client: the sync engine, woken whenever a job of this client finishes
 sync_client = None
 if settings.role == "client":
     from .sync.client import SyncClient
@@ -193,23 +193,23 @@ if settings.role == "client":
 
     jobs.store.on_save = _on_save
 
-    def _laptop_tools() -> None:
+    def _client_tools() -> None:
         """The lab's tool sources as the server has them (<data>/sync/tools/), before this machine's own tool_folders."""
         folders = sync_client.tool_folders()
         toolsources.local_paths = [*settings.tool_folder_paths(), *folders]
         toolsources.local_packages = {p.name: sync_client.packages_path(p.name) for p in folders if sync_client.packages_path(p.name)}
 
     def _tools_changed() -> None:
-        _laptop_tools()
+        _client_tools()
         registry.load()
         locale.reload()
 
-    _laptop_tools()
+    _client_tools()
     sync_client.on_tools = _tools_changed
 
 
 def _unavailable(tool) -> str | None:
-    """Why a tool can't run here; on a laptop, nothing when the lab's server runs it (it is sent there)."""
+    """Why a tool can't run here; on a client, nothing when the lab's server runs it (it is sent there)."""
     if sync_client is not None and sync_client.runs_on_server(tool):
         return None
     return tool.unavailable_reason()
@@ -219,8 +219,8 @@ LAUNCH_COOKIE = "mp_launch"
 
 
 @app.middleware("http")
-async def laptop_person(request: Request, call_next):
-    """On a laptop (role = "client"): the person is the one the laptop was paired as (their name on every job)."""
+async def client_person(request: Request, call_next):
+    """On a client (role = "client"): the person is the one the client was paired as (their name on every job)."""
     if sync_client is None:
         return await call_next(request)
     person = sync_client.state()["person"]
@@ -235,7 +235,7 @@ async def laptop_person(request: Request, call_next):
 
 @app.middleware("http")
 async def launched_here(request: Request, call_next):
-    """On a laptop, only the client app's own window may use the app (docs/CLIENT_PLAN.md §6): it is started with a
+    """On a client, only the client app's own window may use the app (docs/CLIENT_PLAN.md §6): it is started with a
     secret (MISTER_PLIS_LAUNCH_SECRET), which the window brings once in its address (?launch=…) and then as a cookie,
     and the client app itself as a header (X-MP-Launch). Another program or user of the same computer has neither."""
     secret = os.environ.get("MISTER_PLIS_LAUNCH_SECRET", "")
@@ -805,7 +805,7 @@ def api_accounts_rename(request: Request, body: dict = Body(default={})):
 
 @app.delete("/api/accounts", dependencies=SETTINGS)
 def api_accounts_remove(request: Request, body: dict = Body(default={})):
-    """Remove an account: its person can't sign in any more (nor sync a laptop); their results stay, under their name."""
+    """Remove an account: its person can't sign in any more (nor sync a client); their results stay, under their name."""
     acct = lab_accounts.get(str(body.get("name") or ""))
     try:
         lab_accounts.remove(str(body.get("name") or ""), access.current(request).name)
@@ -874,19 +874,19 @@ def plotly_js():
 # --- API: tools & jobs -------------------------------------------------------------
 
 
-# --- the laptop's own pages (role = "client"): its lab server, the sync ------------------------------------
+# --- the client's own pages (role = "client"): its lab server, the sync ------------------------------------
 
 
 def _client():
     if sync_client is None:
-        raise HTTPException(409, tr("This is the lab's server: laptops sync with it."))
+        raise HTTPException(409, tr("This is the lab's server: clients sync with it."))
     return sync_client
 
 
 @app.get("/sync", response_class=HTMLResponse)
 def sync_page(request: Request):
     if sync_client is None:
-        return page(request, "notfound.html", message=tr("This is the lab's server: laptops sync with it."))
+        return page(request, "notfound.html", message=tr("This is the lab's server: clients sync with it."))
     return page(request, "sync.html", sync=sync_client.status())
 
 
@@ -949,7 +949,7 @@ async def api_client_bring(body: dict = Body(default={})):
 
 @app.post("/api/client/settings", dependencies=WORK)
 def api_client_settings(body: dict = Body(default={})):
-    """How much this laptop keeps: the newest N jobs, at most so many GB (docs/CLIENT_PLAN.md §1)."""
+    """How much this client keeps: the newest N jobs, at most so many GB (docs/CLIENT_PLAN.md §1)."""
     client = _client()
     changes = {}
     for key, low, high in (("keep_jobs", 10, 5000), ("keep_gb", 1, 2000)):
@@ -967,7 +967,7 @@ def api_client_settings(body: dict = Body(default={})):
 
 @app.get("/api/client/conflicts")
 def api_client_conflicts():
-    """Changes made on this laptop that the server didn't take, because someone changed the same thing meanwhile."""
+    """Changes made on this client that the server didn't take, because someone changed the same thing meanwhile."""
     return {"conflicts": _client().conflicts()}
 
 
@@ -985,7 +985,7 @@ def api_client_resolve(body: dict = Body(default={})):
 
 @app.post("/api/client/pin", dependencies=WORK)
 def api_client_pin(body: dict = Body(default={})):
-    """Keep a job on this laptop whatever its age (or stop keeping it)."""
+    """Keep a job on this client whatever its age (or stop keeping it)."""
     client = _client()
     jid = str(body.get("id") or "")
     with client.state_lock:
@@ -1016,7 +1016,7 @@ def api_version():
 
 
 def _tool_spec(tool, translate: bool = False) -> dict:
-    """A tool's form for the browser. On a laptop, a tool the lab's server runs says so (and isn't unavailable)."""
+    """A tool's form for the browser. On a client, a tool the lab's server runs says so (and isn't unavailable)."""
     spec = tool.spec(translate=translate)
     if sync_client is not None and sync_client.runs_on_server(tool):
         spec["unavailable"] = None
@@ -1034,7 +1034,7 @@ async def api_run(request: Request, tool_id: str, body: dict = Body(default={}))
     tool = registry.get(tool_id)
     if not tool:
         raise HTTPException(404, tr("No tool {id}", id=repr(tool_id)))
-    if sync_client is not None and sync_client.runs_on_server(tool):  # a laptop: kept, and sent to the lab's server
+    if sync_client is not None and sync_client.runs_on_server(tool):  # a client: kept, and sent to the lab's server
         job = await asyncio.to_thread(jobs.submit, tool, body.get("params") or {}, prefs=from_cookies(request.cookies),
                                       keyword=str(body.get("keyword") or ""), parent=str(body.get("parent") or ""),
                                       title=str(body.get("title") or ""), start=False)
@@ -1323,7 +1323,7 @@ async def api_label_preview(body: dict = Body(default={})):
 
 @app.post("/api/label/print", dependencies=WORK)
 async def api_label_print(body: dict = Body(default={})):
-    if sync_client is not None:  # a laptop: the lab's server prints, on the lab's printer (C3)
+    if sync_client is not None:  # a client: the lab's server prints, on the lab's printer (C3)
         try:
             message = await asyncio.to_thread(sync_client.print_labels, body)
         except ToolError as e:
@@ -1660,7 +1660,7 @@ async def api_branches():
 
 @app.post("/api/system/branch", dependencies=SETTINGS)
 async def api_switch_branch(body: dict = Body(default={})):
-    """Run another branch from GitHub on this server (e.g. a test branch on a laptop), then restart."""
+    """Run another branch from GitHub on this server (e.g. a test branch on a client), then restart."""
     active = [j for j in jobs.active() if j.record]
     if active and not body.get("force"):
         return JSONResponse(
@@ -1759,7 +1759,7 @@ def _tool_settings_row(tool) -> dict:
 
 @app.get("/api/tools/where")
 def api_tools_where():
-    """Settings → Tools → From laptops: which tools laptops send to this server (docs/CLIENT_PLAN.md §4.3)."""
+    """Settings → Tools → From clients: which tools clients send to this server (docs/CLIENT_PLAN.md §4.3)."""
     on = set(toolsources.on_server())
     return {"tools": [{"id": t.id, "name": tr(t.name), "source": t.source, "needs": list(t.needs), "on_server": t.id in on}
                       for t in sorted(registry.tools.values(), key=lambda t: tr(t.name)) if t.history],
@@ -2083,7 +2083,7 @@ class _Services:
 
     jobs, backups, uploads, registry, printer, feedback = jobs, backups, uploads, registry, printer, feedback
     data_path = settings.data_path
-    role = settings.role  # "server", or "client" on a laptop: a module runs there from a copy (Module.sync)
+    role = settings.role  # "server", or "client" on a client: a module runs there from a copy (Module.sync)
 
     @property
     def lab_name(self):  # set on Settings → Server & updates, else config.toml
@@ -2164,10 +2164,10 @@ class _Services:
 modules.load(app, settings.enabled_modules(), _Services(), settings.storage_path, settings.data_path, settings.module_settings,
              templates.env, role=settings.role)
 if sync_client is not None:
-    sync_client.modules = modules  # the modules' data on this laptop (Module.sync)
+    sync_client.modules = modules  # the modules' data on this client (Module.sync)
 lab = labsetup.LabSetup(settings.data_path, backups=backups, printer=printer, toolsources=toolsources, modules=modules,
                         registry=registry, jobs_count=lambda: len(jobs.recent(10**9)), updater=updater, storage=storage)
 lab.apply_pending_modules()  # a lab file's [module.<id>] tables that waited for their module
 if settings.role == "client" and labsetup.is_new():
-    lab.skip("")  # a laptop has no setup of its own: what it needs comes from the lab's server (/sync)
+    lab.skip("")  # a client has no setup of its own: what it needs comes from the lab's server (/sync)
 

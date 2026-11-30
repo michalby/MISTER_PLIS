@@ -14,7 +14,7 @@ code for it — written so another agent can carry it out — is [PREP_PLAN.md](
   it from any device on the lab's network by its address and their account; nothing is set up per device. Other
   computers that ran jobs (workers, 0.11.0–0.18.0) and lab-wide addresses of other computers (`[services]`) were
   removed: they made the setup harder than the labs need. Storage and backups can still be folders on a NAS.
-  *Proposed (29 November 2026): people's own laptops running MISTER PLIS offline and syncing with the one server —
+  *Proposed (29 November 2026): people's own computers running MISTER PLIS as clients, offline, and syncing with the one server —
   the server still never runs jobs elsewhere: [CLIENT_PLAN.md](CLIENT_PLAN.md).*
 - **Updates from releases, not from GitHub's `main`** (§3).
 - **Every module, a few basic tools**, and each lab adds its own tools its own way, usually its own git repository

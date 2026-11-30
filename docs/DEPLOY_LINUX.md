@@ -183,7 +183,7 @@ network that does. If the server sits behind a lab's own router, the faculty's W
 reach it either. Ways that work:
 
 - **A private network for the lab's devices** (e.g. [Tailscale](https://tailscale.com), free for a small team): the
-  server and each person's phone or laptop join it, and reach each other from any Wi-Fi or mobile data, through the
+  server and each person's phone or computer join it, and reach each other from any Wi-Fi or mobile data, through the
   lab's router, with nothing opened on it. Add the server's name on that network to `server_names` in `config.toml`
   (e.g. `server_names = "labserver, labserver.tail1234.ts.net"`); `tailscale serve --bg 8000` gives it HTTPS with a
   certificate every phone trusts. Ask IT first whether the university allows it.

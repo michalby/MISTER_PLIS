@@ -342,7 +342,7 @@
     else MP.toast(MP.t("Running in dev mode (--reload): restart it from the terminal"));
   });
 
-  // ---- run another branch (a test branch on a laptop, say)
+  // ---- run another branch (a test branch on a client, say)
   const branchSel = $("#branch-select"), branchBtn = $("#branch-btn");
   let current = "";
   async function loadBranches() {
@@ -982,7 +982,7 @@
   $("#sign-out-all")?.addEventListener("click", () => out(true));
 })();
 
-// Settings → Tools → From laptops: the tools laptops (the client app) send to this server to run ([tools] on_server).
+// Settings → Tools → From clients: the tools clients (the client app) send to this server to run ([tools] on_server).
 (function () {
   const { $, el, api } = MP;
   const list = $("#where-list");

@@ -49,7 +49,7 @@ def mode() -> str:
     return "accounts" if has_accounts() else "open"
 
 
-# The sync API (mister_plis/sync): a laptop has no browser session; each of its routes checks the device's token itself
+# The sync API (mister_plis/sync): a client has no browser session; each of its routes checks the device's token itself
 # (sync_access), and hello / pair need none.
 DEVICE_ROUTES = "/api/sync/"
 # Set by the app (mister_plis/sync/server.py): a device token → the device, or None; an account's id → the account
@@ -107,7 +107,7 @@ def work_access(request: Request) -> Person:
 
 
 def sync_access(request: Request) -> Person:
-    """For the sync API (mister_plis/sync): a laptop paired with this server, by its device token (``Authorization:
+    """For the sync API (mister_plis/sync): a client paired with this server, by its device token (``Authorization:
     Bearer mpd_…``, never a cookie, so another web site can't send it). Its person does their everyday work only. A
     device whose account was removed is refused."""
     auth = request.headers.get("authorization", "")

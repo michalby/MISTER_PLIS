@@ -186,10 +186,10 @@ class Notebook:
         self.index = Index.empty()
         self.last_error = ""
         self._lock = threading.Lock()
-        # On a laptop (role = "client"): a copy of the server's vault folders, with no git (sync.py in this module)
+        # On a client (role = "client"): a copy of the server's vault folders, with no git (sync.py in this module)
         self.copy_mode = False
 
-    COPY_MARK = ".mister-plis-copy.json"  # in a laptop's vault: the server's commit it is a copy of
+    COPY_MARK = ".mister-plis-copy.json"  # in a client's vault: the server's commit it is a copy of
 
     @property
     def enabled(self) -> bool:
@@ -303,7 +303,7 @@ class Notebook:
 
     # ---- git --------------------------------------------------------------------------
     def git(self, *args: str, cwd: Path | None = None, timeout: float = 180) -> tuple[int, str]:
-        if self.copy_mode:  # a laptop has no git (and a Mac without its developer tools would ask to install them)
+        if self.copy_mode:  # a client has no git (and a Mac without its developer tools would ask to install them)
             return 1, "On this computer the notebook comes from the lab's server."
         return gitutil.run(*args, cwd=cwd or self.vault, timeout=timeout, credentials=True)
 

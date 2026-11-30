@@ -112,7 +112,7 @@ def bundled_list(path: Path | None = None) -> list[dict]:
 class ToolSources:
     def __init__(self, data_path: Path, local_paths: list[Path] | None = None, bundled_root: Path | None = None):
         self.local_paths = list(local_paths or [])
-        self.local_packages: dict[str, Path] = {}  # a local folder's own packages, by its name (a laptop: mister_plis/sync)
+        self.local_packages: dict[str, Path] = {}  # a local folder's own packages, by its name (a client: mister_plis/sync)
         self.bundled_root = bundled_root or BUNDLED_DIR
         self.file = data_path / "tool_sources.json"
         self.root = data_path / "tool-sources"
@@ -244,8 +244,8 @@ class ToolSources:
         return self.bundled_off()
 
     def on_server(self) -> list[str]:
-        """The tools a laptop sends to this server to run (``[tools] on_server``; docs/CLIENT_PLAN.md §4.3), whatever
-        the laptop has. A tool whose ``needs`` a laptop can't meet goes to the server anyway."""
+        """The tools a client sends to this server to run (``[tools] on_server``; docs/CLIENT_PLAN.md §4.3), whatever
+        the client has. A tool whose ``needs`` a client can't meet goes to the server anyway."""
         ids = self._stored().get("on_server")
         return [str(x) for x in ids if isinstance(x, str)] if isinstance(ids, list) else []
 

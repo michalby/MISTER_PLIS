@@ -33,7 +33,7 @@ from .prefs import signed_in_account
 from .toolkit import RunContext, Tool, safe_filename
 
 ACTIVE = ("queued", "running")
-WAITING = "waiting"  # a laptop's job for the server, not sent yet (mister_plis/sync)
+WAITING = "waiting"  # a client's job for the server, not sent yet (mister_plis/sync)
 
 
 @dataclass
@@ -192,7 +192,7 @@ class Job:
     provenance: dict = field(default_factory=dict, repr=False)  # {"tool": {id, name, source, source_url, commit}, "base": {…}}
     worker: str = ""  # the computer that ran it, for a job a worker ran (0.11.0–0.18.0; read, no longer written)
     account: str = ""  # the id of the account that ran it (mister_plis/accounts.py; from 0.15.0, "" before or without accounts)
-    device: str = ""  # the laptop that ran it (docs/CLIENT_PLAN.md; from 0.25.0), "" for the server
+    device: str = ""  # the client that ran it (docs/CLIENT_PLAN.md; from 0.25.0), "" for the server
     store: JobStore | None = field(default=None, repr=False, compare=False)
 
     # ---- a finished job loaded from its index row: the HEAVY fields are read from job.json when first needed ----
@@ -419,7 +419,7 @@ class JobManager:
         self._loaded: OrderedDict[str, None] = OrderedDict()
         self._loaded_lock = threading.Lock()
         self.migration: dict = {}  # what moving jobs from legacy_root did (Settings → Jobs & backup)
-        self.device_name = ""  # on a laptop (role = "client"): its name, recorded with each job it runs
+        self.device_name = ""  # on a client (role = "client"): its name, recorded with each job it runs
         self.device_short = ""  # …and its short name, at the end of each job id
 
     # ---- lifecycle ----
@@ -561,7 +561,7 @@ class JobManager:
 
     def _keep_inputs(self, job: Job, tool: Tool, always: bool = False) -> None:
         """Copy the job's uploaded files into ``inputs/<input name>/`` (D3: up to KEEP_INPUTS_BYTES in total; beyond
-        that only their names, sizes and checksums are kept). ``always``: whatever their size (a laptop's job waiting
+        that only their names, sizes and checksums are kept). ``always``: whatever their size (a client's job waiting
         for the server: its files are sent from there)."""
         found = []
         for inp in tool.inputs:
@@ -595,13 +595,13 @@ class JobManager:
 
     # ---- running ----
     def new_id(self) -> str:
-        """A new job's id; on a laptop with the laptop's short name after it (docs/CLIENT_PLAN.md §4.4)."""
+        """A new job's id; on a client with the client's short name after it (docs/CLIENT_PLAN.md §4.4)."""
         return _new_id() + (f"-{self.device_short}" if self.device_short else "")
 
     def submit(self, tool: Tool, raw: dict, prefs: dict | None = None, keyword: str = "", parent: str = "", title: str = "",
                job_id: str = "", account: str | None = None, device: str = "", start: bool = True) -> Job:
-        """Run ``tool``. ``job_id``, ``account``, ``device``: a job a laptop made (mister_plis/sync); ``start``: False
-        keeps it waiting (a laptop's job for the server, sent when the server is reached)."""
+        """Run ``tool``. ``job_id``, ``account``, ``device``: a job a client made (mister_plis/sync); ``start``: False
+        keeps it waiting (a client's job for the server, sent when the server is reached)."""
         from .updater import RUNNING
         from . import __version__
 
@@ -658,7 +658,7 @@ class JobManager:
         return job
 
     def adopt(self, job_id: str) -> Job | None:
-        """Take in a job whose finished folder was just put into the jobs folder (one a laptop sent, or one a laptop
+        """Take in a job whose finished folder was just put into the jobs folder (one a client sent, or one a client
         received from the server): it is listed, and its record read when needed."""
         rec = self.store.read(job_id)
         if rec is None:
@@ -757,7 +757,7 @@ class JobManager:
         job.done.wait(timeout)
 
     def cancel(self, job: Job) -> None:
-        if job.status == WAITING:  # a laptop's job for the server, not sent yet: it won't be
+        if job.status == WAITING:  # a client's job for the server, not sent yet: it won't be
             job.status, job.finished, job.saved_message = "cancelled", time.time(), ""
             job.save_meta()
             return

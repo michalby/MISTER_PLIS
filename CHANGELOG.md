@@ -4,23 +4,24 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
-## 0.25.0 — 2026-11-29
+## 0.25.0 — 2026-11-30
 
-- **MISTER PLIS on your own laptop, synced with the lab's server** (docs/CLIENT_PLAN.md). The new MISTER PLIS app for
+- **MISTER PLIS on your own computer (a client), synced with the lab's server** (docs/CLIENT_PLAN.md). The new MISTER PLIS app for
   Macs and Windows computers ([MISTER_PLIS-client](https://github.com/michalby/MISTER_PLIS-client)) runs the tools on
-  the laptop, with or without a network; whenever the laptop reaches the server, it sends the jobs it ran (backed up on
-  the NAS as any other) and brings its person's jobs from the server. The laptop keeps the newest 100 (older ones stay on
-  the server; *Bring here* gets one back). **Lab server** in the laptop's sidebar connects it, with the person's name
+  the client, with or without a network; whenever the client reaches the server, it sends the jobs it ran (backed up on
+  the NAS as any other) and brings its person's jobs from the server. The client keeps the newest 100 (older ones stay on
+  the server; *Bring here* gets one back). **Lab server** in the client's sidebar connects it, with the person's name
   and password.
-- **Tools that need the server run there:** Settings → Tools → **From laptops** chooses them (`[tools] on_server` in
-  a lab file); a tool needing a program or a GPU the laptop lacks goes there anyway. The job waits on the laptop,
-  runs on the server when the laptop reaches it, and its results come back.
-- **The lab notebook and the reagents on the laptop too:** the notebook read-only, the reagents and consumables
+- **Tools that need the server run there:** Settings → Tools → **From clients** chooses them (`[tools] on_server` in
+  a lab file); a tool needing a program or a GPU the client lacks goes there anyway. The job waits on the client,
+  runs on the server when the client reaches it, and its results come back.
+- **The lab notebook and the reagents on the client too:** the notebook read-only, the reagents and consumables
   editable offline. Each edit reaches the server (and GitHub) as the person's own; a cell someone changed meanwhile is
   kept and the person chooses whose value stays.
-- **Labels printed from a laptop** go to the lab's printer through the server.
+- **Labels printed from a client** go to the lab's printer through the server.
 - **Settings → People → Devices**: the computers that sync with the server; removing one (or its account) stops its
   sync at once.
+- A reagent changed on a client while it syncs stays shown there until the server has it.
 - `httpx` is one of MISTER PLIS's packages now (the next update installs it).
 
 ## 0.24.0 — 2026-11-29

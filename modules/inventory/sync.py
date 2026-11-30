@@ -1,15 +1,15 @@
-"""The reagents and consumables on the laptops that run MISTER PLIS on their own (mister_plis/modules.py, SyncSpec;
+"""The reagents and consumables on the clients that run MISTER PLIS on their own (mister_plis/modules.py, SyncSpec;
 docs/CLIENT_PLAN.md §4.3, decision C4: editable offline).
 
 - **The server sends** its copy of the inventory's repository (the workbooks, their settings, the notes from the lab;
   never git's own files) whenever it changed.
-- **A laptop edits its copy** as the server would, and each change waits as an operation in
-  ``<data>/modules/inventory/laptop-outbox.json``: the cells it changed, with what they were before (``base``).
+- **A client edits its copy** as the server would, and each change waits as an operation in
+  ``<data>/modules/inventory/client-outbox.json``: the cells it changed, with what they were before (``base``).
 - **The server applies them** through the inventory's own code, as the person: each change one commit, which reaches
-  GitHub as any other. A cell someone changed meanwhile (on the server, or from another laptop) is left as it is and
-  comes back as a conflict; the person keeps theirs or the server's (``laptop-conflicts.json``). The rest of the same
+  GitHub as any other. A cell someone changed meanwhile (on the server, or from another client) is left as it is and
+  comes back as a conflict; the person keeps theirs or the server's (``client-conflicts.json``). The rest of the same
   change goes in.
-- New reagents get their number from the server; the laptop's own number is only until the next sync.
+- New reagents get their number from the server; the client's own number is only until the next sync.
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ from pathlib import Path
 
 from mister_plis.modules import SyncSpec
 
-OUTBOX = "laptop-outbox.json"
-CONFLICTS = "laptop-conflicts.json"
-APPLIED = "laptop-ops-applied.json"  # on the server: the operations taken in (an operation sent twice counts once)
+OUTBOX = "client-outbox.json"
+CONFLICTS = "client-conflicts.json"
+APPLIED = "client-ops-applied.json"  # on the server: the operations taken in (an operation sent twice counts once)
 KEEP_APPLIED = 5000
 
 
@@ -61,11 +61,13 @@ def same(a, b) -> bool:
     return norm(a) == norm(b)
 
 
-# ---- on a laptop ------------------------------------------------------------------------------------------------------
+# ---- on a client ------------------------------------------------------------------------------------------------------
 
 def record(cat, op: dict) -> None:
-    """A change made on this laptop, to send (called by the inventory with its lock held)."""
+    """A change made on this client, to send (called by the inventory with its lock held)."""
     main = cat.main
+    if getattr(main, "replaying", False):  # a waiting change put again on a new copy: it is in the outbox already
+        return
     ops = _read(main.root / OUTBOX, "ops")
     ops.append(_plain({**op, "id": f"{time.strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(4)}", "book": cat.BOOK,
                        "at": time.time()}))
@@ -136,6 +138,30 @@ def apply_snapshot(svc, rev: str, data: bytes) -> None:
         untar_into(data, inv.repo)
         for cat in inv.catalogues():
             cat._book = None
+        replay(svc)
+
+
+def replay(svc) -> None:
+    """Changes still waiting (made while this sync ran, or not taken yet) are put again on the new copy, so the person
+    keeps seeing them until the server has them. A change the new copy can't take waits all the same."""
+    inv = svc.inventory
+    books = {c.BOOK: c for c in inv.catalogues()}
+    inv.replaying = True
+    try:
+        for op in pending_ops(svc):
+            cat = books.get(str(op.get("book") or ""))
+            if cat is None or op.get("kind") != "save":
+                continue
+            rid = str(op.get("rid") or "")
+            try:
+                if rid:
+                    cat.save(op.get("values") or {}, str(op.get("user") or ""), rid)
+                else:  # a new row: again, under a number of this copy's until the server gives it one
+                    cat.save(op.get("values") or {}, str(op.get("user") or ""))
+            except Exception:  # a row the server deleted meanwhile: the server says so when the change reaches it
+                pass
+    finally:
+        inv.replaying = False
 
 
 # ---- on the server ----------------------------------------------------------------------------------------------------
@@ -216,5 +242,5 @@ def _apply(books: dict, op: dict, person) -> dict:
     return {"status": "conflict", "conflicts": clash} if clash else {"status": "applied"}
 
 
-SYNC = SyncSpec(on_laptop="copy", revision=revision, snapshot=snapshot, apply_snapshot=apply_snapshot,
+SYNC = SyncSpec(on_client="copy", revision=revision, snapshot=snapshot, apply_snapshot=apply_snapshot,
                 pending_ops=pending_ops, apply_ops=apply_ops, ops_done=ops_done, conflicts=conflicts, resolve=resolve)

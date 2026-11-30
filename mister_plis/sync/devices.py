@@ -1,7 +1,7 @@
-"""The laptops that sync with this server (docs/CLIENT_PLAN.md §4.2).
+"""The clients that sync with this server (docs/CLIENT_PLAN.md §4.2).
 
 ``<instance>/secrets/devices.json`` (FORMATS.md §19): each device has a name, the account it belongs to, and the
-SHA-256 of its token — the token itself (``mpd_…``) is given to the laptop once and never kept here. A device may do its
+SHA-256 of its token — the token itself (``mpd_…``) is given to the client once and never kept here. A device may do its
 person's everyday work through the sync API, never change the lab's settings. Removing a device, or its account, ends
 its sync at once.
 """
@@ -27,14 +27,14 @@ SEEN_EVERY = 300  # seconds: how often a device's "last synced" is written
 def clean_device_name(name: str) -> str:
     name = " ".join(str(name or "").split())[:60]
     if not name:
-        raise ToolError("Give this computer a name (e.g. Ola's MacBook).")
+        raise ToolError("Give this computer a name, as it will be listed on the server.")
     return name
 
 
 def short_name(name: str) -> str:
     """The device's name as it goes into the ids of the jobs it makes: lower-case letters, digits and "-"."""
     s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return (s[:16].strip("-") or "laptop")
+    return (s[:16].strip("-") or "client")
 
 
 class Devices:
@@ -53,14 +53,14 @@ class Devices:
         _write_private(self.file, {"format": FORMAT, "devices": items})
 
     def add(self, name: str, person: str, account: str, role: str, platform: str = "") -> tuple[str, dict]:
-        """A new device of ``person``; returns (its token, the device). The token is shown to the laptop only now."""
+        """A new device of ``person``; returns (its token, the device). The token is shown to the client only now."""
         name = clean_device_name(name)
         token = DEVICE_PREFIX + secrets.token_urlsafe(32)
         with self.lock:
             items = self._all()
             taken = {d.get("short") for d in items}
             short, n = short_name(name), 2
-            while short in taken:  # two laptops never make the same job ids
+            while short in taken:  # two clients never make the same job ids
                 short, n = f"{short_name(name)[:13]}-{n}", n + 1
             dev = {"id": secrets.token_hex(8), "name": name, "short": short, "person": person, "account": account,
                    "role": role, "platform": str(platform or "")[:40], "sha256": self._key(token), "added": time.time(),
