@@ -4,6 +4,12 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.27.1 — 2026-12-01
+
+- **A client no longer shows "Duplicate tool id"** for a lab tool that stands in for a bundled one (Molarity, say)
+  when its tools were synced by an older version and it hasn't synced since: it knows the bundled sources from
+  MISTER PLIS's own list until the server says.
+
 ## 0.27.0 — 2026-12-01
 
 - **Clients follow their server:** a client tells the client app which version of MISTER PLIS the lab's server runs,

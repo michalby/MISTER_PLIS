@@ -545,12 +545,22 @@ class SyncClient:
         """In the server's order (a tool of the lab's own before one that comes with MISTER PLIS), the rest after."""
         have = sorted(p for p in self.tools_dir.iterdir() if p.is_dir() and not p.name.startswith(".")
                       and not p.name.endswith((".sync-partial", ".sync-old"))) if self.tools_dir.is_dir() else []
-        rank = {name: i for i, name in enumerate(self.state()["tool_order"])}
+        order = self.state()["tool_order"]
+        if not order:  # the server hasn't said (tools synced by an older version, not synced since): bundled ones last
+            bundled = self.bundled_tools()
+            return sorted(have, key=lambda p: (p.name in bundled, p.name))
+        rank = {name: i for i, name in enumerate(order)}
         return sorted(have, key=lambda p: rank.get(p.name, len(rank)))
 
     def bundled_tools(self) -> set[str]:
-        """The folders of the tool sources that come with MISTER PLIS, as the server says."""
-        return set(self.state()["tool_bundled"])
+        """The folders of the tool sources that come with MISTER PLIS, as the server says; until it has said, the ones
+        this MISTER PLIS's own bundled-tools.toml lists (so the lab's tool of the same id still stands in for theirs)."""
+        st = self.state()
+        if st["tool_bundled"] or st["tool_order"]:
+            return set(st["tool_bundled"])
+        from ..toolsources import bundled_list
+
+        return {b["name"] for b in bundled_list()}
 
     def packages_path(self, name: str) -> Path | None:
         """Where a synced tool source's own packages are imported from (as on the server: ToolSources.packages_path)."""

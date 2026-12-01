@@ -382,3 +382,18 @@ def test_a_client_stops_when_its_app_is_gone(monkeypatch):
     gone = threading.Event()
     sync_client.watch_shell(os.getpid(), gone.set, every=0.01)  # not this process's parent: as if the app were gone
     assert gone.wait(2)
+
+
+def test_tools_synced_before_the_server_named_its_bundled_ones(computer):
+    """Tools synced by an older version (no tool_order / tool_bundled in client.json) and not synced since: the sources
+    MISTER PLIS bundles are known from bundled-tools.toml and come last, so the lab's tool of the same id stands in for
+    theirs instead of failing as a duplicate."""
+    from mister_plis.toolsources import bundled_list
+
+    bundled = bundled_list()[0]["name"]
+    for name in (bundled, "png_tools"):
+        (computer.tools_dir / name).mkdir(parents=True)
+    assert [p.name for p in computer.tool_folders()] == ["png_tools", bundled]
+    assert bundled in computer.bundled_tools() and "png_tools" not in computer.bundled_tools()
+    computer.update(tool_order=["png_tools"], tool_bundled=[])  # once the server has said, its word holds
+    assert computer.bundled_tools() == set()
