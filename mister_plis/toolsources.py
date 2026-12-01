@@ -113,6 +113,7 @@ class ToolSources:
     def __init__(self, data_path: Path, local_paths: list[Path] | None = None, bundled_root: Path | None = None):
         self.local_paths = list(local_paths or [])
         self.local_packages: dict[str, Path] = {}  # a local folder's own packages, by its name (a client: mister_plis/sync)
+        self.local_bundled: set[Path] = set()  # local folders of sources that come with MISTER PLIS (a client's, from its server)
         self.bundled_root = bundled_root or BUNDLED_DIR
         self.file = data_path / "tool_sources.json"
         self.root = data_path / "tool-sources"
@@ -322,8 +323,12 @@ class ToolSources:
         for f in self.local_folders():
             code, commit = gitutil.run("rev-parse", "HEAD", cwd=f["path"], timeout=10) if (f["path"] / ".git").exists() else (1, "")
             e = entry(f["name"], f["path"], str(f["path"]), commit.strip() if code == 0 else "", f["manifest"], local=True)
-            if self.local_packages.get(f["name"]):
-                e["packages"] = self.local_packages[f["name"]]
+            # by the source's name, or its folder's (a client's folder is named as on the server, its manifest may differ)
+            packages = self.local_packages.get(f["name"]) or self.local_packages.get(f["path"].name)
+            if packages:
+                e["packages"] = packages
+            if f["path"] in self.local_bundled:
+                e["bundled"] = True
             out.append(e)
         local = {f["name"] for f in out}
         for s in self.sources():

@@ -4,6 +4,12 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.25.3 — 2026-12-01
+
+- **On a computer, the lab's own tool stands in for the one MISTER PLIS brings, as on the server:** a lab tool with the
+  same id as a basic tool (Solution & dilution, say) no longer fails to load as a duplicate. A lab's tool source whose
+  name isn't its folder's also gets its own packages on a computer now.
+
 ## 0.25.2 — 2026-12-01
 
 - **Sync now no longer fails on a computer when a tool source needs no packages of its own** (the basic tools: their

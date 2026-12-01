@@ -253,6 +253,7 @@ def test_the_computer_gets_the_servers_tools(computer, server):
     assert computer.sync_once()["ok"]
     names = {p.name for p in computer.tool_folders()}
     assert names == {f["name"] for f in server.registry.folders} and changed
+    assert computer.state()["tool_order"] == [f["name"] for f in server.registry.folders]  # the server's order
     some = computer.tool_folders()[0]
     assert (some / "mister-plis-tools.toml").is_file() or any(some.glob("*.py"))
     changed.clear()
@@ -318,3 +319,32 @@ def test_a_source_whose_packages_mister_plis_already_has_installs_nothing(comput
     (src / "requirements.txt").write_text("numpy\n", encoding="utf-8")
     computer.install_packages("basic")
     assert (computer.packages_dir / "basic").is_dir() and not (computer.packages_dir / "basic.partial").exists()
+
+
+def test_the_labs_own_tool_stands_in_for_the_bundled_one_on_a_computer_too(computer, tmp_path):
+    """As on the server: a lab's tool source (its folder named as on the server, its manifest another name) and the
+    basic tools with a tool of the same id — the lab's is loaded, the bundled one left out, and nothing is broken."""
+    import shutil
+
+    from mister_plis.registry import Registry
+    from mister_plis.toolsources import ToolSources
+
+    fixture = __import__("pathlib").Path(__file__).parent / "fixtures" / "toolsource"
+    for folder, name in (("basic", "basic"), ("png_tools", "lab")):
+        dest = computer.tools_dir / folder
+        shutil.copytree(fixture, dest)
+        man = dest / "mister-plis-tools.toml"
+        man.write_text(man.read_text(encoding="utf-8").replace('name = "fixture"', f'name = "{name}"'), encoding="utf-8")
+    computer.update(tool_order=["png_tools", "basic"], tool_bundled=["basic"])  # as the server's /tools says
+    folders = computer.tool_folders()
+    assert [p.name for p in folders] == ["png_tools", "basic"]
+
+    ts = ToolSources(tmp_path / "data", local_paths=folders)  # as app.py's _client_tools does
+    ts.local_packages = {"png_tools": tmp_path / "pkgs"}
+    ts.local_bundled = {p for p in folders if p.name in computer.bundled_tools()}
+    loaded = ts.folders()
+    assert loaded[0]["name"] == "lab" and loaded[0]["packages"] == tmp_path / "pkgs" and not loaded[0].get("bundled")
+    assert loaded[1]["bundled"]
+    reg = Registry()
+    reg.load(loaded)
+    assert not reg.broken and reg.tools and {t.source for t in reg.tools.values()} == {"lab"}

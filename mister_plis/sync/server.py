@@ -318,7 +318,9 @@ def register(app, svc: SimpleNamespace) -> None:
         for f in svc.registry.folders:
             path = Path(f["path"])
             out.append({"name": f["name"], "version": folder_version(path, f.get("commit") or ""),
-                        "requirements": requirements_of(path, f.get("manifest") or {})})
+                        "requirements": requirements_of(path, f.get("manifest") or {}),
+                        # one that comes with MISTER PLIS: the lab's own tool of the same id stands in for its (registry)
+                        "bundled": bool(f.get("bundled"))})
         return out
 
     @app.get(f"{PREFIX}/tools", dependencies=SYNC)

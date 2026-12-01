@@ -92,7 +92,8 @@ class SyncClient:
             for k, v in (("server", {}), ("device", {}), ("person", {}), ("sent", {}), ("pulled", {}), ("uploads", {}),
                          ("pinned", []), ("keep_jobs", 100), ("keep_gb", 20), ("cursor", None), ("last_sync", None),
                          ("last_ok", None), ("last_error", ""), ("tool_where", {}), ("tool_server_ok", {}),
-                         ("tool_versions", {}), ("tool_requirements", {}), ("remote", {}), ("modules", {})):
+                         ("tool_versions", {}), ("tool_requirements", {}), ("tool_order", []), ("tool_bundled", []),
+                         ("remote", {}), ("modules", {})):
                 d.setdefault(k, v)
             return d
 
@@ -500,8 +501,15 @@ class SyncClient:
 
     # ---- tools: the server's, at its versions (§4.3) ----
     def tool_folders(self) -> list[Path]:
-        return sorted(p for p in self.tools_dir.iterdir() if p.is_dir() and not p.name.startswith(".")
+        """In the server's order (a tool of the lab's own before one that comes with MISTER PLIS), the rest after."""
+        have = sorted(p for p in self.tools_dir.iterdir() if p.is_dir() and not p.name.startswith(".")
                       and not p.name.endswith((".sync-partial", ".sync-old"))) if self.tools_dir.is_dir() else []
+        rank = {name: i for i, name in enumerate(self.state()["tool_order"])}
+        return sorted(have, key=lambda p: rank.get(p.name, len(rank)))
+
+    def bundled_tools(self) -> set[str]:
+        """The folders of the tool sources that come with MISTER PLIS, as the server says."""
+        return set(self.state()["tool_bundled"])
 
     def packages_path(self, name: str) -> Path | None:
         """Where a synced tool source's own packages are imported from (as on the server: ToolSources.packages_path)."""
@@ -546,7 +554,12 @@ class SyncClient:
             shutil.rmtree(gone, ignore_errors=True)
             versions.pop(gone.name, None)
             changed = True
-        self.update(tool_versions=versions, tool_requirements=reqs,
+        # the server's order (its lab's sources, then the ones that come with MISTER PLIS) and which come with it
+        order = [str(s.get("name") or "") for s in d.get("sources", []) if str(s.get("name") or "") in names]
+        bundled = sorted(str(s.get("name")) for s in d.get("sources", []) if s.get("bundled") and s.get("name") in names)
+        if order != st["tool_order"] or bundled != st["tool_bundled"]:
+            changed = True
+        self.update(tool_versions=versions, tool_requirements=reqs, tool_order=order, tool_bundled=bundled,
                     tool_where={t["id"]: t.get("where", "here") for t in d.get("tools", [])},
                     tool_server_ok={t["id"]: bool(t.get("available")) for t in d.get("tools", [])})
         if changed and self.on_tools is not None:

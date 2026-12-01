@@ -675,6 +675,7 @@ each side's own business (the server's NAS backup).
  "uploads": {"<job id>/<path>": {"id", "sha256"}}, "remote": {"<job id>": <when sent to run>}, "pinned": ["<job id>"],
  "keep_jobs": 100, "keep_gb": 20, "tool_where": {"<tool id>": "here"|"server"}, "tool_server_ok": {…},
  "tool_versions": {"<source>": "<commit or folder hash>"}, "tool_requirements": {…}, "modules": {"<module>": "<revision>"},
+ "tool_order": ["<source>", …], "tool_bundled": ["<source>"],
  "last_sync": …, "last_ok": …, "last_error": ""}
 ```
 

@@ -198,6 +198,7 @@ if settings.role == "client":
         folders = sync_client.tool_folders()
         toolsources.local_paths = [*settings.tool_folder_paths(), *folders]
         toolsources.local_packages = {p.name: sync_client.packages_path(p.name) for p in folders if sync_client.packages_path(p.name)}
+        toolsources.local_bundled = {p for p in folders if p.name in sync_client.bundled_tools()}
 
     def _tools_changed() -> None:
         _client_tools()
