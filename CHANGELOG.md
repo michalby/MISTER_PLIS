@@ -4,6 +4,12 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.31.2 — 2026-12-01
+
+- **Set up on the setup page works without pressing Enter or Check first.** It was greyed out after loading a lab
+  file or typing an address until Check had run. Check is now an optional look first; editing after it clears its
+  out-of-date list.
+
 ## 0.31.1 — 2026-12-01
 
 - **The Mac server app is now "MISTER PLIS Server.app"** (dark icon), so it can sit in Applications beside the
