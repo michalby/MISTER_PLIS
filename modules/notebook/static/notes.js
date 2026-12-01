@@ -233,6 +233,12 @@
     store.set("mp:notes-w", String(w));
   });
 
+  // Settings → Lab notebook synced or changed the folders: forget what was loaded, and show the new notes if open
+  document.addEventListener("mp:notes-changed", () => {
+    loading = null; data = null;
+    if (isOpen()) load();
+  });
+
   btn?.setAttribute("aria-expanded", isOpen() ? "true" : "false");
   btn?.classList.toggle("on", isOpen());
   if (isOpen()) load();

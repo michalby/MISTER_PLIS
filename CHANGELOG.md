@@ -4,6 +4,12 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.32.1 — 2026-12-01
+
+- **The lab notebook shows up without a refresh.** After Sync notes or Save and sync on Settings → Lab notebook, the
+  Notes panel beside the page shows the new notes straight away. A notebook switched on from that tab (it was off
+  when the page opened) reloads the page once it has synced, so its panel and link appear.
+
 ## 0.32.0 — 2026-12-01
 
 - **"Add to Time Machine" on the MISTER PLIS app.** The app gets the lab's Time Machine projects and which jobs are kept

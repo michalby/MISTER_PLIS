@@ -23,7 +23,7 @@
       try {
         const r = await api("/api/notes/repository", { json: { repo: repoIn.value.trim(), branch: branchIn.value.trim() } });
         MP.toast(r.kept ? MP.t("Saved. The old copy is kept as {path}", { path: r.kept }) : MP.t("Saved"), r.kept ? 8000 : 3000);
-        form.remove(); log([]); load();
+        form.remove(); log([]); await load(); changed();
       } catch (err) { MP.toast(err.message, 6000); }
     });
     return form;
@@ -143,7 +143,15 @@
       if (err.data && err.data.steps) log(err.data.steps); else MP.toast(err.message, 6000);
     }
     busy(btn, false, "", idle);
-    load();
+    await load();
+    changed();
+  }
+
+  // The panel beside the page (notes.js) shows the new notes. A notebook that was off when this page loaded has no
+  // panel and no link here yet: reload once it has something to show, back on this tab.
+  function changed() {
+    if ($("#notes-panel")) document.dispatchEvent(new CustomEvent("mp:notes-changed"));
+    else if (st && st.enabled && st.cloned) location.reload();
   }
 
   $("#notes-auto").addEventListener("change", async (e) => {
