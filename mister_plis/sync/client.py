@@ -40,6 +40,10 @@ class Offline(Exception):
     """The lab's server can't be reached (no network, not the lab's network, the server is off)."""
 
 
+class Refused(ToolError):
+    """The server refused this computer's token (401): removed, or its person must sign in again."""
+
+
 def process_alive(pid: int) -> bool:
     """Whether ``pid``, the app that started this process, still runs (on Windows by its handle)."""
     if pid <= 0:
@@ -176,8 +180,9 @@ class SyncClient:
             body = r.json()
         except ValueError:
             body = {}
-        if r.status_code == 401 and not body.get("error"):
-            raise ToolError("This computer isn't paired with the lab's server (or was removed). Pair it again.")
+        if r.status_code == 401:
+            raise Refused(body.get("error") or body.get("detail")
+                          or "This computer isn't paired with the lab's server (or was removed). Pair it again.")
         if r.status_code >= 400:
             err = body.get("error") or body.get("detail") or f"HTTP {r.status_code}"
             raise ToolError(str(err))
@@ -330,6 +335,12 @@ class SyncClient:
         except Offline as e:
             self.update(last_sync=now, last_error=f"The lab's server can't be reached: {e}")
             return {"ok": False, "offline": True, "error": str(e)}
+        except Refused as e:
+            # the server no longer takes this computer (removed, or its person must sign in): back to the sign-in,
+            # with the server's address kept for it; the jobs here stay
+            self.token_file.unlink(missing_ok=True)
+            self.update(last_sync=now, last_error=str(e))
+            return {"ok": False, "error": str(e), "signed_out": True}
         except ToolError as e:
             self.update(last_sync=now, last_error=str(e))
             return {"ok": False, "error": str(e)}

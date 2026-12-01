@@ -23,6 +23,12 @@
     err.textContent = st.last_error ? MP.t(st.last_error) : "";
     $("#sync-when").textContent = st.last_ok ? MP.t("Last reached {when}", { when: MP.ago(st.last_ok) }) : "";
     $("#sync-pair").hidden = st.paired;
+    // signed out by the server (removed, or the lab now has accounts): why, and its address ready for signing in
+    const pairErr = $("#pair-error");
+    pairErr.hidden = st.paired || !st.last_error;
+    pairErr.textContent = st.paired || !st.last_error ? "" : MP.t(st.last_error);
+    const address = $("#pair-form").elements.address;
+    if (!st.paired && st.server && !address.value) address.value = st.server;
     $("#sync-unpair").hidden = !st.paired;
     $("#sync-now").hidden = !st.paired;
     $("#sync-jobs").hidden = !st.paired;

@@ -31,7 +31,7 @@ sources (they come from the lab's server), never runs git (mister_plis/gitutil.r
 | Ready | `GET /api/version` answers 200 (the only address that needs no secret) |
 | The window | opens `http://127.0.0.1:<port>/?launch=<secret>`: MISTER PLIS sets the secret as a cookie (`mp_launch`, HttpOnly, SameSite=Lax) and redirects to `/`; every later request carries it |
 | The app itself | sends the secret as the header `X-MP-Launch` |
-| Status (its icon) | `GET /api/client/status` → `{"role": "client", "paired", "server", "lab_name", "person", "device", "last_sync", "last_ok", "last_error", "online", "busy", "to_send", "waiting", "labels", "queued", "keep_jobs", "keep_gb", "server_version", "server_commit"}` (the version and commit the lab's server runs, as of the last sync; empty until paired; `labels`: label prints waiting, `queued`: everything waiting for the server, from 0.30.0) |
+| Status (its icon) | `GET /api/client/status` → `{"role": "client", "paired", "server", "lab_name", "person", "device", "last_sync", "last_ok", "last_error", "online", "busy", "to_send", "waiting", "labels", "queued", "keep_jobs", "keep_gb", "server_version", "server_commit"}` (the version and commit the lab's server runs, as of the last sync; empty until paired; `labels`: label prints waiting, `queued`: everything waiting for the server, from 0.31.0) |
 | Sync now | `POST /api/client/sync` |
 | Stop | `POST /api/client/quit` `{"force": false}` → 409 while a job runs (the app asks the person), else MISTER PLIS stops within a second; the app kills it after 10 s |
 
@@ -41,7 +41,8 @@ A request without the secret (another program, another user of the computer) get
 
 Until a client is paired, every page (a GET outside `/api/`, `/static/`…) is redirected to `/sync`, which shows only
 the sign-in; after the first pairing the window goes to `/`. A server not set up yet refuses pairing (409), and its
-`hello` says `"set_up": false`.
+`hello` says `"set_up": false`. Once the lab has accounts, a device paired without one is refused (401); a client
+refused with 401 forgets its token (keeping the server's address) and is back at the sign-in.
 
 ## Finding the server
 

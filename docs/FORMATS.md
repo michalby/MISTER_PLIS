@@ -653,7 +653,7 @@ refused.
 kept; a client that asks for an older number starts over (it lists its person's newest jobs). A rebuildable cache: losing
 it only makes clients start over.
 
-**On the server: `<data>/sync/labels-printed.json`** (from 0.30.0) — `{"format": 1, "ids": ["<print id>", …]}`: the
+**On the server: `<data>/sync/labels-printed.json`** (from 0.31.0) — `{"format": 1, "ids": ["<print id>", …]}`: the
 newest 2000 label prints clients sent, so a print sent again isn't printed twice. `labels` in a client's `client.json`
 (below) are the prints waiting for the server (missing in older files = none).
 

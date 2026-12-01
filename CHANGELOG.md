@@ -4,7 +4,7 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
-## 0.30.0 — 2026-12-01
+## 0.31.0 — 2026-12-01
 
 - **A queue of what waits for the lab's server, on the MISTER PLIS app.** The *Lab server* page lists, oldest first,
   the jobs kept for the server to run, the finished jobs not sent yet, the labels to print and the changes (e.g.
@@ -12,6 +12,13 @@ each version writes are in `mister_plis/formats.py`; every format is described i
 - **Labels can be printed from the app while the server can't be reached.** They wait in the queue and print at the
   next sync. Labels kept longer than 12 hours wait for *Print* (a late print surprises); a print the server couldn't
   do (no printer…) waits for *Print* or *Remove*. The server never prints the same queued labels twice.
+
+## 0.30.0 — 2026-12-01
+
+- **Once the lab has accounts, every computer syncs as an account.** A computer paired by a name alone, before the lab
+  had accounts, is refused until its person signs in again; the MISTER PLIS app then shows the sign-in with the reason
+  and the server's address filled in. Its jobs stay on it and are sent after signing in.
+- The app goes back to the sign-in whenever the server no longer takes the computer (removed from Settings → People).
 
 ## 0.29.2 — 2026-12-01
 

@@ -27,6 +27,8 @@ UI: dict[str, str] = {
     "Found on this network": "Znalezione w tej sieci",
     "Use this one": "Użyj tego",
     "Fill in: {field}": "Uzupełnij: {field}",
+    "This computer was connected before the lab had accounts. Sign in again with your account.":
+        "Ten komputer połączono, zanim laboratorium miało konta. Zaloguj się ponownie swoim kontem.",
     "Not set up yet: its admin sets it up first.": "Jeszcze nieskonfigurowany: najpierw konfiguruje go administrator.",
     "The lab's server isn't set up yet. Its admin sets it up first (open its address in a browser); then connect.":
         "Serwer laboratorium nie jest jeszcze skonfigurowany. Najpierw konfiguruje go administrator (otwórz jego adres w przeglądarce); potem połącz się.",

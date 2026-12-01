@@ -532,3 +532,19 @@ def test_the_queue_lists_jobs_to_run_and_to_send(computer, server, client, monke
     assert kinds == {("sync", done.id, "waiting"), ("run", waiting.id, "waiting")}
     assert client.get("/api/client/status").json()["queued"] == 2
     assert client.post("/api/client/queue/label", json={"id": "nope", "action": "print"}).status_code == 422
+
+
+def test_a_computer_paired_before_the_lab_had_accounts_must_sign_in(computer, server, accounts_on, monkeypatch):
+    """Paired by a name alone (no accounts then); once the lab has accounts, the server refuses it, and the computer is
+    back at the sign-in with the reason and the server's address kept; signing in with an account works again."""
+    with monkeypatch.context() as m:
+        m.setattr(server.sync_svc.accounts, "any", lambda: False)  # the lab before its accounts
+        computer.pair("testserver", "Ola", "", "Ola's MacBook", "macOS")
+    assert computer.paired
+    r = computer.sync_once()  # the lab has accounts now (accounts_on)
+    assert r.get("signed_out") and "before the lab had accounts" in r["error"]
+    st = computer.status()
+    assert not st["paired"] and st["server"] == "http://testserver" and "Sign in again" in st["last_error"]
+    computer.pair("testserver", "Mo Member", "member-password", "Ola's MacBook", "macOS")
+    assert computer.sync_once()["ok"] and computer.status()["person"] == "Mo Member"
+    computer.unpair()
