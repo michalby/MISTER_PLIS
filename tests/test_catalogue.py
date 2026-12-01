@@ -65,9 +65,15 @@ def test_the_list_keeps_bundled_off_and_the_catalogue_when_sources_change(tmp_pa
 
 
 def test_a_checkout_brings_no_tools(tmp_path):
-    from mister_plis.toolsources import BUNDLED_DIR
+    import subprocess
 
-    assert not [p for p in BUNDLED_DIR.iterdir() if p.is_dir()]  # only its README: tools are added when a release is built
+    from mister_plis.config import ROOT
+
+    # what git holds, not the folder: a server running on this checkout fetches its tools into it
+    if not (ROOT / ".git").exists() or not shutil.which("git"):
+        pytest.skip("not a git checkout")
+    held = subprocess.run(["git", "ls-files", "bundled-tools"], cwd=ROOT, capture_output=True, text=True, check=True)
+    assert held.stdout.split() == ["bundled-tools/README.md"]  # tools are added when a release is built
 
 
 # ---- the catalogue ----

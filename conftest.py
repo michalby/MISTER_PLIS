@@ -22,6 +22,13 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
+from mister_plis import toolsources as _toolsources  # noqa: E402
+
+# Nor the tool sources a server on this checkout has fetched into bundled-tools/ (a dev server running beside the tests):
+# the tests see an empty bundled folder, as a fresh checkout has.
+_toolsources.BUNDLED_DIR = Path(tempfile.mkdtemp(prefix="mister_plis_bundled_"))
+_toolsources.sources.bundled_root = _toolsources.BUNDLED_DIR  # the server's own, made when the module was imported
+
 
 @pytest.fixture(scope="session")
 def client():
