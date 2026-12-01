@@ -380,3 +380,14 @@ dialog.tm-manual { width: min(600px, calc(100vw - 32px)); }
 .job-row .jtm-mark.is-waiting { opacity: .45; }
 .tm-menu .tm-dot { width: 10px; height: 10px; border-radius: 50%; background: #a78bfa; flex: none; }
 .tm-menu-label:first-child { border-top: 0; margin-top: 0; }
+
+/* ---------- "Add to Time Machine": which project (tm-button.js, on every page) ---------- */
+dialog.tm-pick { width: min(440px, calc(100vw - 32px)); }
+.tm-pick .field-label { display: block; margin: 4px 0 6px; }
+.tm-pick .tm-pick-tasks { margin-top: 14px; }
+.tm-pick-list label.tm-pick-opt { align-items: center; }
+.tm-pick-opt input[type="text"] { flex: 1; min-width: 0; padding: 3px 8px; }
+.tm-pick .tm-dot { width: 10px; height: 10px; border-radius: 50%; background: #a78bfa; flex: none; }
+.tm-pick-note { font-size: 12px; margin: 8px 0 0; }
+.tm-pick-list .tm-pick-note { margin: 0 0 0 auto; }
+.tm-pick .tm-menu-who { color: var(--ink-2); }

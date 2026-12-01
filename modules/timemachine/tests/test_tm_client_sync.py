@@ -86,6 +86,37 @@ def test_an_addition_waits_while_the_server_lacks_the_job_and_a_refusal_waits_fo
     assert ctm.ops() == []
 
 
+def test_a_project_named_on_a_computer_is_made_by_the_server_with_the_addition(computer, ctm, lab_tm):  # noqa: F811
+    tm, project = lab_tm
+    assert computer.sync_once()["ok"]
+    real = computer.connect
+    computer.connect = lambda address, token: real("http://nowhere:1", token)  # offline
+    one, two, three = run_on(computer.jobs), run_on(computer.jobs), run_on(computer.jobs)
+    with pytest.raises(Exception):
+        ctm.request_add(one, [], "Ola", new_project="   ")
+    ctm.request_add(one, [], "Ola", new_project="Drought stress")
+    [waiting] = [p for p in ctm.projects() if p.get("waiting")]
+    assert waiting == {"id": "new:Drought stress", "name": "Drought stress", "color": "", "waiting": True}
+    ctm.request_add(two, [waiting["id"]], "Ola")  # the same new project, chosen from the list this time
+    ctm.request_add(three, [], "Ola", new_project="kinetics 2026")  # the lab has it already: that one
+    assert [o["new_projects"] for o in ctm.ops()] == [["Drought stress"], ["Drought stress"], []]
+    assert ctm.ops()[2]["projects"] == [project["id"]] and "(new)" in ctm.ops()[0]["title"]
+    assert not computer.sync_once()["ok"]
+
+    computer.connect = real
+    try:
+        assert computer.sync_once()["ok"]
+        made = [p for p in tm.projects() if p["name"] == "Drought stress"]
+        assert len(made) == 1 and made[0]["created_by"] == "Ola"
+        assert tm.entry(one.id)["projects"] == tm.entry(two.id)["projects"] == [made[0]["id"]]
+        assert tm.entry(three.id)["projects"] == [project["id"]]
+        assert ctm.ops() == [] and [p["name"] for p in ctm.projects() if p["name"] == "Drought stress"] == ["Drought stress"]
+        assert not any(p.get("waiting") for p in ctm.projects())  # now the lab's, from the server's list
+    finally:
+        for p in [p for p in tm.projects() if p["name"] == "Drought stress"]:
+            tm.delete_project(p["id"], "t")
+
+
 def test_the_computers_time_machine_routes(computer, ctm, lab_tm):  # noqa: F811
     from modules.timemachine import web
 
@@ -105,6 +136,8 @@ def test_the_computers_time_machine_routes(computer, ctm, lab_tm):  # noqa: F811
     assert r.json() == {"already": False, "queued": True} and woken
     r = c.post(f"/api/jobs/{job.id}/timemachine", json={"projects": []})  # asked again: one addition, the new choice
     assert len(ctm.ops()) == 1 and ctm.ops()[0]["projects"] == []
+    r = c.post(f"/api/jobs/{job.id}/timemachine", json={"new_project": "Drought stress"})
+    assert r.json()["queued"] and ctm.ops()[0]["new_projects"] == ["Drought stress"]
     assert c.delete(f"/api/jobs/{job.id}/timemachine").json() == {"ok": True}
     assert c.delete(f"/api/jobs/{job.id}/timemachine").status_code == 422
 

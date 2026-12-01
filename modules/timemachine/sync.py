@@ -2,9 +2,10 @@
 
 Time Machine stays on the lab's server: a client can't browse it. What a client gets is small — the lab's projects
 (id, name, colour) and the ids of the jobs kept in Time Machine — so it can show which of its jobs are kept and offer
-"Add to Time Machine" with a project. Pressed on a client, that button keeps a request in the client's outbox
-(``<data>/modules/timemachine/client-outbox.json``); the sync sends it after the job itself, and the server adds the
-job (as the person, into the projects chosen) once it has the finished job. Until then the request waits in the
+"Add to Time Machine" with a project — one of the lab's, or a new one named on the client. Pressed on a client, that
+button keeps a request in the client's outbox (``<data>/modules/timemachine/client-outbox.json``); the sync sends it
+after the job itself, and the server adds the job (as the person, into the projects chosen, making the new ones then)
+once it has the finished job. Until then the request waits in the
 client's queue (the *Lab server* page), where it can be removed.
 """
 
@@ -19,11 +20,17 @@ import time
 from pathlib import Path
 
 from mister_plis.errors import ToolError
+from mister_plis.jobs import clean_text
 from mister_plis.jobstore import write_json
 from mister_plis.modules import SyncSpec
 
 SNAPSHOT = "client-snapshot.json"
 OUTBOX = "client-outbox.json"
+NEW = "new:"  # a project named on a client that the server makes with the first addition into it (its id there: "new:<name>")
+
+
+def _name(name) -> str:
+    return clean_text(name, 80)
 
 
 # ---- on the server ------------------------------------------------------------------------------------------------------
@@ -56,9 +63,13 @@ def apply_ops(tm, ops: list, person) -> list:
         if job is None or job.status not in ("done", "failed", "cancelled"):
             out.append({"id": oid, "status": "waiting"})
             continue
-        known = {p["id"] for p in tm.projects()}
-        projects = [p for p in op.get("projects") or [] if p in known]  # a project removed meanwhile: left out
         try:
+            for name in [n for n in map(_name, op.get("new_projects") or []) if n]:  # named on the client: made now
+                if not any(p["name"].lower() == name.lower() for p in tm.projects()):  # (or made meanwhile: that one)
+                    tm.create_project(name, by=getattr(person, "name", "") or str(op.get("by") or ""))
+            by_name = {p["name"].lower(): p["id"] for p in tm.projects()}
+            wanted = [*(op.get("projects") or []), *(by_name.get(_name(n).lower(), "") for n in op.get("new_projects") or [])]
+            projects = [p for p in dict.fromkeys(wanted) if p in by_name.values()]  # a project removed meanwhile: left out
             entry = tm.add(job, getattr(person, "name", "") or str(op.get("by") or ""), projects=projects)
             if entry.get("already") and projects:
                 tm.assign([job.id], add=projects, by=getattr(person, "name", ""))
@@ -95,9 +106,12 @@ class ClientTimeMachine:
         self.root.mkdir(parents=True, exist_ok=True)
         write_json(self.root / OUTBOX, {"format": 1, "ops": ops})
 
-    # what the server said
+    # what the server said, and the projects named here that wait to be made there
     def projects(self) -> list[dict]:
-        return [p for p in self._read(SNAPSHOT, "projects") if isinstance(p, dict) and p.get("id")]
+        lab = [p for p in self._read(SNAPSHOT, "projects") if isinstance(p, dict) and p.get("id")]
+        names = {str(p.get("name", "")).lower() for p in lab}
+        waiting = dict.fromkeys(n for o in self.ops() for n in map(_name, o.get("new_projects") or []) if n and n.lower() not in names)
+        return lab + [{"id": NEW + n, "name": n, "color": "", "waiting": True} for n in waiting]
 
     def has(self, job_id: str) -> bool:
         return job_id in set(self._read(SNAPSHOT, "kept"))
@@ -109,23 +123,40 @@ class ClientTimeMachine:
     def waiting_for(self, job_id: str) -> dict | None:
         return next((o for o in self.ops() if o.get("job") == job_id), None)
 
-    def request_add(self, job, projects=(), by: str = "") -> dict:
+    def request_add(self, job, projects=(), by: str = "", new_project: str = "") -> dict:
+        """Keep an addition for the server: into the lab's ``projects`` (ids) and/or a ``new_project`` named here, which
+        the server makes when the addition reaches it (one of the lab's with that name is used instead)."""
         if job.status != "done":
             raise ToolError("Only finished jobs with results can be kept in Time Machine.")
         if not job.record:
             raise ToolError("This tool's results are not kept in the job history, so they can't go to Time Machine.")
         if self.has(job.id):
             return {"already": True}
-        names = {p["id"]: p.get("name", "") for p in self.projects()}
-        chosen = [str(p) for p in dict.fromkeys(projects or []) if str(p) in names]
-        if len(chosen) != len(list(dict.fromkeys(projects or []))):
+        known = self.projects()
+        names = {p["id"]: p.get("name", "") for p in known}
+        asked = [str(p) for p in dict.fromkeys(projects or [])]
+        if any(p not in names for p in asked):
             raise ToolError("No such project.")
+        new = [p[len(NEW):] for p in asked if p.startswith(NEW)]  # named here before, still waiting to be made
+        chosen = [p for p in asked if not p.startswith(NEW)]
+        if new_project:
+            name = _name(new_project)
+            if not name:
+                raise ToolError("Give the project a name.")
+            same = next((p for p in known if p.get("name", "").lower() == name.lower()), None)
+            if same is None:
+                new.append(name)
+            elif same["id"].startswith(NEW):
+                new.append(same["name"])
+            else:
+                chosen.append(same["id"])  # the lab has a project with that name already: that one
+        chosen, new = list(dict.fromkeys(chosen)), list(dict.fromkeys(new))
         with self.lock:
             ops = [o for o in self.ops() if o.get("job") != job.id]  # asked again: the new choice of projects wins
             label = job.title or job.tool_name or job.tool_id
-            where = ", ".join(names[p] for p in chosen)
+            where = ", ".join([*(names[p] for p in chosen), *(f"{n} (new)" for n in new)])
             op = {"id": f"{time.strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(4)}", "kind": "add", "job": job.id,
-                  "projects": chosen, "by": by, "at": time.time(), "error": "",
+                  "projects": chosen, "new_projects": new, "by": by, "at": time.time(), "error": "",
                   "title": f"Time Machine: {label}" + (f" → {where}" if where else "")}
             ops.append(op)
             self._write_outbox(ops)

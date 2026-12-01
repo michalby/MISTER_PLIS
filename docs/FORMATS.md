@@ -716,7 +716,8 @@ The server's tool sources are unpacked in `<data>/sync/tools/<source>/` (their p
 `.mister-plis-copy.json` (`{"commit": {…}, "folders": […]}`) and no `.git`. Time Machine (from 0.32.0) keeps only
 `<data>/modules/timemachine/client-snapshot.json` (`{"format": 1, "revision", "projects": [{"id", "name", "color"}],
 "kept": ["<job id>"]}`, the server's) and `client-outbox.json` (`{"format": 1, "ops": [{"id", "kind": "add", "job",
-"projects": ["<project id>"], "by", "at", "title", "error"}]}`: the additions waiting; `error` set = refused by the
+"projects": ["<project id>"], "new_projects": ["<name>"], "by", "at", "title", "error"}]}`: the additions waiting;
+`new_projects` (from 0.36.0, optional) are projects named on the client, made by the server with the addition; `error` set = refused by the
 server, kept for the person to remove). The inventory's copy is
 `<data>/modules/inventory/repo/` without `.git`; the changes made on the client wait in
 `<data>/modules/inventory/client-outbox.json` (`{"format": 1, "ops": [{"id", "kind": "save"|"info", "book":

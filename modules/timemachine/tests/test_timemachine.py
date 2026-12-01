@@ -394,3 +394,37 @@ def test_merging_people_reaches_time_machine(client):
         assert client.get("/api/tm/history").json()["commits"][0]["subject"].startswith("“Basia” and “Zofia” are one person")
     finally:
         client.delete(f"/api/tm/{t['id']}")
+
+
+def test_add_into_a_project_or_a_new_one(client, tmp_path):
+    """The "Add to Time Machine" dialog: one of the lab's projects, a new one named there, or none."""
+    from mister_plis.app import modules
+    timemachine = modules.get("timemachine")
+
+    made = []
+    try:
+        old = client.post("/api/tm/projects", json={"name": "Chloroplasts 2026"}).json()
+        made.append(old["id"])
+        for i in range(3):
+            (tmp_path / str(i)).mkdir()
+        a, b, c = (_run(client, tmp_path / str(i), keyword=f"PSI {i}")["id"] for i in range(3))
+        assert client.post(f"/api/jobs/{a}/timemachine", json={"projects": ["nope"]}).status_code == 422
+        assert not timemachine.has(a)
+        assert client.post(f"/api/jobs/{a}/timemachine", json={"projects": [old["id"]]}).status_code == 200
+        assert timemachine.entry(a)["projects"] == [old["id"]]
+
+        client.post(f"/api/jobs/{b}/timemachine", json={"new_project": "  Photoinhibition  "})
+        new = next(p for p in timemachine.projects() if p["name"] == "Photoinhibition")
+        made.append(new["id"])
+        assert timemachine.entry(b)["projects"] == [new["id"]]
+
+        client.post(f"/api/jobs/{c}/timemachine", json={"new_project": "chloroplasts 2026"})  # that name exists: that one
+        assert timemachine.entry(c)["projects"] == [old["id"]]
+        assert sum(p["name"].lower() == "chloroplasts 2026" for p in timemachine.projects()) == 1
+        client.post(f"/api/jobs/{c}/timemachine", json={"projects": [new["id"]]})  # already kept: into another project too
+        assert timemachine.entry(c)["projects"] == [old["id"], new["id"]]
+    finally:
+        for jid in [j for j in (locals().get(k) for k in "abc") if j and timemachine.has(j)]:
+            timemachine.remove(jid, "t")
+        for pid in made:
+            timemachine.delete_project(pid, "t")

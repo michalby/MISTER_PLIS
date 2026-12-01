@@ -238,4 +238,8 @@ PL: dict[str, str] = {
     'No such project.': 'Nie ma takiego projektu.',
     'Time Machine takes only additions from a computer.': 'Time Machine przyjmuje z komputera tylko dodawanie wyników.',
     "Refused by the lab's server.": 'Odrzucone przez serwer laboratorium.',
+    'Name of the new project': 'Nazwa nowego projektu',
+    'New project:': 'Nowy projekt:',
+    'made at the next sync': 'powstanie przy następnej synchronizacji',
+    "It waits in the sync queue and goes to Time Machine when this computer reaches the lab's server.": 'Poczeka w kolejce synchronizacji i trafi do Time Machine, gdy ten komputer połączy się z serwerem laboratorium.',
 }

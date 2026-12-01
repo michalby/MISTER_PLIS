@@ -4,6 +4,15 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.36.0 — 2026-12-02
+
+- **"Add to Time Machine" asks which project.** A dialog offers the lab's projects, a new project (named right
+  there), or none; on the server, the open tasks too. The project chosen last is ticked the next time. A re-run of a
+  kept result still joins that result without asking.
+- **A new project from a computer.** On a client, a project named in that dialog waits in the sync queue with the
+  addition; the lab's server makes it when the addition arrives (or uses its project with that name), and the
+  client offers it for further additions meanwhile.
+
 ## 0.35.0 — 2026-12-01
 
 - **A lab server needs its admin account first.** A server without an account no longer runs open: every page leads

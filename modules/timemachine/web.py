@@ -226,13 +226,26 @@ def register(app, ctx, timemachine) -> None:
 
     @app.post("/api/jobs/{job_id}/timemachine", dependencies=WORK)
     async def api_job_to_tm(request: Request, job_id: str, body: dict = Body(default={})):
-        """The "Add to Time Machine" button next to a job; with a task, the job is what that task asked for."""
+        """The "Add to Time Machine" button next to a job; with a task, the job is what that task asked for. Without
+        one, into the ``projects`` chosen (ids) and/or a ``new_project`` named in the same dialog."""
         job = ctx.job_or_404(job_id)
         who, task = from_cookies(request.cookies)["name"], str(body.get("task") or "")
+        projects = [str(p) for p in body.get("projects") or []] if isinstance(body.get("projects"), list) else []
+        new_project = str(body.get("new_project") or "").strip()
+
+        def add():
+            if new_project:  # a project with that name already: that one
+                same = next((p for p in timemachine.projects() if p["name"].lower() == new_project.lower()), None)
+                projects.append(same["id"] if same else timemachine.create_project(new_project, by=who)["id"])
+            entry = timemachine.add(job, who, projects=projects)
+            if entry.get("already") and projects:
+                timemachine.assign([job.id], add=projects, by=who)
+            return entry
+
         try:
             if task and not timemachine.is_task(task):
                 raise ToolError("This is not a task.")
-            entry = await asyncio.to_thread(timemachine.add_to, job, task, who) if task else await asyncio.to_thread(timemachine.add, job, who)
+            entry = await asyncio.to_thread(timemachine.add_to, job, task, who) if task else await asyncio.to_thread(add)
         except ToolError as e:
             return JSONResponse({"error": tr(str(e))}, status_code=422)
         return {"entry": entry, "already": bool(entry.get("already"))}
@@ -316,7 +329,8 @@ def register_client(app, ctx, ctm) -> None:
         job = ctx.job_or_404(job_id)
         projects = body.get("projects") or []
         try:
-            r = ctm.request_add(job, projects if isinstance(projects, list) else [], from_cookies(request.cookies)["name"])
+            r = ctm.request_add(job, projects if isinstance(projects, list) else [], from_cookies(request.cookies)["name"],
+                                new_project=str(body.get("new_project") or ""))
         except ToolError as e:
             return JSONResponse({"error": tr(str(e))}, status_code=422)
         if r.get("queued"):
