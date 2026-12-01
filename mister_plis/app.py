@@ -999,9 +999,14 @@ async def api_client_sync():
 @app.get("/api/client/server-jobs")
 async def api_client_server_jobs(scope: str = "mine"):
     """The person's (or the lab's) jobs on the server, while it is reachable."""
+    from .sync.client import Offline
+
     client = _client()
     try:
         rows = await asyncio.to_thread(client.lab_jobs, "lab" if scope == "lab" else "mine")
+    except Offline:
+        return JSONResponse({"error": tr("They show up here when this computer reaches the lab's server."),
+                             "offline": True}, status_code=503)
     except Exception as e:
         return JSONResponse({"error": tr("The lab's server can't be reached: {why}", why=str(e))}, status_code=503)
     here = {j.id for j in jobs.recent(10**9)}
@@ -1010,9 +1015,14 @@ async def api_client_server_jobs(scope: str = "mine"):
 
 @app.post("/api/client/bring", dependencies=WORK)
 async def api_client_bring(body: dict = Body(default={})):
+    from .sync.client import Offline
+
     client = _client()
     try:
         ok = await asyncio.to_thread(client.bring, str(body.get("id") or ""))
+    except Offline:
+        return JSONResponse({"error": tr("Not connected to the lab's server right now: try again when it can be reached."),
+                             "offline": True}, status_code=503)
     except Exception as e:
         return JSONResponse({"error": tr("The lab's server can't be reached: {why}", why=str(e))}, status_code=503)
     return {"ok": ok}

@@ -96,6 +96,13 @@ UI: dict[str, str] = {
     "Last reached {when}": "Ostatnie połączenie: {when}",
     "This is the lab's server: clients sync with it.": "To jest serwer laboratorium: klienci synchronizują się z nim.",
     "The lab's server can't be reached: {why}": "Nie można połączyć się z serwerem laboratorium: {why}",
+    "Not connected to the lab's server right now. That's fine: everything keeps working on this computer, and what waits here is sent at the next sync.":
+        "Brak połączenia z serwerem laboratorium. Nic się nie dzieje: wszystko działa dalej na tym komputerze, a to, co czeka, zostanie wysłane przy następnej synchronizacji.",
+    "(Details: {why})": "(Szczegóły: {why})",
+    "They show up here when this computer reaches the lab's server.":
+        "Pojawią się tutaj, gdy ten komputer połączy się z serwerem laboratorium.",
+    "Not connected to the lab's server right now: try again when it can be reached.":
+        "Brak połączenia z serwerem laboratorium: spróbuj ponownie, gdy będzie dostępny.",
     "Choose a number from {low} to {high}.": "Wybierz liczbę od {low} do {high}.",
     "A job is still running.": "Zadanie nadal trwa.",
     "Open MISTER PLIS from its own app.": "Otwórz MISTER PLIS z jego własnej aplikacji.",

@@ -4,6 +4,13 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.32.2 — 2026-12-01
+
+- **Out of the lab server's reach is no longer shown as an error.** On *Lab server*, an app that can't reach the server
+  (away from the lab's network, the VPN off) now says calmly that everything keeps working on the computer and what
+  waits is sent at the next sync, with the technical reason in small print. *Your jobs on the lab's server* says the
+  jobs show up once the server is reached. Other sync problems (signed out, refused) are still shown in red.
+
 ## 0.32.1 — 2026-12-01
 
 - **The lab notebook shows up without a refresh.** After Sync notes or Save and sync on Settings → Lab notebook, the

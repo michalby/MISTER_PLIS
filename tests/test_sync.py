@@ -472,12 +472,15 @@ def test_labels_wait_in_the_queue_while_the_server_cant_be_reached(computer, ser
                                                                               ("label", 2, "NaCl", "waiting")]
     assert computer.status()["labels"] == 2 and computer.status()["queued"] == 2
     assert len(printed) == 1
+    r = computer.sync_once()  # out of reach: said calmly on the page (offline), still in last_error for the app's tray
+    st = computer.status()
+    assert r.get("offline") and st["offline"] and st["offline_why"] and "can't be reached" in st["last_error"]
 
     computer.label_action(q[1]["id"], "remove")
     with pytest.raises(sync_client.ToolError):
         computer.label_action(q[1]["id"], "print")
     computer.connect = real
-    assert computer.sync_once()["ok"]
+    assert computer.sync_once()["ok"] and not computer.status()["offline"]
     assert len(printed) == 2 and printed[1]["labels"] == [{"name": "Tris 1 M"}] and printed[1]["id"] == q[0]["id"]
     assert computer.queue() == []
 
@@ -545,6 +548,7 @@ def test_a_computer_paired_before_the_lab_had_accounts_must_sign_in(computer, se
     assert r.get("signed_out") and "before the lab had accounts" in r["error"]
     st = computer.status()
     assert not st["paired"] and st["server"] == "http://testserver" and "Sign in again" in st["last_error"]
+    assert not st["offline"]  # refused is a real problem: shown in red, not as out of reach
     computer.pair("testserver", "Mo Member", "member-password", "Ola's MacBook", "macOS")
     assert computer.sync_once()["ok"] and computer.status()["person"] == "Mo Member"
     computer.unpair()

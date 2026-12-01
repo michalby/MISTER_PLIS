@@ -135,7 +135,7 @@ class SyncClient:
             d.setdefault("format", FORMAT)
             for k, v in (("server", {}), ("device", {}), ("person", {}), ("sent", {}), ("pulled", {}), ("uploads", {}),
                          ("pinned", []), ("keep_jobs", 100), ("keep_gb", 20), ("cursor", None), ("last_sync", None),
-                         ("last_ok", None), ("last_error", ""), ("tool_where", {}), ("tool_server_ok", {}),
+                         ("last_ok", None), ("last_error", ""), ("offline_why", ""), ("tool_where", {}), ("tool_server_ok", {}),
                          ("tool_versions", {}), ("tool_requirements", {}), ("tool_order", []), ("tool_bundled", []),
                          ("remote", {}), ("modules", {}), ("labels", [])):
                 d.setdefault(k, v)
@@ -280,6 +280,7 @@ class SyncClient:
         return {"paired": self.paired, "server": st["server"].get("address", ""), "lab_name": st["server"].get("lab_name", ""),
                 "person": st["person"].get("name", ""), "device": st["device"].get("name", ""),
                 "last_sync": st["last_sync"], "last_ok": st["last_ok"], "last_error": st["last_error"],
+                "offline": bool(st["offline_why"]), "offline_why": st["offline_why"],
                 "online": bool(st["last_ok"]) and st["last_ok"] == st["last_sync"], "busy": self.busy,
                 "to_send": len(self.pending()), "waiting": len(self.waiting()),
                 "labels": len(st["labels"]), "queued": len(self.queue()),
@@ -330,19 +331,21 @@ class SyncClient:
             finally:
                 _close(c)
             removed = self.retention()
-            self.update(last_sync=now, last_ok=now, last_error="")
+            self.update(last_sync=now, last_ok=now, last_error="", offline_why="")
             return {"ok": True, "sent": sent, "received": got, "removed": removed}
         except Offline as e:
-            self.update(last_sync=now, last_error=f"The lab's server can't be reached: {e}")
+            # not an error: away from the lab's network the work stays here and goes at the next sync. last_error
+            # still says it (the app's tray reads it, SHELL_API); offline_why lets the page say it calmly
+            self.update(last_sync=now, last_error=f"The lab's server can't be reached: {e}", offline_why=str(e) or "?")
             return {"ok": False, "offline": True, "error": str(e)}
         except Refused as e:
             # the server no longer takes this computer (removed, or its person must sign in): back to the sign-in,
             # with the server's address kept for it; the jobs here stay
             self.token_file.unlink(missing_ok=True)
-            self.update(last_sync=now, last_error=str(e))
+            self.update(last_sync=now, last_error=str(e), offline_why="")
             return {"ok": False, "error": str(e), "signed_out": True}
         except ToolError as e:
-            self.update(last_sync=now, last_error=str(e))
+            self.update(last_sync=now, last_error=str(e), offline_why="")
             return {"ok": False, "error": str(e)}
         finally:
             self.busy = False

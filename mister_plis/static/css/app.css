@@ -1177,7 +1177,9 @@ details.setup-group > summary .muted { font-size: 13px; }
 .sync-page .panel > :not(.panel-head) { margin: 12px 20px 0; }
 .sync-page .panel > :last-child { margin-bottom: 20px; }
 .sync-body { display: grid; gap: 10px; }
-.sync-line, .sync-error { margin: 0; }
+.sync-line, .sync-error, .sync-offline { margin: 0; }
+.sync-offline { color: var(--ink-2); }
+.sync-offline .muted { font-size: 13px; }
 .sync-error { color: var(--bad-ink); }
 .sync-page .sync-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; padding: 0; }
 .sync-found { margin: 0 0 14px; }

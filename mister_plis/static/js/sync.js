@@ -18,9 +18,14 @@
 
   function show(st) {
     $("#sync-line").textContent = line(st);
-    const err = $("#sync-error");
-    err.hidden = !st.last_error;
-    err.textContent = st.last_error ? MP.t(st.last_error) : "";
+    // out of the server's reach is expected (away from the lab's network): said calmly, not as an error
+    const err = $("#sync-error"), away = $("#sync-offline");
+    err.hidden = !!st.offline || !st.last_error;
+    err.textContent = !st.offline && st.last_error ? MP.t(st.last_error) : "";
+    away.hidden = !st.offline;
+    away.replaceChildren(...(st.offline ? [
+      MP.t("Not connected to the lab's server right now. That's fine: everything keeps working on this computer, and what waits here is sent at the next sync."),
+      " ", MP.el("span", { class: "muted" }, MP.t("(Details: {why})", { why: st.offline_why }))] : []));
     $("#sync-when").textContent = st.last_ok ? MP.t("Last reached {when}", { when: MP.ago(st.last_ok) }) : "";
     $("#sync-pair").hidden = st.paired;
     // signed out by the server (removed, or the lab now has accounts): why, and its address ready for signing in

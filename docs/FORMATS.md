@@ -681,7 +681,7 @@ each side's own business (the server's NAS backup).
  "tool_versions": {"<source>": "<commit or folder hash>"}, "tool_requirements": {…}, "modules": {"<module>": "<revision>"},
  "tool_order": ["<source>", …], "tool_bundled": ["<source>"],
  "labels": [{"id", "at", "body": {"labels": […], "options": {…}}, "count", "title", "error", "held", "confirmed"}],
- "last_sync": …, "last_ok": …, "last_error": ""}
+ "last_sync": …, "last_ok": …, "last_error": "", "offline_why": ""}
 ```
 
 Its token is in `<instance>/secrets/sync-token.json` (`{"token", "address"}`, readable by the computer's user only).
