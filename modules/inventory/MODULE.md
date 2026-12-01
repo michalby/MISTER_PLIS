@@ -5,14 +5,14 @@ The lab's reagent and consumables inventories:
 - two workbooks in one GitHub repository (the lab's inventory repository), edited from the pages;
 - each change committed by the person who made it, and merged with GitHub's changes cell by cell;
 - orders (To order → Ordered → Arrived), notes from the lab, portion labels on the P-touch printer;
-- a scheduled tidy-up with a local model (Ollama).
+- a scheduled tidy-up with a local model (Ollama), PubChem lookups, and tasks for a web agent (docs/TIDY_AGENTS.md).
 
 - **Data:** `<data>/modules/inventory/` (before reorg P5: `<data>/reagents/`, moved once at start, the old folder kept
   as `reagents.migrated-<date>`). Its `repo/` is the clone of the inventory repository; `settings.json`; `tidy/`.
   Format: docs/FORMATS.md §5.
 - **Settings:** chosen on its Settings tab (the repository: **Change…**), on the setup page, or in a lab file's
   `[module.inventory]` (`repo`, `branch`, `push`, `auto_sync_minutes`, `calculator`, `ollama_url`, `tidy_schedule`,
-  `tidy_at`, `tidy_model`, `tidy_apply`; the questions are `SETUP` in `__init__.py`). `repo`, `branch`, `calculator` and
+  `tidy_at`, `tidy_model`, `tidy_apply`, `tidy_pubchem`, `tidy_web_tasks`; the questions are `SETUP` in `__init__.py`). `repo`, `branch`, `calculator` and
   `ollama_url` are stored in `settings.json`; the same keys in `[module.inventory]` of config.toml (or
   `MISTER_PLIS_MODULE_INVENTORY_REPO` etc.) win on that machine, and the page then shows the repository as set there.
   `repo = ""` turns the sync off. `repo` can also be a folder on this machine with git initialised in it

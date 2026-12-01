@@ -334,6 +334,13 @@ table.data.rg-table th.drop-after { box-shadow: inset -3px 0 0 var(--rg); }
 .rg-tidy-changes .new { font-weight: 600; }
 .rg-tidy-more summary { cursor: pointer; font-weight: 600; font-size: 14px; margin: 4px 0 8px; }
 .rg-tidy-more > .rg-tidy-card + .rg-tidy-card { margin-top: 8px; }
+.rg-tidy > .rg-tidy-more, .rg-tidy-web { margin: 0 20px 10px; min-width: 0; }
+.rg-tidy-opts label.check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+.rg-tidy-opts label.check input { margin-top: 3px; flex: none; }
+.rg-tidy-prompt { width: 100%; box-sizing: border-box; font: 12.5px/1.45 var(--mono, ui-monospace, monospace); resize: vertical; }
+.rg-tidy-web h3 { margin: 8px 0 4px; font-size: 15px; }
+.rg-tidy-web .kv { margin: 0 0 8px; }
+.rg-tidy-kind-web { background: var(--warn-soft, var(--surface-3)); }
 
 /* ---- Consumables: the same space on another workbook; a switch between the two inventories ---- */
 .rg-spaces { display: inline-flex; gap: 2px; margin-top: 8px; padding: 3px; border-radius: 999px; background: var(--surface-2, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); }

@@ -238,3 +238,255 @@ def test_notes_and_code_update_by_themselves(client, monkeypatch, tmp_path):
     monkeypatch.setattr(updater, "check", lambda: {"is_repo": True, "fetch_ok": True, "behind": 1, "dirty": []})
     monkeypatch.setattr(updater, "sync", lambda: {"ok": True, "steps": [], "restart": True, "new": {"short": "abc1234", "subject": "New"}})
     assert updater.auto_update(busy=False) == {"restart": True, "ok": True, "result": "Updated to abc1234 New"}
+
+
+# ---- agent A's new jobs, PubChem and the web agent (B): docs/TIDY_AGENTS.md -----------------------------
+
+def _add_columns(inv, cols):
+    """Add columns (key, type, label) to the workbook and its `columns` sheet, as a lab's workbook has them."""
+    wb = load_workbook(inv.repo / XLSX)
+    ws, cs = wb["reagents"], wb["columns"]
+    for key, typ, label in cols:
+        ws.cell(1, ws.max_column + 1).value = key
+        cs.append([key, typ, "", label, label, "identification", ""])
+    for t in list(ws.tables):
+        del ws.tables[t]
+    wb.save(inv.repo / XLSX)
+    inv._book = None
+    inv.commit("columns", "t")
+
+
+def test_consistency_checks(inv, tidy):  # noqa: F811
+    from modules.inventory import checks
+
+    assert checks.cas_ok("67-64-1") and checks.cas_ok("67-64-2") is False and checks.cas_ok("aceton") is None
+    assert checks.molar_mass("CuSO4·5H2O") == 249.677 and checks.molar_mass("Ca(NO3)2") == 164.086 and checks.molar_mass("Xx2") is None
+    assert checks._expected({225, 319, 336}, set()) == {"02", "07"} and checks._expected({334, 317}, set()) == {"08"}
+    assert checks._expected({301, 302, 315}, set()) == {"06"}  # no GHS07 next to GHS06 (CLP Art. 26)
+    _edit(inv, 3, cas_no="108-95-3")  # phenol is 108-95-2
+    _edit(inv, 2, cas_no="67-64-1", name_en="Acetone ")  # the same CAS number and name as label_no 1: one finding each
+    rec = tidy.run()
+    got = [(x["label_no"], x["kind"]) for x in rec["problems"]]
+    assert sorted(got) == [("1", "duplicate"), ("2", "duplicate"), ("3", "cas")]
+    assert any(x["problem"] == "maybe the same reagent as label_no 2" for x in rec["problems"] if x["label_no"] == "1")
+    assert inv.get("3")["cas_no"] == "108-95-3"  # listed, never changed
+
+
+def test_a_new_producer_goes_into_a_free_slot(inv, tidy):  # noqa: F811
+    inv.add_info("Acetonu jest siedem butelek 2,5 L z Mercka i trzy litrowe z Rotha", "Ola")
+    tidy.save_settings(model="qwen3:32b", apply="all")
+    slot1 = [{"label_no": "1", "column": "producer_1_name", "value": "Merck"}]  # would overwrite Carl Roth
+    good = [{"label_no": "1", "column": "producer_1_containers_count", "value": "3"},
+            {"label_no": "1", "column": "producer_1_container_size", "value": "1"},
+            {"label_no": "1", "column": "producer_2_name", "value": "Merck"}, {"label_no": "1", "column": "producer_2_container_size", "value": "2.5"},
+            {"label_no": "1", "column": "producer_2_container_unit", "value": "L"}, {"label_no": "1", "column": "producer_2_containers_count", "value": "7"}]
+    tidy.ollama.answers = [{"clear": True, "summary": "x", "changes": slot1}, {"clear": True, "summary": "aceton: Merck i Roth", "changes": good}]
+    rec = tidy.run()
+    assert "free 2" in tidy.ollama.calls[0][1]["content"] and "holds “Carl Roth”" in tidy.ollama.calls[1][-1]["content"]
+    assert _by_kind(rec, "note")[0]["status"] == "applied"
+    r = inv.get("1")
+    assert (r["producer_1_name"], r["producer_1_containers_count"], r["producer_2_name"], r["producer_2_container_size"], r["producer_2_containers_count"]) \
+        == ("Carl Roth", 3, "Merck", 2.5, 7)
+    # "POCH" is the POCH (Avantor) already in slot 1, not a new producer
+    inv.add_info("dwie butelki fenolu z POCH", "Ola")
+    poch = {"clear": True, "summary": "x", "changes": [{"label_no": "3", "column": "producer_2_name", "value": "POCH"},
+                                                       {"label_no": "3", "column": "producer_2_containers_count", "value": "2"}]}
+    tidy.ollama.answers = [poch, poch]
+    rec = tidy.run()
+    assert "“POCH” is the producer already in slot 1 (“POCH (Avantor)”)" in rec["unclear"][0]["question"]
+    assert tidy_mod.Tidy._same_producer("Roth", "Carl Roth") and not tidy_mod.Tidy._same_producer("Merck", "Carl Roth")
+    # an empty slot needs its producer's name
+    inv.add_info("dwie butelki fenolu", "Ola")
+    nameless = {"clear": True, "summary": "x", "changes": [{"label_no": "3", "column": "producer_2_containers_count", "value": "2"}]}
+    tidy.ollama.answers = [nameless, nameless]
+    rec = tidy.run()
+    assert "producer slot 2 is empty" in rec["unclear"][0]["question"] and inv.get("3")["producer_2_containers_count"] is None
+
+
+def test_recent_edits_are_checked_for_obvious_mistakes(inv, tidy):  # noqa: F811
+    tidy.save_settings(model="m")
+    tidy.run()  # remembers where the inventory was
+    inv.save({"storage_exact_location": "Sigma-Aldrich"}, "Ola", "3")  # a producer typed into the location
+    inv.save({"producer_1_containers_count": "4"}, "Ola", "2")
+    tidy.ollama.answers = [  # in the inventory's order: label_no 2, then 3
+        {"ok": True, "summary": "", "changes": []},
+        {"ok": False, "summary": "producent wpisany w lokalizację", "changes": [{"label_no": "3", "column": "storage_exact_location", "value": ""}]}]
+    rec = tidy.run()
+    (p,) = _by_kind(rec, "review")
+    assert p["status"] == "waiting" and p["changes"][0]["old"] == "Sigma-Aldrich"  # checks only: waits
+    prompt = tidy.ollama.calls[1][1]["content"]
+    assert "RECENT EDIT of label_no 3" in prompt and 'storage_exact_location: null → "Sigma-Aldrich"' in prompt
+    assert len(tidy.ollama.calls) == 2
+    again = tidy.run()  # nothing new changed; the waiting proposal is kept
+    assert len(tidy.ollama.calls) == 2 and _by_kind(again, "review")[0]["status"] == "waiting"
+
+
+class FakePubChem:
+    """Answers like PubChem's PUG REST."""
+
+    def __init__(self):
+        self.asked = []
+
+    def __call__(self, req, timeout=20):
+        import io
+        import urllib.error
+
+        url = req.full_url
+        self.asked.append(url)
+        if "/compound/name/108-95-2/" in url:
+            body = {"IdentifierList": {"CID": [996]}}
+        elif "/compound/cid/996/property/" in url:
+            body = {"PropertyTable": {"Properties": [{"CID": 996, "MolecularFormula": "C6H6O", "MolecularWeight": "94.11",
+                                                      "IUPACName": "phenol", "Title": "Phenol"}]}}
+        else:
+            raise urllib.error.HTTPError(url, 404, "not found", {}, io.BytesIO(b"{}"))
+        resp = io.BytesIO(json.dumps(body).encode())
+        resp.__enter__, resp.__exit__ = lambda: resp, lambda *a: None
+        return resp
+
+
+def test_pubchem_fills_empty_identity_cells(inv, tidy, monkeypatch):  # noqa: F811
+    from modules.inventory import pubchem
+
+    monkeypatch.setattr(pubchem, "GAP", 0)
+    _add_columns(inv, [("pubchem_cid", "integer", "PubChem CID"), ("name_pubchem", "text", "PubChem name"),
+                       ("formula", "text", "Formula"), ("molar_mass_g_mol", "number", "Molar mass")])
+    _edit(inv, 3, cas_no="108-95-2")
+    _edit(inv, 1, formula="C3H6O2")  # acetone: no CID, and its CAS number unknown to the fake PubChem
+    tidy.pubchem_opener = FakePubChem()
+    tidy.save_settings(pubchem=True)
+    rec = tidy.run()
+    (p,) = _by_kind(rec, "pubchem")
+    assert p["status"] == "waiting" and {c["column"]: c["new"] for c in p["changes"]} == \
+        {"pubchem_cid": 996, "name_pubchem": "Phenol", "formula": "C6H6O", "molar_mass_g_mol": 94.11}
+    assert any("1 unknown to PubChem" in s["name"] for s in rec["steps"])
+    n = len(tidy.pubchem_opener.asked)
+    tidy.run()
+    assert len(tidy.pubchem_opener.asked) == n  # cached
+    tidy.decide(_by_kind(tidy.last(), "pubchem")[0]["id"], "apply", "Ola")
+    assert inv.get("3")["pubchem_cid"] == 996 and inv.get("3")["formula"] == "C6H6O"
+
+
+def test_the_web_agent_round_trip(inv, tidy):  # noqa: F811
+    tidy.save_settings(web_tasks=True, apply="all", prompt_b="Szukaj tylko na stronach producentów.")
+    rec = tidy.run()
+    name = rec["web"]["file"]
+    assert name.startswith("agent-tasks/") and name.endswith(".md")
+    text = (inv.repo / name).read_text(encoding="utf-8")
+    assert text.startswith("# Tasks for the web agent") and "Szukaj tylko na stronach producentów." in text
+    assert "label_no 2 · agar" in text and "label_no 3 · fenol" in text and "label_no 1 ·" not in text  # acetone has its pictograms
+    assert "ghs07_harmful_irritant (true/false)" in text and "agent-results/" in text and "catalogue no. A 5054" in text
+    assert text.count("section 2 of the manufacturer's safety data sheet") == 1  # each kind explained once
+    assert json.loads(text.rsplit("```json", 1)[1].split("```")[0])["format"] == "mister-plis-agent-tasks"
+    tasks = {t["label_no"]: t for t in tidy.web.load()["tasks"]}
+    assert _git(inv.repo, "status", "--porcelain") == "" and "Action: agent-tasks" in _git(inv.repo, "log", "-1", "--format=%B")
+    # B answers: one good answer, one column it may not fill, one value without a source, one task that doesn't exist
+    t3, t2 = tasks["3"]["id"], tasks["2"]["id"]
+    (inv.repo / "agent-results").mkdir()
+    (inv.repo / "agent-results" / "2026-12-01-0815.json").write_text(json.dumps({
+        "format": "mister-plis-agent-results", "version": 1, "results": [
+            {"task": t3, "label_no": "3", "status": "done", "note": "SDS POCH: toxic, harmful", "changes": [
+                {"column": "ghs07_harmful_irritant", "value": "true", "source": "https://example.com/sds/phenol.pdf", "quote": "GHS07"},
+                {"column": "storage_exact_location", "value": "szafa Z", "source": "https://example.com/x"},
+                {"column": "hazard_priority", "value": "WYSOKI", "source": ""}]},
+            {"task": t2, "label_no": "2", "status": "not_found", "note": "no SDS online"},
+            {"task": "T19990101-01", "label_no": "1", "status": "done", "changes": []}]}), encoding="utf-8")
+    inv.commit("Agent results for 2026-12-01", "B")
+    rec = tidy.run()
+    (p,) = _by_kind(rec, "web")
+    assert p["status"] == "waiting" and p["task"] == t3  # never applied by itself, even with apply = all
+    assert [(c["column"], c["new"]) for c in p["changes"]] == [("ghs07_harmful_irritant", True)]
+    errors = "\n".join(rec["web"]["errors"])
+    assert "doesn't allow the column 'storage_exact_location'" in errors and "hazard_priority: no source address" in errors
+    assert "no open task 'T19990101-01'" in errors
+    assert {x["task"]: x["status"] for x in rec["web"]["settled"]} == {t3: "answered", t2: "not_found"}
+    assert not (inv.repo / "agent-results" / "2026-12-01-0815.json").exists() and _git(inv.repo, "status", "--porcelain") == ""
+    left = (inv.repo / rec["web"]["file"]).read_text(encoding="utf-8")  # agar still has no CAS number: asked about that
+    assert t3 not in left and t2 not in left and "label_no 2 · agar" in left and len(list((inv.repo / "agent-tasks").glob("*.md"))) == 1
+    tidy.decide(p["id"], "apply", "Michał")
+    assert inv.get("3")["ghs07_harmful_irritant"] is True
+    log = _git(inv.repo, "log", "-1", "--format=%an%n%B")
+    assert log.startswith("Michał") and f"Agent-task: {t3}" in log and "Source: https://example.com/sds/phenol.pdf" in log
+    assert {t["id"]: t["status"] for t in tidy.web.load()["tasks"]}[t3] == "applied"
+    assert tidy.run()["web"]["read"] == []  # a file is read once
+
+
+def test_a_note_can_ask_the_web_agent(inv, tidy):  # noqa: F811
+    n = inv.add_info("sprawdźcie zagrożenia agaru z Duchefy", "Ola", "2")
+    tidy.save_settings(model="m", web_tasks=True)
+    tidy.ollama.answers = [{"clear": True, "summary": "", "changes": [], "web_tasks": [
+        {"label_no": "2", "ask": "GHS hazards of Duchefa agar from its SDS", "columns": ["ghs07_harmful_irritant", "no_such_column", "label_no"]}]}]
+    tidy.run()
+    t = next(t for t in tidy.web.load()["tasks"] if t.get("note"))
+    assert t["note"] == n["id"] and t["columns"] == ["ghs07_harmful_irritant"] and t["kind"] == "note"
+    text = next((inv.repo / "agent-tasks").glob("*.md")).read_text(encoding="utf-8")
+    assert "GHS hazards of Duchefa agar" in text and "sprawdźcie zagrożenia agaru" in text
+    assert "Asked the web agent" in inv.infos()[0]["agent_note"]
+
+
+def test_the_instructions_can_be_changed(inv, tidy):  # noqa: F811
+    inv.add_info("x", "Ola")
+    tidy.save_settings("Michał", model="m", prompt_a="Odpowiadaj krótko.")
+    st = tidy.settings()
+    assert st["prompt_a"] == "Odpowiadaj krótko." and st["prompts_by"] == "Michał"
+    tidy.ollama.answers = [{"clear": False, "question": "?", "summary": "", "changes": []}]
+    tidy.run()
+    assert tidy.ollama.calls[0][0]["content"].startswith("Odpowiadaj krótko.")
+    tidy.save_settings(prompt_a=tidy_mod.RULES)  # the built-in text itself: back to the default
+    assert tidy.settings()["prompt_a"] == "" and tidy.prompt("a") == tidy_mod.RULES
+    with pytest.raises(ToolError, match="too long"):
+        tidy.save_settings(prompt_b="x" * 30000)
+    with pytest.raises(ToolError):
+        tidy.save_settings(pubchem="yes")
+
+
+def test_lighter_on_the_computer(inv, tidy, monkeypatch):  # noqa: F811
+    from modules.inventory.tidy import Ollama
+
+    o = Ollama("http://127.0.0.1:11434")
+    small = [{"role": "user", "content": "x" * 3000}]
+    assert o.context(small) == 8192 and o.context([{"role": "user", "content": "x" * 60000}]) == 24576
+    assert o.context([{"role": "user", "content": "x" * 10**6}]) == tidy_mod.NUM_CTX
+    o.think = True
+    assert o.context([{"role": "user", "content": "x" * 30000}]) == 20480  # room for the thinking
+    # a scheduled run stops asking the model at the end time; one started by hand has none
+    def at(hm):
+        return time.mktime(time.strptime(f"2026-11-06 {hm}", "%Y-%m-%d %H:%M"))
+
+    monkeypatch.setattr(tidy_mod, "_now", lambda: at("02:30"))
+    tidy.save_settings(until="06:30", think=True)
+    assert tidy._deadline(tidy.settings(), "schedule") == at("06:30") and tidy._deadline(tidy.settings(), "by hand") is None
+    for _ in range(3):
+        inv.add_info("x", "Ola")
+    tidy.save_settings(model="m")
+    tidy.ollama.answers = [{"clear": False, "question": "?", "summary": "", "changes": []}] * 3
+    unloaded = []
+    tidy.ollama.unload = unloaded.append
+    tidy.ollama.think = False
+    monkeypatch.setattr(tidy_mod, "_now", lambda: at("06:31"))
+    tidy.deadline = None
+    monkeypatch.setattr(Tidy, "_deadline", staticmethod(lambda st, trigger: at("06:30")))
+    rec = tidy.run("", "schedule")
+    assert tidy.ollama.calls == [] and any("end time has come" in s["name"] for s in rec["steps"])
+    assert unloaded == ["m"] and tidy.ollama.think is True  # the model's memory freed when the run ends
+    with pytest.raises(ToolError):
+        tidy.save_settings(until="7")
+
+
+def test_a_model_cant_pick_an_unnamed_reagent_or_make_values_up(inv, tidy):  # noqa: F811
+    inv.add_info("Dostaliśmy nowy 2,4-D z Duchefy, 25 g", "Ola")
+    tidy.save_settings(model="m", apply="all")
+    guess = {"clear": True, "summary": "x", "changes": [
+        {"label_no": "3", "column": "producer_2_name", "value": "Duchefa"},
+        {"label_no": "3", "column": "producer_2_catalog_no", "value": "A 5054"}]}  # agar's number: in the inventory, still made up
+    tidy.ollama.answers = [guess, guess]
+    rec = tidy.run()
+    q = rec["unclear"][0]["question"]
+    assert "label_no 3 (fenol) isn't named in the note" in q and "“A 5054” is neither in the note nor in the inventory" in q
+    assert inv.get("3")["producer_2_name"] is None
+    # named by an inflected word, a value from the note's own words: fine
+    inv.add_info("fenol przeniesiony do szafy G, półka 2", "Ola")
+    tidy.ollama.answers = [{"clear": True, "summary": "fenol → szafa G", "changes": [
+        {"label_no": "3", "column": "storage_exact_location", "value": "szafa G, półka 2"}]}]
+    rec = tidy.run()
+    assert _by_kind(rec, "note")[0]["status"] == "applied" and inv.get("3")["storage_exact_location"] == "szafa G, półka 2"

@@ -4,6 +4,22 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.33.0 — 2026-12-01
+
+- **The reagents' tidy-up does more, with two agents.** The local model (Ollama) now also checks recent edits for
+  obvious mistakes, and puts a producer a reagent doesn't have yet into its next free producer slot ("seven 2.5 L
+  bottles from Merck and three 1 L from Roth"). New checks, listed for a person: a wrong CAS check digit, the same
+  reagent twice, a molar mass that doesn't fit the formula, an H statement without its pictogram. Optionally, empty
+  identity cells (CID, names, formula, molar mass) are filled from PubChem.
+- **Tasks for a web agent.** What only the web can tell (hazards from the safety data sheet, product pages, storage)
+  can be written as tasks into the inventory repository's `agent-tasks/` folder, for an agent with web access (e.g. a
+  scheduled Claude Code routine). Its answers (`agent-results/`) come back with the sync, are checked like edits and
+  always wait for a person, with their sources. See docs/TIDY_AGENTS.md.
+- **Both agents' instructions can be changed** on Settings → Reagents & consumables → Tidy-up, with Reset to default.
+- **Lighter on the computer.** The model is asked only for the memory (context) each question needs, is unloaded
+  as soon as a run ends, and doesn't "think" unless **Let the model think** is ticked. A scheduled run can have a
+  **Stop by** time (e.g. 06:30): it stops asking the model then, and the rest waits for the next night.
+
 ## 0.32.1 — 2026-12-01
 
 - **The lab notebook shows up without a refresh.** After Sync notes or Save and sync on Settings → Lab notebook, the

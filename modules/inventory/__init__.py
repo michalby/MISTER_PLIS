@@ -90,8 +90,9 @@ AUTO = ((0, "only by hand"), (15, "every 15 min"), (60, "every hour"), (240, "ev
 GROUPS = [
     SetupGroup("", "Where the inventory is kept"),
     SetupGroup("pages", "Reagent pages"),
-    SetupGroup("tidy", "Tidy-up by a local model", "A scheduled check of the inventory: format and spelling, and the notes "
-               "people leave, read by a model running on this computer (Ollama).", folded=True),
+    SetupGroup("tidy", "Tidy-up by a local model", "A scheduled check of the inventory: format, spelling and consistency, "
+               "recent edits and the notes people leave, read by a model running on this computer (Ollama), and tasks for a "
+               "web agent.", folded=True),
 ]
 SETUP = [
     SetupField("repo", "Repository", "repository", "The inventory's git repository: on GitHub, or a folder on this computer "
@@ -110,9 +111,19 @@ SETUP = [
     SetupField("tidy_schedule", "Runs", "choice", choices=(("off", "only by hand"), ("daily", "every day"), ("weekdays", "on weekdays")),
                group="tidy"),
     SetupField("tidy_at", "At", "text", placeholder="02:30", group="tidy"),
+    SetupField("tidy_until", "Stop by", "text", "A scheduled run stops asking the model at this time (e.g. 06:30), so it never "
+               "runs into the working day; the rest waits for the next run. Empty: no end time.", placeholder="06:30", group="tidy"),
+    SetupField("tidy_think", "Let the model think", "bool", "A reasoning model (e.g. qwen3) thinks before answering: more "
+               "thorough, but several times slower and heavier on the computer.", group="tidy"),
     SetupField("tidy_apply", "What it may change by itself", "choice",
                choices=(("none", "nothing: everything waits for a person"), ("checks", "format and spelling fixes"),
                         ("all", "everything")), group="tidy"),
+    SetupField("tidy_pubchem", "Look reagents up in PubChem", "bool",
+               "Empty identity cells (CID, names, formula, molar mass) filled from PubChem; the server needs internet access.",
+               group="tidy"),
+    SetupField("tidy_web_tasks", "Tasks for a web agent", "bool",
+               "What only the web can tell (hazards from the SDS, product pages, storage) is written as tasks for an agent "
+               "with web access into the repository's agent-tasks/ folder; its answers wait for a person.", group="tidy"),
 ]
 
 
@@ -157,7 +168,11 @@ def lab_settings(ctx, svc) -> dict:
     st, tidy = svc.inventory.settings(), svc.tidy.settings()
     return {"repo": _redact(svc.inventory.url), "branch": svc.inventory.branch, "push": st["push"],
             "auto_sync_minutes": st["auto_minutes"], "calculator": svc.calculator.tool_id, "ollama_url": svc.tidy.ollama.url,
-            "tidy_schedule": tidy["schedule"], "tidy_at": tidy["at"], "tidy_model": tidy["model"], "tidy_apply": tidy["apply"]}
+            "tidy_schedule": tidy["schedule"], "tidy_at": tidy["at"], "tidy_until": tidy["until"], "tidy_think": tidy["think"], "tidy_model": tidy["model"], "tidy_apply": tidy["apply"],
+            "tidy_pubchem": tidy["pubchem"], "tidy_web_tasks": tidy["web_tasks"]}
+
+
+TIDY_KEYS = ("tidy_schedule", "tidy_at", "tidy_until", "tidy_model", "tidy_apply", "tidy_pubchem", "tidy_web_tasks", "tidy_think")
 
 
 def configure(ctx, svc, values: dict, apply: bool, who: str = "") -> list[dict]:
@@ -168,7 +183,8 @@ def configure(ctx, svc, values: dict, apply: bool, who: str = "") -> list[dict]:
     checks = {"repo": gitutil.check_address, "branch": gitutil.check_branch, "push": _bool,
               "auto_sync_minutes": _choice([a for a, _ in AUTO]), "calculator": _tool_id, "ollama_url": _url_or_empty,
               "tidy_schedule": _choice(["off", "daily", "weekdays"]), "tidy_at": _time, "tidy_model": lambda v: str(v or "").strip(),
-              "tidy_apply": _choice(["none", "checks", "all"])}
+              "tidy_apply": _choice(["none", "checks", "all"]), "tidy_pubchem": _bool, "tidy_web_tasks": _bool,
+              "tidy_until": lambda v: _time(v) if str(v or "").strip() else "", "tidy_think": _bool}
     explicit = {k for k in ("repo", "branch", "calculator", "ollama_url") if k in ctx.settings}
     rows = plan_rows(values, lab_settings(ctx, svc), checks, explicit)
     if not apply:
@@ -181,8 +197,7 @@ def configure(ctx, svc, values: dict, apply: bool, who: str = "") -> list[dict]:
         ("auto_sync_minutes",): lambda: inv.save_settings(auto_minutes=new["auto_sync_minutes"]),
         ("calculator",): lambda: (setattr(svc.calculator, "tool_id", new["calculator"]), inv.save_settings(calculator=new["calculator"])),
         ("ollama_url",): lambda: (setattr(tidy, "ollama", Ollama(new["ollama_url"])), inv.save_settings(ollama_url=new["ollama_url"])),
-        ("tidy_schedule", "tidy_at", "tidy_model", "tidy_apply"):
-            lambda: tidy.save_settings(**{k[5:]: new[k] for k in ("tidy_schedule", "tidy_at", "tidy_model", "tidy_apply") if k in new}),
+        TIDY_KEYS: lambda: tidy.save_settings(who, **{k[5:]: new[k] for k in TIDY_KEYS if k in new}),
     }
     for keys, fn in steps.items():
         if not any(k in new for k in keys):
