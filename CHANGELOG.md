@@ -4,6 +4,14 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.26.0 — 2026-12-01
+
+- **The basic tools 1.1.0:** Colorimetric assay has a **Method** list — Bradford, Bio-Rad DC, Lowry, BCA, Folin–Ciocalteu
+  phenolics and the methods your lab saves — which sets the wavelength, unit, curve and standard series ("Other / new
+  method" keeps the form's own fields, as before). New: **Assay reagents**, how much of each reagent and standard to
+  prepare, with serial dilutions and names for the spectrophotometer; a method saved there appears in Colorimetric
+  assay too. A lab that had Assay reagents among its own tools keeps its saved methods.
+
 ## 0.25.3 — 2026-12-01
 
 - **On a computer, the lab's own tool stands in for the one MISTER PLIS brings, as on the server:** a lab tool with the

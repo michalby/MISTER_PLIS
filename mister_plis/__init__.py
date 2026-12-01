@@ -1,4 +1,4 @@
 """MISTER PLIS — Multi-purpose Interface for Scientific Tools, Experimental Results,
 Processing, Laboratory Integration and Statistics."""
 
-__version__ = "0.25.3"
+__version__ = "0.26.0"
