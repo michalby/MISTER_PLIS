@@ -653,6 +653,10 @@ refused.
 kept; a client that asks for an older number starts over (it lists its person's newest jobs). A rebuildable cache: losing
 it only makes clients start over.
 
+**On the server: `<data>/sync/labels-printed.json`** (from 0.30.0) — `{"format": 1, "ids": ["<print id>", …]}`: the
+newest 2000 label prints clients sent, so a print sent again isn't printed twice. `labels` in a client's `client.json`
+(below) are the prints waiting for the server (missing in older files = none).
+
 **On the server: `<data>/sync/incoming/<upload id>/`** — a file a client is sending, in pieces: `meta.json`
 (`{"id", "device", "name", "size", "sha256", "started", "done"}`) and `data`. Removed once used, or after 7 days.
 
@@ -676,6 +680,7 @@ each side's own business (the server's NAS backup).
  "keep_jobs": 100, "keep_gb": 20, "tool_where": {"<tool id>": "here"|"server"}, "tool_server_ok": {…},
  "tool_versions": {"<source>": "<commit or folder hash>"}, "tool_requirements": {…}, "modules": {"<module>": "<revision>"},
  "tool_order": ["<source>", …], "tool_bundled": ["<source>"],
+ "labels": [{"id", "at", "body": {"labels": […], "options": {…}}, "count", "title", "error", "held", "confirmed"}],
  "last_sync": …, "last_ok": …, "last_error": ""}
 ```
 

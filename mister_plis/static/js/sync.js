@@ -11,7 +11,8 @@
       { lab: st.lab_name || MP.t("The lab's server"), address: st.server, person: st.person, device: st.device })];
     if (st.to_send) parts.push(MP.tn(st.to_send, "{n} job to send.", "{n} jobs to send."));
     if (st.waiting) parts.push(MP.tn(st.waiting, "{n} job waiting for the server.", "{n} jobs waiting for the server."));
-    if (!st.to_send && !st.waiting) parts.push(MP.t("Everything is sent."));
+    if (st.labels) parts.push(MP.tn(st.labels, "{n} labels print waiting.", "{n} labels prints waiting."));
+    if (!st.to_send && !st.waiting && !st.labels) parts.push(MP.t("Everything is sent."));
     return parts.join(" ");
   }
 
@@ -58,6 +59,45 @@
     }
   }
 
+  // what waits for the lab's server (/api/client/queue): jobs to run there, jobs to send, labels, changes
+  const KIND = { run: "Run on the server", sync: "Send", label: "Labels", change: "Change" };
+  function queueState(i) {
+    if (i.kind === "run" && i.state === "on_server") return i.message || MP.t("On the lab's server.");
+    if (i.state === "held") return MP.t("Kept for a long time: print it now?");
+    if (i.state === "failed") return MP.t("Not printed: {why}", { why: i.message });
+    return MP.t("Waiting");
+  }
+  function queueName(i) {
+    if (i.kind === "label") return MP.tn(i.count || 1, "{n} label", "{n} labels") + (i.title ? ` — ${i.title}` : "");
+    if (i.kind === "change") return i.title || i.id;
+    return MP.t(i.tool_name || i.tool_id) + (i.title ? ` — ${i.title}` : "");
+  }
+  function showQueue(items) {
+    $("#sync-queue").hidden = !items.length;
+    $("#queue-count").textContent = items.length ? String(items.length) : "";
+    $("#queue-list").replaceChildren(...items.map((i) => {
+      const act = (action) => async (ev) => {
+        ev.target.disabled = true;
+        try { const r = await api("/api/client/queue/label", { json: { id: i.id, action } }); showQueue(r.items); show(r.status); }
+        catch (e) { MP.toast(e.message, 4000); ev.target.disabled = false; }
+      };
+      let right = null;
+      if (i.kind === "run" || i.kind === "sync") {
+        right = MP.el("a", { class: "btn btn-small btn-ghost", href: `/tool/${encodeURIComponent(i.tool_id)}?job=${encodeURIComponent(i.id)}` }, MP.t("Open"));
+      } else if (i.kind === "label") {
+        right = MP.el("span", { class: "sync-actions" },
+          i.state !== "waiting" ? MP.el("button", { type: "button", class: "btn btn-small", onclick: act("print") }, MP.t("Print")) : null,
+          MP.el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: act("remove") }, MP.t("Remove")));
+      }
+      return MP.el("div", { class: "sync-job sync-queued" + (i.state === "failed" || i.state === "held" ? " needs-you" : "") },
+        MP.el("span", { class: "sync-job-name" }, MP.el("b", {}, MP.t(KIND[i.kind] || i.kind)), " ", queueName(i)),
+        MP.el("span", { class: "muted" }, `${queueState(i)} · ${MP.datetime(i.at)}`), right || MP.el("span"));
+    }));
+  }
+  async function listQueue() {
+    try { showQueue((await api("/api/client/queue")).items); } catch (e) { /* not paired, or MISTER PLIS restarting */ }
+  }
+
   function cells(values) {
     return Object.entries(values || {}).map(([k, v]) => `${k}: ${v === null || v === undefined || v === "" ? "—" : v}`).join(" · ");
   }
@@ -90,6 +130,7 @@
       if (r.ok) MP.toast(MP.t("Synced."));
       listJobs();
       listConflicts();
+      listQueue();
     } catch (e) { MP.toast(e.message, 4000); }
     ev.target.disabled = false;
   });
@@ -171,6 +212,6 @@
     });
   }
 
-  refresh().then((st) => { if (st.paired) { listJobs(); listConflicts(); } else { discover(); } });
-  setInterval(refresh, 15000);
+  refresh().then((st) => { if (st.paired) { listJobs(); listConflicts(); listQueue(); } else { discover(); } });
+  setInterval(() => refresh().then((st) => { if (st.paired) listQueue(); }), 15000);
 })();

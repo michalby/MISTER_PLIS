@@ -69,6 +69,26 @@ UI: dict[str, str] = {
     "{n} job waiting for the server.|{n} jobs waiting for the server.":
         "{n} zadanie czeka na serwer.|{n} zadania czekają na serwer.|{n} zadań czeka na serwer.",
     "Everything is sent.": "Wszystko zostało wysłane.",
+    "{n} labels print waiting.|{n} labels prints waiting.":
+        "{n} wydruk etykiet czeka.|{n} wydruki etykiet czekają.|{n} wydruków etykiet czeka.",
+    "Waiting for the lab's server": "Czeka na serwer laboratorium",
+    "Jobs to run on the server, jobs to send, labels to print and changes to send: they go at the next sync, oldest first.":
+        "Zadania do uruchomienia na serwerze, zadania do wysłania, etykiety do wydruku i zmiany do wysłania: zostaną wysłane przy następnej synchronizacji, od najstarszych.",
+    "Run on the server": "Uruchom na serwerze",
+    "Change": "Zmiana",
+    "On the lab's server.": "Na serwerze laboratorium.",
+    "Kept for a long time: print it now?": "Czeka od dawna: wydrukować teraz?",
+    "Not printed: {why}": "Nie wydrukowano: {why}",
+    "Waiting": "Czeka",
+    "The lab's server can't be reached now: the labels wait in the queue and are printed at the next sync.":
+        "Nie można teraz połączyć się z serwerem laboratorium: etykiety czekają w kolejce i zostaną wydrukowane przy następnej synchronizacji.",
+    "Labels are printed by the lab's server: connect this computer to it first.":
+        "Etykiety drukuje serwer laboratorium: najpierw połącz z nim ten komputer.",
+    "Too many labels wait for the lab's server already: sync, or remove some from the queue.":
+        "Na serwer laboratorium czeka już zbyt wiele etykiet: zsynchronizuj lub usuń część z kolejki.",
+    "No such labels in the queue.": "Nie ma takich etykiet w kolejce.",
+    "Choose print or remove.": "Wybierz: drukuj lub usuń.",
+    "Printed already.": "Już wydrukowano.",
     "Last reached {when}": "Ostatnie połączenie: {when}",
     "This is the lab's server: clients sync with it.": "To jest serwer laboratorium: klienci synchronizują się z nim.",
     "The lab's server can't be reached: {why}": "Nie można połączyć się z serwerem laboratorium: {why}",

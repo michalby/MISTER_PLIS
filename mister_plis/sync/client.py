@@ -1,8 +1,9 @@
 """The sync engine on a client (``role = "client"``; docs/CLIENT_PLAN.md §4).
 
 The client always starts the sync, and only when it can reach the lab's server: it sends the jobs it ran (their files
-in pieces that resume after a broken connection, then the record), sends the jobs it keeps for the server to run, takes
-in its person's jobs from the server, and keeps the newest :attr:`keep_jobs` of them. The steps of the tool sources and
+in pieces that resume after a broken connection, then the record), sends the jobs it keeps for the server to run and
+the labels it keeps for the lab's printer, takes in its person's jobs from the server, and keeps the newest
+:attr:`keep_jobs` of them. Everything that waits to be sent is listed by :meth:`SyncClient.queue`. The steps of the tool sources and
 the modules join in through :attr:`SyncClient.steps`.
 
 What it remembers is in ``<data>/sync/client.json`` (FORMATS.md §19); the device's token in
@@ -12,6 +13,7 @@ What it remembers is in ``<data>/sync/client.json`` (FORMATS.md §19); the devic
 from __future__ import annotations
 
 import json
+import secrets
 import shutil
 import threading
 import time
@@ -30,6 +32,8 @@ FORMAT = 1
 CHUNK = 8 * 1024 * 1024  # the size of each piece of an upload
 INTERVAL = 120  # seconds between syncs while nothing asks for one sooner
 WATCHING = 15  # …while a job of this client is out on the server: its results come back soon after it finishes
+LABEL_STALE = 12 * 3600  # labels kept longer than this wait for the person ("print anyway?"): a late print surprises
+LABELS_MAX = 200  # labels prints kept at most
 
 
 class Offline(Exception):
@@ -109,7 +113,7 @@ class SyncClient:
         self.packages_dir = self.dir / "tool-packages"  # …and their own packages
         self.on_tools: Callable[[], None] | None = None  # the tools changed: load them again (set by the app)
         # (phase "push"/"pull", conn, client) → None: the server's jobs this client sends, the tools, the modules
-        self.steps: list[Callable] = [self._remote_step, self._tools_step, self._modules_step]
+        self.steps: list[Callable] = [self._remote_step, self._labels_step, self._tools_step, self._modules_step]
         self.modules = None  # the app's modules (Module.sync: their data on this client)
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
@@ -129,7 +133,7 @@ class SyncClient:
                          ("pinned", []), ("keep_jobs", 100), ("keep_gb", 20), ("cursor", None), ("last_sync", None),
                          ("last_ok", None), ("last_error", ""), ("tool_where", {}), ("tool_server_ok", {}),
                          ("tool_versions", {}), ("tool_requirements", {}), ("tool_order", []), ("tool_bundled", []),
-                         ("remote", {}), ("modules", {})):
+                         ("remote", {}), ("modules", {}), ("labels", [])):
                 d.setdefault(k, v)
             return d
 
@@ -272,7 +276,9 @@ class SyncClient:
                 "person": st["person"].get("name", ""), "device": st["device"].get("name", ""),
                 "last_sync": st["last_sync"], "last_ok": st["last_ok"], "last_error": st["last_error"],
                 "online": bool(st["last_ok"]) and st["last_ok"] == st["last_sync"], "busy": self.busy,
-                "to_send": len(self.pending()), "waiting": len(self.waiting()), "keep_jobs": st["keep_jobs"],
+                "to_send": len(self.pending()), "waiting": len(self.waiting()),
+                "labels": len(st["labels"]), "queued": len(self.pending()) + len(self.waiting()) + len(st["labels"]),
+                "keep_jobs": st["keep_jobs"],
                 "keep_gb": st["keep_gb"],
                 # the version of MISTER PLIS the lab's server runs: the client app installs the same commit
                 # (docs/CLIENT.md), so a client never runs older or newer code than its server
@@ -750,16 +756,111 @@ class SyncClient:
         job.status, job.error, job.finished, job.saved_message = "failed", why, time.time(), ""
         job.save_meta()
 
+    # ---- labels for the lab's printer (C3): printed by the server, kept here while it can't be reached ----
     def print_labels(self, body: dict) -> str:
-        """Labels from a client are printed by the lab's server, on its printer (C3)."""
+        """Labels from a client are printed by the lab's server, on its printer (C3). When the server can't be reached
+        they wait in the queue and are printed at the next sync."""
+        labels = body.get("labels") if isinstance(body, dict) else None
+        if not isinstance(labels, list) or not labels:
+            raise ToolError("No labels sent.")
+        body = {**body, "id": secrets.token_hex(8)}
         try:
             c, _ = self._open()
         except Offline:
-            raise ToolError("Labels are printed by the lab's server, which this computer can't reach now.") from None
+            return self.queue_labels(body)
         try:
             return str(self._call(c, "POST", "/labels", json=body).get("message") or "")
+        except Offline:
+            return self.queue_labels(body)
         finally:
             _close(c)
+
+    def queue_labels(self, body: dict) -> str:
+        if not self.paired:
+            raise ToolError("Labels are printed by the lab's server: connect this computer to it first.")
+        labels = [d for d in body.get("labels") or [] if isinstance(d, dict)]
+        first = next((str(d.get("name") or "").strip() for d in labels if str(d.get("name") or "").strip()), "")
+        item = {"id": str(body.get("id") or secrets.token_hex(8)), "at": time.time(), "body": body, "count": len(labels),
+                "title": first[:120], "error": "", "held": False, "confirmed": False}
+        with self.state_lock:
+            st = self.state()
+            if len(st["labels"]) >= LABELS_MAX:
+                raise ToolError("Too many labels wait for the lab's server already: sync, or remove some from the queue.")
+            st["labels"].append(item)
+            self.save(st)
+        return "The lab's server can't be reached now: the labels wait in the queue and are printed at the next sync."
+
+    def _labels_step(self, phase: str, c, _client) -> None:
+        if phase != "push":
+            return
+        now = time.time()
+        for item in list(self.state()["labels"]):
+            if item.get("held") or item.get("error"):
+                continue  # waits for the person: print anyway, or remove
+            if now - float(item.get("at") or 0) > LABEL_STALE and not item.get("confirmed"):
+                self._label_set(item["id"], held=True)
+                continue
+            try:
+                self._call(c, "POST", "/labels", json={**item["body"], "id": item["id"]})
+            except ToolError as e:  # no printer, the tape… : the person decides (try again, or remove)
+                self._label_set(item["id"], error=str(e))
+                continue
+            self._label_drop(item["id"])
+
+    def _label_set(self, lid: str, **changes) -> None:
+        with self.state_lock:
+            st = self.state()
+            for item in st["labels"]:
+                if item.get("id") == lid:
+                    item.update(changes)
+            self.save(st)
+
+    def _label_drop(self, lid: str) -> bool:
+        with self.state_lock:
+            st = self.state()
+            before = len(st["labels"])
+            st["labels"] = [i for i in st["labels"] if i.get("id") != lid]
+            self.save(st)
+            return len(st["labels"]) < before
+
+    def label_action(self, lid: str, action: str) -> None:
+        """``print``: a held or failed print goes out at the next sync (at once when the server is reachable);
+        ``remove``: it never prints."""
+        if not any(i.get("id") == lid for i in self.state()["labels"]):
+            raise ToolError("No such labels in the queue.")
+        if action == "remove":
+            self._label_drop(lid)
+        elif action == "print":
+            self._label_set(lid, held=False, error="", confirmed=True)
+            self.wake()
+        else:
+            raise ToolError("Choose print or remove.")
+
+    # ---- what waits to be sent ----
+    def queue(self) -> list[dict]:
+        """Everything on this client that waits for the lab's server, oldest first: ``run`` (a job kept for the server
+        to run; ``state`` ``waiting`` until sent, then ``on_server``), ``sync`` (a finished job not yet received),
+        ``label`` (labels for the lab's printer: ``waiting``, ``held`` when older than :data:`LABEL_STALE`, or
+        ``failed``), ``change`` (a module's change, e.g. a reagent edit)."""
+        st = self.state()
+        out: list[dict] = []
+        for j in self.waiting():
+            out.append({"kind": "run", "id": j.id, "tool_id": j.tool_id, "tool_name": j.tool_name, "title": j.title, "at": j.created,
+                        "state": "on_server" if j.id in st["remote"] else "waiting", "message": j.saved_message or ""})
+        for j in self.pending():
+            out.append({"kind": "sync", "id": j.id, "tool_id": j.tool_id, "tool_name": j.tool_name, "title": j.title, "at": j.finished or j.created,
+                        "state": "waiting", "message": ""})
+        for i in st["labels"]:
+            out.append({"kind": "label", "id": i.get("id", ""), "title": i.get("title", ""), "count": i.get("count", 0),
+                        "at": i.get("at", 0), "message": i.get("error", ""),
+                        "state": "failed" if i.get("error") else "held" if i.get("held") else "waiting"})
+        for mid, spec, service in self.modules.sync_specs() if self.modules is not None else []:
+            if spec.pending_ops is None:
+                continue
+            for op in spec.pending_ops(service) or []:
+                out.append({"kind": "change", "module": mid, "id": str(op.get("id") or ""), "title": str(op.get("title") or ""),
+                            "at": op.get("at") or 0, "state": "waiting", "message": ""})
+        return sorted(out, key=lambda e: float(e.get("at") or 0))
 
     def lab_jobs(self, scope: str = "mine", limit: int = 200) -> list[dict]:
         """The person's (or the lab's) jobs on the server, while it is reachable (C1: the list, no files)."""

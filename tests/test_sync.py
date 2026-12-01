@@ -449,3 +449,86 @@ def test_a_computer_cant_pair_before_the_server_is_set_up(computer, server, clie
     with pytest.raises(Exception, match="isn't set up yet"):
         computer.pair("testserver", "Ola", "", "Ola's MacBook", "macOS")
     assert not computer.paired and server.sync_svc.devices.list() == []
+
+
+def test_labels_wait_in_the_queue_while_the_server_cant_be_reached(computer, server, client, monkeypatch):
+    """Labels from a computer that can't reach the server wait in its queue, print at the next sync (once, even when
+    sent twice), wait for the person when kept too long, and can be removed (C3)."""
+    from mister_plis.sync import client as sync_client
+
+    printed: list[dict] = []
+    monkeypatch.setattr(server.sync_svc, "print_labels", lambda body: printed.append(body) or "Printed 1 label.")
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    real = computer.connect
+    body = {"labels": [{"name": "Tris 1 M"}], "options": {"tape_mm": 12}}
+
+    assert computer.print_labels(body) == "Printed 1 label." and len(printed) == 1  # reachable: at once
+
+    computer.connect = lambda address, token: real("http://nowhere:1", token)  # the network is gone
+    assert "wait in the queue" in computer.print_labels(body)
+    assert "wait in the queue" in computer.print_labels({"labels": [{"name": "NaCl"}, {"name": "NaCl"}]})
+    q = computer.queue()
+    assert [(i["kind"], i["count"], i["title"], i["state"]) for i in q] == [("label", 1, "Tris 1 M", "waiting"),
+                                                                              ("label", 2, "NaCl", "waiting")]
+    assert computer.status()["labels"] == 2 and computer.status()["queued"] == 2
+    assert len(printed) == 1
+
+    computer.label_action(q[1]["id"], "remove")
+    with pytest.raises(sync_client.ToolError):
+        computer.label_action(q[1]["id"], "print")
+    computer.connect = real
+    assert computer.sync_once()["ok"]
+    assert len(printed) == 2 and printed[1]["labels"] == [{"name": "Tris 1 M"}] and printed[1]["id"] == q[0]["id"]
+    assert computer.queue() == []
+
+    # the answer was lost: the same print sent again isn't printed twice
+    r = client.post("/api/sync/v1/labels", json={**printed[1]},
+                    headers={"Authorization": f"Bearer {computer._token()}"})
+    assert r.status_code == 200 and r.json()["duplicate"] and len(printed) == 2
+
+    # kept longer than half a day: held until the person says print anyway
+    computer.queue_labels({"labels": [{"name": "Old"}], "id": "old1"})
+    computer._label_set("old1", at=time.time() - sync_client.LABEL_STALE - 60)
+    computer.sync_once()
+    assert [i["state"] for i in computer.queue()] == ["held"] and len(printed) == 2
+    computer.label_action("old1", "print")
+    computer.sync_once()
+    assert computer.queue() == [] and len(printed) == 3
+
+
+def test_a_label_the_server_cant_print_waits_for_the_person(computer, server, client, monkeypatch):
+    from mister_plis.errors import ToolError
+
+    def broken(body):
+        raise ToolError("No label printer is set up.")
+
+    monkeypatch.setattr(server.sync_svc, "print_labels", broken)
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    computer.queue_labels({"labels": [{"name": "EDTA"}], "id": "e1"})
+    computer.sync_once()
+    [item] = computer.queue()
+    assert item["state"] == "failed" and "printer" in item["message"]
+    computer.sync_once()  # not tried again by itself
+    assert computer.queue()[0]["state"] == "failed"
+    monkeypatch.setattr(server, "sync_client", computer)
+    r = client.post("/api/client/queue/label", json={"id": "e1", "action": "remove"})
+    assert r.status_code == 200 and r.json()["items"] == []
+
+
+def test_the_queue_lists_jobs_to_run_and_to_send(computer, server, client, monkeypatch):
+    """/api/client/queue: what waits for the server, oldest first — a job to send, a job kept for the server to run."""
+    from mister_plis.registry import registry
+
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    done = run_on(computer.jobs)
+    tool = registry.get("toy-table")
+    up = computer.jobs.uploads.save("run1.csv", io.BytesIO(CSV.encode()))
+    rows = tool.suggesters["samples"]([up], {})
+    waiting = computer.jobs.submit(tool, {"files": [up.id], "samples": rows}, prefs={"name": "Ola"}, keyword="later",
+                                   start=False)
+    monkeypatch.setattr(server, "sync_client", computer)
+    items = client.get("/api/client/queue").json()["items"]
+    kinds = {(i["kind"], i["id"], i["state"]) for i in items}
+    assert kinds == {("sync", done.id, "waiting"), ("run", waiting.id, "waiting")}
+    assert client.get("/api/client/status").json()["queued"] == 2
+    assert client.post("/api/client/queue/label", json={"id": "nope", "action": "print"}).status_code == 422

@@ -126,6 +126,32 @@ class Incoming:
                 pass
 
 
+class Printed:
+    """The ids of the label prints clients sent (``<data>/sync/labels-printed.json``, the newest :attr:`KEEP`), so a
+    print sent again after a lost answer isn't printed twice."""
+
+    KEEP = 2000
+
+    def __init__(self, file: Path):
+        self.file = file
+        self.lock = threading.Lock()
+
+    def _ids(self) -> list[str]:
+        try:
+            ids = json.loads(self.file.read_text(encoding="utf-8")).get("ids")
+        except (OSError, ValueError, AttributeError):
+            return []
+        return [str(i) for i in ids] if isinstance(ids, list) else []
+
+    def has(self, lid: str) -> bool:
+        return lid in self._ids()
+
+    def add(self, lid: str) -> None:
+        ids = [i for i in self._ids() if i != lid] + [lid]
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        write_json(self.file, {"format": 1, "ids": ids[-self.KEEP:]})
+
+
 def person_of(request: Request) -> access.Person:
     return access.current(request)
 
@@ -136,6 +162,7 @@ def setup(svc: SimpleNamespace) -> SimpleNamespace:
     svc.devices = Devices(svc.settings.secrets_path)
     svc.journal = Journal(svc.settings.data_path)
     svc.incoming = Incoming(svc.settings.data_path / "sync" / "incoming")
+    svc.printed = Printed(svc.settings.data_path / "sync" / "labels-printed.json")
     svc.jobs.store.on_save = lambda rec: svc.journal.add("job", str(rec.get("id") or ""), str(rec.get("account") or ""),
                                                         str(rec.get("user") or ""))
     access.lookup_device = svc.devices.lookup
@@ -387,10 +414,18 @@ def register(app, svc: SimpleNamespace) -> None:
     # ---- labels a client asks the lab's printer for (C3) ----
     @app.post(f"{PREFIX}/labels", dependencies=SYNC)
     def labels(body: dict = Body(default={})):
-        try:
-            return {"message": svc.print_labels(body)}
-        except ToolError as e:
-            raise HTTPException(422, tr(str(e))) from None
+        # a print the client kept in its queue carries an id: sent again (the answer was lost), it isn't printed twice
+        lid = str(body.get("id") or "")[:64]
+        with svc.printed.lock:
+            if lid and svc.printed.has(lid):
+                return {"message": tr("Printed already."), "duplicate": True}
+            try:
+                message = svc.print_labels(body)
+            except ToolError as e:
+                raise HTTPException(422, tr(str(e))) from None
+            if lid:
+                svc.printed.add(lid)
+        return {"message": message}
 
     # ---- the modules' data (Module.sync, §4.5) ----
     def spec_of(mid: str):

@@ -1185,6 +1185,7 @@ details.setup-group > summary .muted { font-size: 13px; }
 .sync-job { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 0;
             border-top: 1px solid var(--line); }
 .sync-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-queued.needs-you .muted { color: var(--warn, #b45309); }
 .where-row { padding: 6px 20px; }
 .sync-conflict { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
 .device-row { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 20px; border-top: 1px solid var(--line); }

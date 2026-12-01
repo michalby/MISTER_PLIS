@@ -370,7 +370,10 @@ in its repository (setup, update and rollback against a local copy of the code).
   server* page lists the servers that answer `hello` with that id (mister_plis/discovery.py). Elsewhere (a VPN,
   Tailscale, another network) the person types the address once.
 - *Go back to the previous version* is automatic only (a new version that doesn't start); there is no menu item.
-- Labels from a client that can't reach the server are refused, not queued (a print an hour later would surprise).
+- Labels from a client that can't reach the server wait in its queue (from 0.30.0; before, they were refused) and
+  print at the next sync; kept longer than 12 hours, they wait for the person's *Print* (a late print surprises). Each
+  queued print has an id, and the server prints an id once (`<data>/sync/labels-printed.json`). The *Lab server* page
+  lists the whole queue: jobs to run on the server, jobs to send, labels, the modules' changes (`GET /api/client/queue`).
 
 **Built after the first version:** a client's changes made *during* a sync stay in sight (put again on the server's new
 copy until the server has them); the client app notifies when jobs that ran on the server have come back.

@@ -27,6 +27,12 @@
   </div>
 </section>
 
+<section class="panel" id="sync-queue" hidden>
+  <div class="panel-head"><h2>{{ icon("clock", 18) }} {{ _("Waiting for the lab's server") }}</h2><span class="muted" id="queue-count"></span></div>
+  <p class="panel-text">{{ _("Jobs to run on the server, jobs to send, labels to print and changes to send: they go at the next sync, oldest first.") }}</p>
+  <div id="queue-list"></div>
+</section>
+
 <section class="panel" id="sync-conflicts" hidden>
   <div class="panel-head"><h2>{{ icon("alert", 18) }} {{ _("Changed on the server meanwhile") }}</h2></div>
   <p class="panel-text">{{ _("Someone changed the same thing on the lab's server while this computer was away. The server's value is shown here now; choose which one stays.") }}</p>

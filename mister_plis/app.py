@@ -1054,6 +1054,26 @@ def api_client_resolve(body: dict = Body(default={})):
     return {"conflicts": _client().conflicts()}
 
 
+@app.get("/api/client/queue")
+def api_client_queue():
+    """What waits on this client for the lab's server: jobs to run there, jobs to send, labels to print, changes."""
+    items = _client().queue()
+    for i in items:
+        i["message"] = tr(i.get("message") or "")
+    return {"items": items}
+
+
+@app.post("/api/client/queue/label", dependencies=WORK)
+def api_client_queue_label(body: dict = Body(default={})):
+    """Print queued labels anyway (held because they waited long, or failed), or remove them from the queue."""
+    client = _client()
+    try:
+        client.label_action(str(body.get("id") or ""), str(body.get("action") or ""))
+    except ToolError as e:
+        return JSONResponse({"error": tr(str(e))}, status_code=422)
+    return {"items": client.queue(), "status": client.status()}
+
+
 @app.post("/api/client/pin", dependencies=WORK)
 def api_client_pin(body: dict = Body(default={})):
     """Keep a job on this client whatever its age (or stop keeping it)."""
