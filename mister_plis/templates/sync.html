@@ -8,10 +8,14 @@
 <div class="sync-page">
 <header class="page-head">
   <h1>{{ _("The lab's server") }}</h1>
+  {% if not sync.paired %}
+  <p class="lede">{{ _("Sign in with your account on the lab's server to start. After that this computer works on its own too, with or without a network.") }}</p>
+  {% else %}
   <p class="lede">{{ _("This computer runs the tools on its own, with or without a network. Whenever it reaches the lab's server, it sends the jobs it ran and brings yours from the server; tools that need the server run there.") }}</p>
+  {% endif %}
 </header>
 
-<section class="panel" id="sync-status">
+<section class="panel" id="sync-status"{% if not sync.paired %} hidden{% endif %}>
   <div class="panel-head"><h2>{{ icon("sync", 18) }} {{ _("Sync") }}</h2><span class="muted" id="sync-when"></span></div>
   <div class="sync-body">
     <p id="sync-line" class="sync-line"></p>
@@ -46,7 +50,7 @@
   </form>
 </section>
 
-<section class="panel" id="sync-keep">
+<section class="panel" id="sync-keep"{% if not sync.paired %} hidden{% endif %}>
   <div class="panel-head"><h2>{{ icon("folder", 18) }} {{ _("What this computer keeps") }}</h2></div>
   <p class="panel-text">{{ _("Your newest jobs stay here; older ones stay on the lab's server (and in its backup), and come back when you open them. A job not yet sent, or one you pin, always stays.") }}</p>
   <form class="sync-form" id="keep-form">

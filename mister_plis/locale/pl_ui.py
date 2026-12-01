@@ -27,6 +27,8 @@ UI: dict[str, str] = {
     "Found on this network": "Znalezione w tej sieci",
     "Use this one": "Użyj tego",
     "Fill in: {field}": "Uzupełnij: {field}",
+    "Sign in with your account on the lab's server to start. After that this computer works on its own too, with or without a network.":
+        "Zaloguj się swoim kontem na serwerze laboratorium, aby zacząć. Potem ten komputer działa też samodzielnie, z siecią lub bez.",
     "The lab's settings — tools, folders, people, updates — are on the lab's server, and this computer follows them at each sync. Only this computer's own settings are here.":
         "Ustawienia laboratorium — narzędzia, foldery, osoby, aktualizacje — są na serwerze laboratorium, a ten komputer stosuje je przy każdej synchronizacji. Tutaj są tylko ustawienia tego komputera.",
     "Open the lab's settings": "Otwórz ustawienia laboratorium",

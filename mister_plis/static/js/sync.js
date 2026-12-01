@@ -139,7 +139,9 @@
     const btn = ev.target.querySelector("button");
     btn.disabled = true;
     try {
+      const first = $("#sync-status").hidden;  // the first sign-in: on to the tools
       show(await api("/api/client/pair", { json: Object.fromEntries(f.entries()) }));
+      if (first) { location.href = "/"; return; }
       MP.toast(MP.t("Connected."));
       listJobs();
     } catch (e) { MP.toast(e.message, 5000); }

@@ -418,3 +418,19 @@ def test_a_module_whose_revision_names_polish_folders_reaches_the_computer(compu
     assert r["ok"], r
     assert got == {"rev": rev, "data": b"data"} and computer.state()["modules"] == {"notes": rev}
     assert computer.state()["server"]["version"]  # what the server runs is known (the app follows it)
+
+
+def test_a_computer_shows_only_the_sign_in_until_it_is_paired(computer, server, client, monkeypatch):
+    """The first run of the app: every page leads to the Lab server page, which asks only to sign in; once paired, the
+    pages are there (and stay, offline too)."""
+    monkeypatch.setattr(server, "sync_client", computer)
+    for page in ("/", "/jobs", "/settings"):
+        r = client.get(page, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/sync", page
+    sync = client.get("/sync").text
+    assert "Sign in with your account on the lab" in sync and 'id="sync-status" hidden' in sync
+    assert client.get("/api/version").status_code == 200 and client.get("/static/css/app.css").status_code == 200
+    computer.pair("testserver", "Ola", "", "Ola's MacBook", "macOS")
+    assert client.get("/", follow_redirects=False).status_code == 200
+    assert 'id="sync-status" hidden' not in client.get("/sync").text
+    computer.unpair()

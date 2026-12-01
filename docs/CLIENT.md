@@ -37,6 +37,11 @@ sources (they come from the lab's server), never runs git (mister_plis/gitutil.r
 
 A request without the secret (another program, another user of the computer) gets 403.
 
+## Signing in first
+
+Until a client is paired, every page (a GET outside `/api/`, `/static/`…) is redirected to `/sync`, which shows only
+the sign-in; after the first pairing the window goes to `/`.
+
 ## Finding the server
 
 The server announces `_mister-plis._tcp` on its local network (mDNS), with `id` (its instance id) and `v` (its

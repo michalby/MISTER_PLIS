@@ -235,6 +235,17 @@ LAUNCH_COOKIE = "mp_launch"
 
 
 @app.middleware("http")
+async def client_paired_first(request: Request, call_next):
+    """On a client: nothing but the Lab server page until the person has signed in to the lab's server (paired), so
+    every job is theirs from the first one; afterwards the client works offline too."""
+    path = request.url.path
+    if (sync_client is not None and request.method == "GET" and path != "/sync" and not path.startswith(NOT_LED_TO_SETUP)
+            and not sync_client.paired):
+        return RedirectResponse("/sync", status_code=303)
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def client_person(request: Request, call_next):
     """On a client (role = "client"): the person is the one the client was paired as (their name on every job)."""
     if sync_client is None:

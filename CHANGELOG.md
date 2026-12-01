@@ -4,6 +4,12 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.29.0 — 2026-12-01
+
+- **The MISTER PLIS app starts with signing in.** Until a computer is paired with the lab's server, every page leads to
+  the *Lab server* page, which asks only for the person's account; after that the tools are there, offline too. Every
+  job on a computer is its person's from the first one.
+
 ## 0.28.3 — 2026-12-01
 
 - **The MISTER PLIS app syncs with a lab whose notebook folders have Polish names.** The notebook's version names its
