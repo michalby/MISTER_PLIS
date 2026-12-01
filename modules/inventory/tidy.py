@@ -32,7 +32,8 @@ both agents can be changed on the Settings page (``prompt_a``, ``prompt_b``; "" 
 docs/TIDY_AGENTS.md.
 
 Kept in ``<data>/modules/inventory/tidy/``: ``settings.json``, ``last_run.json`` (the newest run with its proposals),
-``runs.json`` (a short summary of the last 60 runs), ``web_tasks.json`` (B's tasks) and ``pubchem.json`` (a cache).
+``model_log.json`` (what the model answered in that run, and its reasoning), ``runs.json`` (a short summary of the
+last 60 runs), ``web_tasks.json`` (B's tasks) and ``pubchem.json`` (a cache).
 """
 
 from __future__ import annotations
@@ -66,6 +67,7 @@ CARRIED = {"note", "review", "web"}  # waiting proposals a new run keeps (the ot
 AUTO = {"none": set(), "checks": {"format", "spelling"}, "all": {"format", "spelling", "pubchem", "review", "note"}}
 MAX_PROBLEMS = 300
 KEEP_RUNS = 60
+MAX_THINKING = 20000  # characters of a model's reasoning kept in the run's model log
 NUM_CTX = 32768  # the most context asked for; each call asks only for what its prompt needs (Ollama.context)
 MIN_CTX = 8192
 KEEP_ALIVE = "10m"  # the model stays loaded between the calls of one run; unloaded when the run ends
@@ -136,7 +138,9 @@ class Ollama:
                 pass
 
     def chat(self, model: str, messages: list[dict], schema: dict, timeout: float = 900) -> dict:
-        """One answer, as JSON following ``schema`` (Ollama's structured outputs)."""
+        """One answer, as JSON following ``schema`` (Ollama's structured outputs). The answer as the model wrote it,
+        and its reasoning when it thought, stay in ``self.last`` for the run's model log."""
+        self.last = {}
         body = {"model": model, "messages": messages, "format": schema, "stream": False, "keep_alive": KEEP_ALIVE, "think": self.think,
                 "options": {"temperature": 0, "num_ctx": self.context(messages)}}
         try:
@@ -147,6 +151,7 @@ class Ollama:
             body.pop("think")  # a model that can't think at all refuses even "think": false
             r = self._call("/api/chat", body, timeout=timeout)
         content = (r.get("message") or {}).get("content") or ""
+        self.last = {"content": content, "thinking": (r.get("message") or {}).get("thinking") or ""}
         try:
             out = json.loads(content)
         except ValueError:
@@ -199,7 +204,8 @@ A producer the reagent doesn't have yet goes into its NEXT FREE SLOT (shown in t
 whatever the note says (container_size, container_unit, containers_count, catalog_no). Never overwrite a slot that
 holds another producer.
 If the note asks for facts only the web can give (hazards, a product page, a catalogue number's details, storage
-conditions), add a web task: the label_no, what to find ("ask", in English), and the columns to fill.
+conditions), add a web task: the label_no, what to find ("ask", in English), and the columns to fill. A note that
+only asks for such facts is CLEAR: answer "clear": true, no changes, and the web task(s); the web agent finds them.
 
 JOB 2 — A RECENT EDIT. Someone changed a reagent; you see the old and new values. Look for OBVIOUS mistakes only: a
 value typed into the wrong column, a producer spelled unlike everywhere else in the list, a unit or number that
@@ -213,8 +219,10 @@ Rules for both:
   allowed values only; lists separated by ";" with no spaces. An empty string empties the cell.
 - Change only what the note (or the mistake) calls for. Don't tidy other cells.
 - DON'T GUESS. If a note is ambiguous, names a reagent you can't find for sure, needs a new reagent, or you're
-  unsure which slot is meant: answer "clear": false, no changes, and in "question" say what is unclear, in the
-  language of the note.
+  unsure which slot is meant: answer "clear": false, no changes, no web tasks, and in "question" ask the person what
+  is unclear, in the language of the note. A similar-looking name is not the same reagent (2,4-D is not
+  2,4-dinitrophenol); if the note's reagent isn't in the list, say so ("There is no 2,4-D in the inventory: which
+  reagent is meant, or should it be added?").
 - The lab keeps its consumables (pipette tips, membranes, blotting paper, coverslips, vials, gloves…) in a separate
   list you can't change. If a note says anything about consumables, even next to reagents, answer "clear": false,
   no changes, and in "question" say that the part about consumables is for a person.
@@ -339,6 +347,11 @@ class Tidy:
                 self.inv.last_error = f"Tidy-up: {e}"
 
     # ---- what the page shows -------------------------------------------------------------------------
+    def model_log(self) -> dict:
+        """What the model answered in the newest run: {"id": the run, "calls": [...]} (see ``_ask``)."""
+        r = _read_json(self.root / "model_log.json")
+        return r if isinstance(r, dict) and isinstance(r.get("calls"), list) else {"id": "", "calls": []}
+
     def last(self) -> dict | None:
         r = _read_json(self.root / "last_run.json")
         return r if isinstance(r, dict) else None
@@ -382,6 +395,7 @@ class Tidy:
                "trigger": trigger, "by": _line(user, 60), "model": st["model"] if self.ollama.enabled else "", "apply": st["apply"],
                "ok": False, "steps": [], "proposals": [], "problems": [], "unclear": [], "web": {"read": [], "settled": [], "errors": [], "file": ""}}
         self.progress = {"started": rec["started"], "step": "starting", "by": rec["by"]}
+        self.model_calls: list[dict] = []
         self.deadline = self._deadline(st, trigger)
         if hasattr(self.ollama, "think"):
             self.ollama.think = st["think"]
@@ -393,7 +407,9 @@ class Tidy:
             if rec["model"] and hasattr(self.ollama, "unload"):  # the model's memory back to the computer at once
                 self.ollama.unload(rec["model"])
             rec["finished"] = round(_now())
+            rec["model_calls"] = len(self.model_calls)
             self._save_run(rec)
+            _write_json(self.root / "model_log.json", {"id": rec["id"], "calls": self.model_calls})
             self.progress = None
             self._run_lock.release()
         return rec
@@ -413,6 +429,29 @@ class Tidy:
 
     def _late(self) -> bool:
         return getattr(self, "deadline", None) is not None and _now() >= self.deadline
+
+    def _ask(self, model: str, messages: list[dict], schema: dict, kind: str, ref: str, text: str = "") -> dict:
+        """One call to the model, kept in the run's model log: what it was about (``kind`` note|edit, ``ref`` the
+        note's id or the label_no, ``text`` the note or the reagent's name), which try, how long it took, its answer
+        (or the error, with what it wrote), its reasoning when it thought, and, on a second try, what it was told."""
+        log = getattr(self, "model_calls", None)
+        t0 = time.monotonic()
+        entry = {"kind": kind, "ref": ref, "text": _line(text, 300),
+                 "attempt": 1 + sum(1 for c in log or [] if c["kind"] == kind and c["ref"] == ref),
+                 "feedback": messages[-1]["content"][:2000] if len(messages) > 2 else "", "answer": None, "error": ""}
+        try:
+            out = self.ollama.chat(model, messages, schema)
+            entry["answer"] = out
+            return out
+        except ToolError as e:
+            entry["error"] = str(e)[:2000]
+            raise
+        finally:
+            last = getattr(self.ollama, "last", None) or {}
+            entry["seconds"] = round(time.monotonic() - t0, 1)
+            entry["thinking"] = str(last.get("thinking") or "")[:MAX_THINKING]
+            if log is not None:
+                log.append(entry)
 
     def _step(self, rec: dict, name: str, ok: bool = True, output: str = "") -> None:
         rec["steps"].append({"name": name, "ok": ok, "output": output})
@@ -726,7 +765,7 @@ class Tidy:
                 "The reagent now, every filled cell:", json.dumps(shown, ensure_ascii=False, default=str), ""]
         messages = [{"role": "system", "content": self._rules()}, {"role": "user", "content": "\n".join(task) + "\n" + self._inventory_text()}]
         for attempt in (1, 2):
-            out = self.ollama.chat(model, messages, REVIEW_SCHEMA)
+            out = self._ask(model, messages, REVIEW_SCHEMA, "edit", rid, self._name(row))
             if out.get("ok", True) is True:
                 return "fine", None
             changes, bases, errors = self._check_changes(out.get("changes") or [], only=rid)
@@ -873,7 +912,7 @@ class Tidy:
         messages = [{"role": "system", "content": self._rules()}, {"role": "user", "content": self._context(note)}]
         errors: list[str] = []
         for attempt in (1, 2):
-            out = self.ollama.chat(model, messages, NOTE_SCHEMA)
+            out = self._ask(model, messages, NOTE_SCHEMA, "note", note["id"], note.get("text", ""))
             tasks = self._web_asks(note, out.get("web_tasks"))
             if not out.get("clear", False):
                 return "unclear", _line(out.get("question") or "The model found the note unclear.", 1000), []
@@ -883,10 +922,13 @@ class Tidy:
                 rids = list(dict.fromkeys(c["label_no"] for c in changes))
                 where = ", ".join(f"label_no {r} {next(c['name'] for c in changes if c['label_no'] == r)}" for r in rids[:3])
                 return "note", self._proposal("note", f"{where}: {summary}", summary, changes, bases, note), tasks
+            if not errors and not tasks and out.get("web_tasks"):
+                errors = ["the web tasks name no reagent in the list, or no column that exists — use a listed label_no and its columns"]
             if not errors and tasks:
                 return "web", "Asked the web agent: " + "; ".join(f"label_no {t['label_no']}: {t['ask']}" for t in tasks)[:1500], tasks
             if not errors:
-                errors = ["no changes — if nothing in the inventory should change, answer clear: false and say why"]
+                errors = ["no changes and no web task — if the note only asks for facts from the web, answer clear: true with "
+                          "web_tasks; if nothing in the inventory should change, answer clear: false and ask the person why"]
             if attempt == 1:
                 messages += [{"role": "assistant", "content": json.dumps(out, ensure_ascii=False)},
                              {"role": "user", "content": "These changes can't be made:\n- " + "\n- ".join(errors[:20])

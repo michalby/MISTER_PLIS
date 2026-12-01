@@ -29,7 +29,11 @@ On the schedule, or **Run now** (Settings → Reagents & consumables):
 7. **Notes from the lab** (the model) — as before, and now:
    - a producer may be put into an **empty producer slot** ("three 1 L bottles from Roth" when Roth isn't one of
      the reagent's producers yet): name, size, unit and count in the first empty slot;
-   - a note that needs facts from the web ("check the hazards of the Duchefa 2,4-D") becomes a **task for B**.
+   - a note that needs facts from the web ("check the hazards of the Duchefa agar") becomes a **task for B**. Such a
+     note is *clear* with no changes (0.34.0: the instructions say so; before, the model mostly called it unclear
+     and its task was dropped). A web task naming a reagent that isn't in the list is sent back for a second try;
+     a note naming a reagent that isn't in the inventory gets a question ("There is no 2,4-D in the inventory…"),
+     never a similar-looking one.
 8. **Answers from B** (no model, `webtasks.py`): each new file in `agent-results/` is read; every value is checked
    like an edit and must belong to an open task and to one of the columns that task allows, with a source link.
    Each answered task becomes a proposal that **always waits for a person**, whatever "applied by itself" says:
@@ -112,6 +116,10 @@ On a copy of the lab's inventory (167 reagents), with four notes and three edits
 
 For the lab: a 30B-class model (qwen3:32b) on the Mac Studio, thinking on, at night. Notes are how people will
 mostly keep the inventory up to date ("add another two bottles of acetone"), so they matter most.
+
+**What the model said** (Settings → Reagents & consumables → Tidy-up, after the run's steps): every answer of the
+newest run, with the note or reagent it was about, how long it took, what it was told before a second try, and its
+reasoning when thinking is on (`tidy/model_log.json`). The place to see why a note ended up unclear.
 
 ## 7. Left to do
 

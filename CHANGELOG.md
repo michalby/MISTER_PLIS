@@ -4,6 +4,16 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.34.0 — 2026-12-01
+
+- **See what the tidy-up's model said.** Settings → Reagents & consumables → Tidy-up → *What the model said*: each
+  answer of the last run, what it was about, how long it took, what it was told before a second try, and its
+  reasoning when thinking is on.
+- **A note that only needs the web becomes a task for the web agent.** The local model was told to call such a note
+  unclear, so "check the hazards of the Duchefa agar" waited for a person instead of reaching the web agent. A web
+  task for a reagent that isn't in the list now gets a second try, and a note about a reagent the inventory doesn't
+  have is asked about instead of matched to a similar name.
+
 ## 0.33.0 — 2026-12-01
 
 - **The reagents' tidy-up does more, with two agents.** The local model (Ollama) now also checks recent edits for

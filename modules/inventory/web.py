@@ -250,6 +250,11 @@ def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = N
         async def api_tidy_status():
             return _tidy_tr(await asyncio.to_thread(tidy.status))
 
+        @app.get("/api/reagents/tidy/model-log")
+        async def api_tidy_model_log():
+            """What the model answered in the newest run, and its reasoning (tidy.model_log)."""
+            return await asyncio.to_thread(tidy.model_log)
+
         @app.post("/api/reagents/tidy/settings", dependencies=SETTINGS)
         def api_tidy_settings(request: Request, body: dict = Body(default={})):
             changes = {k: body[k] for k in ("model", "schedule", "at", "until", "apply", "pubchem", "web_tasks", "think", "prompt_a", "prompt_b") if k in body}

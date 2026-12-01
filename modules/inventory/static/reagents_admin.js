@@ -179,6 +179,29 @@
   let tidyTimer = null;
   const colName = (c) => (MP.prefs.lang === "pl" ? c.label_pl : c.label) || c.label || c.column;
   const show = (v) => (v === null || v === undefined || v === "" ? el("span", { class: "muted" }, MP.t("empty")) : typeof v === "boolean" ? (v ? MP.t("yes") : MP.t("no")) : String(v));
+  // what the model answered in the last run, and its reasoning: asked for only when opened (it can be long)
+  const modelLog = (last) => {
+    const body = el("div", {}, el("div", { class: "muted" }, MP.t("Loading…")));
+    const details = el("details", { class: "rg-tidy-more" },
+      el("summary", {}, MP.tn(last.model_calls, "What the model said ({n} answer)", "What the model said ({n} answers)")), body);
+    details.addEventListener("toggle", async () => {
+      if (!details.open || details.dataset.loaded) return;
+      details.dataset.loaded = "1";
+      let log;
+      try { log = await api("/api/reagents/tidy/model-log"); } catch (err) { put(body, errorBox(err)); return; }
+      if (log.id !== last.id) { put(body, el("p", { class: "muted" }, MP.t("The model's answers of this run are no longer kept."))); return; }
+      put(body, log.calls.map((c) => el("div", { class: "rg-tidy-card" },
+        el("div", { class: "muted small" }, c.kind === "note" ? MP.t("Note") : MP.t("Recent edit"), " ",
+          c.kind === "edit" ? el("a", { href: `/reagents/${encodeURIComponent(c.ref)}` }, `#${c.ref}`) : null,
+          c.attempt > 1 ? ` · ${MP.t("second try")}` : "", ` · ${c.seconds} s`),
+        c.text ? el("blockquote", { class: "rg-tidy-note" }, c.text) : null,
+        c.feedback ? el("details", {}, el("summary", {}, MP.t("What it was told before this try")), el("pre", { class: "sync-log" }, c.feedback)) : null,
+        c.thinking ? el("details", {}, el("summary", {}, MP.t("Its reasoning")), el("pre", { class: "sync-log" }, c.thinking)) : null,
+        c.error ? el("div", { class: "alert alert-error" }, MP.icon("alert", 16), el("span", {}, c.error))
+          : el("pre", { class: "sync-log" }, JSON.stringify(c.answer, null, 2)))));
+    });
+    return details;
+  };
   async function tidyPanel(d) {
     const box = $("#rg-tidy");
     if (!d) { try { d = await api("/api/reagents/tidy"); } catch (err) { put(box, errorBox(err)); return; } }
@@ -312,6 +335,7 @@
             el("td", {}, el("a", { href: `/reagents/${encodeURIComponent(x.label_no)}` }, `#${x.label_no}`), " ", x.name), el("td", {}, colName(x)),
             el("td", { class: "old" }, show(x.value)), el("td", { class: "muted small" }, x.problem)))))) : null,
         done.length ? el("details", { class: "rg-tidy-more" }, el("summary", {}, MP.tn(done.length, "{n} proposal dealt with", "{n} proposals dealt with")), done.map(card)) : null,
+        last.model_calls ? modelLog(last) : null,
         el("details", { class: "rg-tidy-more" }, el("summary", {}, MP.t("What the last run did")),
           el("div", { class: "sync-log" }, last.steps.map((s) => el("div", { class: "step" }, el("div", { class: `step-head ${s.ok ? "ok" : "bad"}` }, MP.icon(s.ok ? "check" : "alert", 14), s.name), s.output ? el("pre", {}, s.output) : null)))))
         : null);

@@ -211,6 +211,10 @@ reagents/
                             (with "kind" for the consistency checks), unclear notes, "web" {read, settled, errors, file}
                             and "head" (the commit the next run compares the workbook with)
         runs.json           summaries of the last 60 runs
+        model_log.json      what the model answered in the newest run (0.34.0): {"id": the run, "calls": [{"kind":
+                            note|edit, "ref" (the note's id or the label_no), "text", "attempt", "feedback" (what it was
+                            told before a second try), "answer" (its JSON) or "error", "thinking" (≤ 20000 characters),
+                            "seconds"}]}; last_run.json gets "model_calls" (how many)
         web_tasks.json      {"version": 1, "tasks": [...], "read": [results files read], "file", "written_at"}: the tasks
                             for the web agent; a task {id "T<YYYYmmdd>-<nn>", kind hazards|identity|product_page|storage|note,
                             label_no, name, ask, columns, known, note, note_text, status open|answered|not_found|unclear|

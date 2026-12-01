@@ -29,8 +29,10 @@ class FakeOllama:
         return ["qwen3:32b"]
 
     def chat(self, model, messages, schema, timeout=900):
-        self.calls.append(messages)
-        return self.answers.pop(0)
+        self.calls.append(list(messages))
+        out = self.answers.pop(0)
+        self.last = {"content": json.dumps(out), "thinking": f"thought {len(self.calls)}"}
+        return out
 
 
 def _edit(inv, rid, **cells):
@@ -142,6 +144,11 @@ def test_unclear_notes_and_a_second_try(inv, tidy):  # noqa: F811
     notes = {i["id"]: i for i in inv.infos()}
     assert notes[a["id"]]["status"] == "new" and "Której butelki" in notes[a["id"]]["agent_note"]
     assert notes[b["id"]]["status"] == "done" and notes[b["id"]]["done_by"] == "Tidy-up (qwen3:32b)"
+    log = tidy.model_log()  # what the model answered, kept for the Settings page
+    assert log["id"] == rec["id"] and rec["model_calls"] == 3
+    assert [(c["ref"], c["attempt"]) for c in log["calls"]] == [(a["id"], 1), (b["id"], 1), (b["id"], 2)]
+    assert "is not one of A, C, G" in log["calls"][2]["feedback"] and log["calls"][0]["feedback"] == ""
+    assert log["calls"][2]["answer"]["changes"][0]["value"] == "G" and log["calls"][2]["thinking"] == "thought 3"
     assert tidy.run()["unclear"] == [] and len(tidy.ollama.calls) == 3  # a note with a question isn't asked again
 
 
@@ -414,9 +421,12 @@ def test_the_web_agent_round_trip(inv, tidy):  # noqa: F811
 def test_a_note_can_ask_the_web_agent(inv, tidy):  # noqa: F811
     n = inv.add_info("sprawdźcie zagrożenia agaru z Duchefy", "Ola", "2")
     tidy.save_settings(model="m", web_tasks=True)
-    tidy.ollama.answers = [{"clear": True, "summary": "", "changes": [], "web_tasks": [
+    tidy.ollama.answers = [{"clear": True, "summary": "", "changes": [], "web_tasks": [  # a reagent not in the list: told, asked again
+        {"label_no": "99", "ask": "GHS hazards of Duchefa agar", "columns": ["ghs07_harmful_irritant"]}]},
+        {"clear": True, "summary": "", "changes": [], "web_tasks": [
         {"label_no": "2", "ask": "GHS hazards of Duchefa agar from its SDS", "columns": ["ghs07_harmful_irritant", "no_such_column", "label_no"]}]}]
     tidy.run()
+    assert "the web tasks name no reagent in the list" in tidy.ollama.calls[1][-1]["content"]
     t = next(t for t in tidy.web.load()["tasks"] if t.get("note"))
     assert t["note"] == n["id"] and t["columns"] == ["ghs07_harmful_irritant"] and t["kind"] == "note"
     text = next((inv.repo / "agent-tasks").glob("*.md")).read_text(encoding="utf-8")
