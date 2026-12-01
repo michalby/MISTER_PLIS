@@ -45,6 +45,15 @@ RUNNING = head_info()  # the code version this process was started with
 STARTED_AT = time.time()
 
 
+def running_commit() -> str:
+    """The commit this server runs, as clients are told (sync hello: a client runs the same). Under ``--reload`` (a
+    development server) the code follows the checkout as it changes, and a commit changes no file to reload on: the
+    checkout's commit now, not the one at start."""
+    if os.environ.get("MISTER_PLIS_DEV_RELOAD") == "1":
+        return head_info()["commit"]
+    return RUNNING.get("commit", "")
+
+
 BRANCH_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
 
 

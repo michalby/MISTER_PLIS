@@ -170,7 +170,7 @@ def register(app, svc: SimpleNamespace) -> None:
         from .. import __version__, labsetup, updater
         from ..formats import READS, WRITES
 
-        return {"sync_api": SYNC_API, "version": __version__, "commit": updater.RUNNING.get("commit", ""),
+        return {"sync_api": SYNC_API, "version": __version__, "commit": updater.running_commit(),
                 "instance_id": labsetup.read_state().get("instance", {}).get("id", ""), "lab_name": svc.backups.lab_name(),
                 "accounts": svc.accounts.any(), "formats": WRITES, "reads": READS, "seq": svc.journal.seq,
                 "names": [*svc.backups.settings().server_names, *svc.settings.server_name_list()]}

@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.28.2 — 2026-12-01
+
+- **A development server (`--reload`) tells the MISTER PLIS app the commit it runs now,** not the one it started with:
+  its code follows the checkout, so after a commit the app kept installing the older version.
+
 ## 0.28.1 — 2026-12-01
 
 - **Running the tests no longer signs people out of a server on the same checkout, nor unpairs its computers.** The

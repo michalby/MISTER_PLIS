@@ -34,3 +34,16 @@ def test_chosen_branch_is_followed(monkeypatch, tmp_path):
 def test_branch_list(client):
     d = client.get("/api/system/branches").json()
     assert {"current", "branches", "fetch_ok"} <= set(d)
+
+
+def test_a_development_server_tells_clients_the_checkout_commit_now(monkeypatch):
+    """Under --reload the code follows the checkout, and a commit changes no file to reload on: clients are told the
+    commit now (sync hello), not the one at start; a server otherwise tells the commit it started with."""
+    from mister_plis import updater
+
+    monkeypatch.setattr(updater, "RUNNING", {**updater.RUNNING, "commit": "a" * 40})
+    monkeypatch.setattr(updater, "head_info", lambda ref="HEAD": {"commit": "b" * 40})
+    monkeypatch.delenv("MISTER_PLIS_DEV_RELOAD", raising=False)
+    assert updater.running_commit() == "a" * 40
+    monkeypatch.setenv("MISTER_PLIS_DEV_RELOAD", "1")
+    assert updater.running_commit() == "b" * 40
