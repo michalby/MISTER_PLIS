@@ -397,3 +397,24 @@ def test_tools_synced_before_the_server_named_its_bundled_ones(computer):
     assert bundled in computer.bundled_tools() and "png_tools" not in computer.bundled_tools()
     computer.update(tool_order=["png_tools"], tool_bundled=[])  # once the server has said, its word holds
     assert computer.bundled_tools() == set()
+
+
+def test_a_module_whose_revision_names_polish_folders_reaches_the_computer(computer, server, monkeypatch):
+    """A revision may name the lab's folders ("Protokoły/Metody"), and an HTTP header is Latin-1 only: the server sends
+    it percent-encoded, the computer gets it back as it was (a 500 at every sync otherwise)."""
+    from types import SimpleNamespace
+
+    from mister_plis.modules import SyncSpec
+
+    rev = "abc123:Protokoły/Metody,Protokoły/Odczynniki"
+    got = {}
+    spec = SyncSpec(revision=lambda s: rev, snapshot=lambda s: (rev, b"data"),
+                    apply_snapshot=lambda s, r, data: got.update(rev=r, data=data))
+    specs = SimpleNamespace(sync_specs=lambda: [("notes", spec, None)])
+    monkeypatch.setattr(server.sync_svc, "modules", specs)
+    computer.modules = specs
+    computer.pair("testserver", "Ola", "", "Ola's MacBook", "macOS")
+    r = computer.sync_once()
+    assert r["ok"], r
+    assert got == {"rev": rev, "data": b"data"} and computer.state()["modules"] == {"notes": rev}
+    assert computer.state()["server"]["version"]  # what the server runs is known (the app follows it)

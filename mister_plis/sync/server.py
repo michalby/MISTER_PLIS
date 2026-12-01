@@ -21,6 +21,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 
 from fastapi import Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -414,7 +415,8 @@ def register(app, svc: SimpleNamespace) -> None:
         if snap is None:
             return {"none": True}
         rev, data = snap
-        return Response(data, media_type="application/gzip", headers={"X-Revision": rev})
+        # a header is Latin-1 only, and a revision may name the lab's folders ("Protokoły/Metody"): percent-encoded
+        return Response(data, media_type="application/gzip", headers={"X-Revision": quote(rev, safe=":,/@;=+")})
 
     @app.post(f"{PREFIX}/modules/{{mid}}/ops", dependencies=SYNC)
     def module_ops(request: Request, mid: str, body: dict = Body(default={})):

@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Callable
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from ..accounts import _write_private
 from ..errors import ToolError
@@ -306,6 +306,9 @@ class SyncClient:
         now = time.time()
         try:
             c, hello = self._open()
+            # what the server runs, at once: the app follows it even when a later step of this sync fails
+            self.update(server={**self.state()["server"], "lab_name": hello.get("lab_name", ""),
+                                "version": hello.get("version", ""), "commit": hello.get("commit", "")})
             try:
                 sent = self._push_jobs(c)
                 for step in self.steps:
@@ -316,9 +319,7 @@ class SyncClient:
             finally:
                 _close(c)
             removed = self.retention()
-            self.update(last_sync=now, last_ok=now, last_error="",
-                        server={**self.state()["server"], "lab_name": hello.get("lab_name", ""),
-                                "version": hello.get("version", ""), "commit": hello.get("commit", "")})
+            self.update(last_sync=now, last_ok=now, last_error="")
             return {"ok": True, "sent": sent, "received": got, "removed": removed}
         except Offline as e:
             self.update(last_sync=now, last_error=f"The lab's server can't be reached: {e}")
@@ -687,7 +688,7 @@ class SyncClient:
                 self._answer(r)
             if r.headers.get("content-type", "").startswith("application/json"):
                 continue  # the same, or nothing there yet
-            rev = r.headers.get("x-revision", "")
+            rev = unquote(r.headers.get("x-revision", ""))  # percent-encoded by the server (a header is Latin-1 only)
             spec.apply_snapshot(service, rev, r.content)
             have[mid] = rev
         self.update(modules=have)

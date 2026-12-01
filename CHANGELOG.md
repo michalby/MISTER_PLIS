@@ -4,6 +4,14 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.28.3 — 2026-12-01
+
+- **The MISTER PLIS app syncs with a lab whose notebook folders have Polish names.** The notebook's version names its
+  folders ("Protokoły/Metody"), and it was sent where only Latin-1 letters may go: every sync ended in "HTTP 500".
+  It is now percent-encoded on the way.
+- **The app learns what the server runs at the start of each sync,** so it follows a server update even when a later
+  step of the sync fails.
+
 ## 0.28.2 — 2026-12-01
 
 - **A development server (`--reload`) tells the MISTER PLIS app the commit it runs now,** not the one it started with:
