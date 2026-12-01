@@ -65,7 +65,7 @@ MISTER_PLIS/
 ├── tests/                    pytest suite (unit + FastAPI TestClient)
 ├── docs/                     ADDING_TOOLS.md (also shown in-app at /guide), DEPLOY_MAC_STUDIO.md
 ├── scripts/                  setup.sh, dev.sh, run.sh, build_app.sh, install/uninstall_service.sh
-├── macos/                    Swift launcher for "MISTER PLIS.app" + icon renderer
+├── macos/                    Swift launcher for "MISTER PLIS Server.app" + icon renderer
 ├── config.example.toml       per-machine settings template (config.toml is gitignored)
 └── requirements*.txt         runtime / dev dependencies (lower bounds only, no lock file)
 ```

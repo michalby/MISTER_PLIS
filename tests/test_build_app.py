@@ -97,14 +97,14 @@ def test_build_metadata(source, checkout, remote, override):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "fatal:" not in result.stderr
     assert not Path(env["TEST_CURL_LOG"]).exists()
-    with (root / "dist/MISTER PLIS.app/Contents/Info.plist").open("rb") as f:
+    with (root / "dist/MISTER PLIS Server.app/Contents/Info.plist").open("rb") as f:
         info = plistlib.load(f)
     expected = override or (remote if checkout == "checkout" else None) or UPSTREAM
     assert info["MPRepoURL"] == re.sub(r"://[^/@]+@", "://", expected)
     assert info["CFBundleVersion"] == ("2" if checkout == "checkout" else "1")
     assert info["CFBundleShortVersionString"] == "1.0.0"
     assert info["MPLabFile"] == ""  # no lab file unless asked
-    assert (root / "dist/MISTER PLIS.zip").is_file()
+    assert (root / "dist/MISTER PLIS Server.zip").is_file()
 
 
 @pytest.mark.parametrize("lab_file,ok", [("labs/our & their lab.toml", True), ("https://example.org/lab.toml", True),
@@ -116,7 +116,7 @@ def test_a_lab_file_is_baked_in(source, lab_file, ok):
                             capture_output=True, text=True, errors="backslashreplace", encoding="utf-8")
     assert (result.returncode == 0) == ok, result.stdout + result.stderr
     if ok:
-        with (root / "dist/MISTER PLIS.app/Contents/Info.plist").open("rb") as f:
+        with (root / "dist/MISTER PLIS Server.app/Contents/Info.plist").open("rb") as f:
             assert plistlib.load(f)["MPLabFile"] == lab_file
         assert "lab file:" in result.stdout
 
@@ -140,4 +140,4 @@ def test_first_build_downloads_python(source, locale):
     assert args == ["-fL", "--progress-bar", "-o", str(archive) + ".part", url]
     assert archive.read_text(encoding="utf-8") == "downloaded archive"
     assert not archive.with_suffix(archive.suffix + ".part").exists()
-    assert (root / "dist/MISTER PLIS.zip").is_file()
+    assert (root / "dist/MISTER PLIS Server.zip").is_file()

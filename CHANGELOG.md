@@ -13,6 +13,19 @@ each version writes are in `mister_plis/formats.py`; every format is described i
 - A job made on a computer can be kept in Time Machine, and found in the backup catalogue, also on the lab's server:
   before, its number (which ends in the computer's name) wasn't taken for a job number.
 
+## 0.31.2 — 2026-12-01
+
+- **Set up on the setup page works without pressing Enter or Check first.** It was greyed out after loading a lab
+  file or typing an address until Check had run. Check is now an optional look first; editing after it clears its
+  out-of-date list.
+
+## 0.31.1 — 2026-12-01
+
+- **The Mac server app is now "MISTER PLIS Server.app"** (dark icon), so it can sit in Applications beside the
+  MISTER PLIS app (the client, light icon). It keeps the same data folder (`~/Library/Application Support/MISTER
+  PLIS`) and Keychain token: build it with `./scripts/build_app.sh`, put it in Applications, and delete an old
+  server-app copy named "MISTER PLIS.app" (check it's the server: its icon is dark).
+
 ## 0.31.0 — 2026-12-01
 
 - **A queue of what waits for the lab's server, on the MISTER PLIS app.** The *Lab server* page lists, oldest first,

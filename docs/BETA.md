@@ -39,7 +39,7 @@ specific token first, then the Keychain. No classic token needed.
 
 1. `xcode-select --install` (Apple's Command Line Tools: git and the compiler for the app).
 2. `git clone https://github.com/michalby/mister-plis.git` (with his GitHub name and the token as the password), then
-   in that folder `./scripts/build_app.sh` → `dist/MISTER PLIS.app`. (Or you build it and send him the `.zip`: the app
+   in that folder `./scripts/build_app.sh` → `dist/MISTER PLIS Server.app`. (Or you build it and send him the `.zip`: the app
    only remembers the repository's address, never a token.)
 3. Copy the app into `/Applications`, open it (*Privacy & Security → Open Anyway* the first time), paste the token.
 4. The browser opens on the **setup page**: his lab's name and language; **Tools**: add a source `lab`,

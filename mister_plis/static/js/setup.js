@@ -1,5 +1,5 @@
 // The setup page (/setup; docs/LAB_SETUP_PLAN.md): start from a lab file or this server's settings, change what is
-// needed, Check (what would change, and can each repository be read), then Set up. The page holds the lab in the same
+// needed, then Set up. Check (what would change, and can each repository be read) is an optional look first. The page holds the lab in the same
 // shape as a lab file (mister_plis/labsetup.py); what the form doesn't show (a tool's own settings, the label printer's
 // options…) passes through as loaded.
 (function () {
@@ -243,7 +243,11 @@
     return el("div", {}, out);
   }
 
-  function unchecked() { $("#setup-apply-btn").disabled = true; }
+  // Set up works without a Check first. An edit makes a shown Check out of date: clear it.
+  let showsCheck = false;
+  function unchecked() {
+    if (showsCheck) { $("#setup-result").replaceChildren(); showsCheck = false; }
+  }
   form.addEventListener("input", unchecked);
   form.addEventListener("change", unchecked);
 
@@ -268,7 +272,7 @@
         r.access.some((a) => a.status === "unreachable")
           ? el("p", { class: "setting-help" }, MP.t("A repository that can't be read: check its address, and that the server's GitHub token (on the Mac: the MISTER PLIS app → Change GitHub Token) includes it. The rest can be set up anyway.")) : null,
       ].filter(Boolean));
-      $("#setup-apply-btn").disabled = false;
+      showsCheck = true;
     } catch (err) { $("#setup-result").replaceChildren(errorBox(err.message)); }
     btn.disabled = false;
   });
@@ -291,6 +295,8 @@
     btn.disabled = true;
     try {
       const r = await api("/api/setup/apply", { json: { lab: collect(), source } });
+      showsCheck = false;
+      btn.disabled = false;
       const failed = r.rows.filter((x) => x.status === "error").length;
       const next = el("div", { class: "sync-actions" });
       if (r.restart) {
@@ -387,5 +393,6 @@
       ...info.files.map((f) => el("option", { value: f.path }, f.name ? `${f.name} — ${f.path}` : f.path)));
     lab = clone(info.current);
     fill();
+    $("#setup-apply-btn").disabled = false;
   })();
 })();

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build "dist/MISTER PLIS.app" — the double-click app for the lab Mac Studio — and a .zip of it.
+# Build "dist/MISTER PLIS Server.app" — the double-click server app for the lab Mac Studio — and a .zip of it.
 # Needs Apple's Command Line Tools (xcode-select --install) and an internet connection the first
 # time (to download Python). The app has Python inside; on first launch it downloads the code
 # from this repository's GitHub remote and installs the packages. See docs/DEPLOY_MAC_STUDIO.md.
@@ -20,8 +20,8 @@ PY_FILE="cpython-${PY_VERSION}+${PY_RELEASE}-aarch64-apple-darwin-install_only_s
 PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/${PY_RELEASE}/${PY_FILE/+/%2B}"
 
 BUILD="$ROOT/build/macos"
-APP="$ROOT/dist/MISTER PLIS.app"
-ZIP="$ROOT/dist/MISTER PLIS.zip"
+APP="$ROOT/dist/MISTER PLIS Server.app"
+ZIP="$ROOT/dist/MISTER PLIS Server.zip"
 
 if ! xcrun --find swiftc >/dev/null 2>&1; then
   echo "Needs Apple's Command Line Tools: run  xcode-select --install  and try again."; exit 1
@@ -78,8 +78,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>MISTER PLIS</string>
-  <key>CFBundleDisplayName</key><string>MISTER PLIS</string>
+  <key>CFBundleName</key><string>MISTER PLIS Server</string>
+  <key>CFBundleDisplayName</key><string>MISTER PLIS Server</string>
   <key>CFBundleIdentifier</key><string>com.misterplis.launcher</string>
   <key>CFBundleExecutable</key><string>MISTER PLIS</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -102,7 +102,7 @@ codesign --force --sign - "$APP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 
 echo
-echo "Built: dist/MISTER PLIS.app  ($(du -sh "$APP" | cut -f1); zip $(du -sh "$ZIP" | cut -f1))"
+echo "Built: dist/MISTER PLIS Server.app  ($(du -sh "$APP" | cut -f1); zip $(du -sh "$ZIP" | cut -f1))"
 echo "  repository: $REPO_URL"
 [ -n "$LAB_FILE" ] && echo "  lab file:   $LAB_FILE (applied when a new Mac first starts the server)"
 echo "Copy it into /Applications on the Mac Studio and open it — see docs/DEPLOY_MAC_STUDIO.md."
