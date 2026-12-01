@@ -18,7 +18,7 @@ def test_only_a_server_that_is_what_it_announced_is_offered():
              {"host": "again.local", "addresses": ["http://10.0.0.5:8000"], "id": "abc"}]  # the same server twice
     out = discovery.verified(found, answers.get)
     assert out == [{"address": "http://10.0.0.5:8000", "lab_name": "Smith Lab", "id": "abc", "version": "1",
-                    "host": "labmac.local"}]
+                    "host": "labmac.local", "set_up": True}]
 
 
 def test_a_client_lists_the_servers_it_finds(client, monkeypatch):
@@ -60,5 +60,5 @@ def test_a_server_on_this_computer_is_found_without_announcing():
                "http://127.0.0.1:8001": {"sync_api": SYNC_API, "instance_id": "me"},  # this computer's own MISTER PLIS
                "http://127.0.0.1:8002": {"sync_api": SYNC_API + 1, "instance_id": "new"}}  # a sync this one can't follow
     out = discovery.on_this_computer(answers.get, {"me"}, ports=(8000, 8001, 8002, 8003))
-    assert out == [{"address": "http://127.0.0.1:8000", "lab_name": "PNG", "id": "lab", "version": "1", "host": ""}]
+    assert out == [{"address": "http://127.0.0.1:8000", "lab_name": "PNG", "id": "lab", "version": "1", "host": "", "set_up": True}]
     assert discovery.on_this_computer(answers.get, {"lab"}, ports=(8000,)) == []  # already found on the network

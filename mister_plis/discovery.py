@@ -114,13 +114,13 @@ def on_this_computer(hello: Callable[[str], dict | None], skip: set[str], ports:
         if h and h.get("sync_api") == SYNC_API and h.get("instance_id") and h["instance_id"] not in skip:
             skip.add(h["instance_id"])
             out.append({"address": address, "lab_name": h.get("lab_name", ""), "id": h["instance_id"],
-                        "version": h.get("version", ""), "host": ""})
+                        "version": h.get("version", ""), "host": "", "set_up": h.get("set_up", True)})
     return out
 
 
 def verified(found: list[dict], hello: Callable[[str], dict | None]) -> list[dict]:
     """The servers among ``found`` that answer ``hello`` at one of their addresses with the instance id they announced:
-    [{address, lab_name, id, version, host}]. ``hello(address)`` returns the server's /api/sync/v1/hello, or None."""
+    [{address, lab_name, id, version, host, set_up}]. ``hello(address)`` returns the server's /api/sync/v1/hello, or None."""
     from .sync import SYNC_API
 
     out, seen = [], set()
@@ -132,6 +132,6 @@ def verified(found: list[dict], hello: Callable[[str], dict | None]) -> list[dic
             if h and h.get("instance_id") == f["id"] and h.get("sync_api") == SYNC_API:
                 seen.add(f["id"])
                 out.append({"address": address, "lab_name": h.get("lab_name", ""), "id": f["id"],
-                            "version": h.get("version", ""), "host": f.get("host", "")})
+                            "version": h.get("version", ""), "host": f.get("host", ""), "set_up": h.get("set_up", True)})
                 break
     return out

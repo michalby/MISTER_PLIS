@@ -173,12 +173,17 @@ def register(app, svc: SimpleNamespace) -> None:
 
         return {"sync_api": SYNC_API, "version": __version__, "commit": updater.running_commit(),
                 "instance_id": labsetup.read_state().get("instance", {}).get("id", ""), "lab_name": svc.backups.lab_name(),
-                "accounts": svc.accounts.any(), "formats": WRITES, "reads": READS, "seq": svc.journal.seq,
+                "set_up": not labsetup.is_new(), "accounts": svc.accounts.any(), "formats": WRITES, "reads": READS, "seq": svc.journal.seq,
                 "names": [*svc.backups.settings().server_names, *svc.settings.server_name_list()]}
 
     @app.post(f"{PREFIX}/pair", dependencies=PUBLIC)
     async def pair(request: Request, body: dict = Body(default={})):
-        """A client asks to sync: its person's name and password (with accounts), and its own name."""
+        """A client asks to sync: its person's name and password (with accounts), and its own name. Not before the
+        server is set up: its accounts and tools aren't there yet."""
+        from .. import labsetup
+
+        if labsetup.is_new():
+            return JSONResponse({"error": tr("The lab's server isn't set up yet. Its admin sets it up first (open its address in a browser); then connect.")}, status_code=409)
         name, password = str(body.get("name") or ""), str(body.get("password") or "")
         ip = access.where(request)
         keys = (f"ip:{ip}", "name:" + " ".join(name.split()).casefold())
@@ -202,8 +207,6 @@ def register(app, svc: SimpleNamespace) -> None:
         except ToolError as e:
             return JSONResponse({"error": tr(str(e))}, status_code=422)
         svc.accounts.audit(person, f"paired the computer {device['name']}", ip)
-        from .. import labsetup
-
         return {"token": token, "device": device, "person": {"name": person, "account": account, "role": role},
                 "instance_id": labsetup.read_state().get("instance", {}).get("id", ""), "seq": svc.journal.seq}
 

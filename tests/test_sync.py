@@ -434,3 +434,18 @@ def test_a_computer_shows_only_the_sign_in_until_it_is_paired(computer, server, 
     assert client.get("/", follow_redirects=False).status_code == 200
     assert 'id="sync-status" hidden' not in client.get("/sync").text
     computer.unpair()
+
+
+def test_a_computer_cant_pair_before_the_server_is_set_up(computer, server, client, monkeypatch):
+    """A server not set up yet has no accounts nor tools of its lab: a computer is refused, and its hello says so (the
+    app's Lab server page shows it as not set up)."""
+    from mister_plis import labsetup, setupcode
+
+    monkeypatch.setattr(labsetup, "is_new", lambda data_path=None: True)
+    monkeypatch.setattr(setupcode, "needed", lambda request: False)  # as from the server's own computer (no code asked)
+    assert client.get("/api/sync/v1/hello").json()["set_up"] is False
+    r = client.post("/api/sync/v1/pair", json={"name": "Ola", "device": "Ola's MacBook"})
+    assert r.status_code == 409 and "isn't set up yet" in r.json()["error"]
+    with pytest.raises(Exception, match="isn't set up yet"):
+        computer.pair("testserver", "Ola", "", "Ola's MacBook", "macOS")
+    assert not computer.paired and server.sync_svc.devices.list() == []

@@ -119,11 +119,14 @@
       MP.el("div", { class: "sync-job" },
         MP.el("span", { class: "sync-job-name" }, s.lab_name || MP.t("The lab's server")),
         MP.el("span", { class: "muted" }, s.host || s.address),
-        MP.el("button", { type: "button", class: "btn btn-small", onclick: () => {
-          form.elements.address.value = s.address;
-          form.elements.name.focus();
-        } }, MP.t("Use this one")))));
-    if (d.servers.length === 1 && !form.elements.address.value) form.elements.address.value = d.servers[0].address;
+        s.set_up === false
+          ? MP.el("span", { class: "muted" }, MP.t("Not set up yet: its admin sets it up first."))
+          : MP.el("button", { type: "button", class: "btn btn-small", onclick: () => {
+            form.elements.address.value = s.address;
+            form.elements.name.focus();
+          } }, MP.t("Use this one")))));
+    const ready = d.servers.filter((s) => s.set_up !== false);
+    if (ready.length === 1 && !form.elements.address.value) form.elements.address.value = ready[0].address;
   }
   $("#discover-again").addEventListener("click", discover);
 
