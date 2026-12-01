@@ -4,7 +4,7 @@ Thank you for helping. The short version:
 
 1. **Make a branch** for your change in your **fork** of this repository. (Maintainers work on `beta` directly, after
    the tests pass: CLAUDE.md, "Git workflow".)
-2. Set it up for development: `./scripts/setup.sh --dev`, then run the tests: `.venv/bin/python -m pytest`.
+2. Set it up for development: `./scripts/setup.sh --dev`, then run the tests: `.venv/bin/python -m pytest -n auto --dist loadfile`.
 3. Open a **pull request into `beta`** (never into `stable`). Say what a lab will notice, and add a line to
    `CHANGELOG.md` under a new version (see "Versions" in CLAUDE.md).
 4. Once `beta` has run for a while without trouble, a maintainer moves `stable` forward to it.

@@ -83,11 +83,6 @@ def test_pages_in_polish(polish):
     assert polish.get("/i18n/xx.js").status_code == 404
 
 
-def test_english_still_english(client):
-    page = client.get("/").text
-    assert 'lang="en"' in page and "All tools" in page and "/i18n/" not in page
-
-
 def test_results_in_polish(polish):
     job = polish.post("/api/tools/toy-calc/run", json={"params": {"compound": "sugar", "conc": 250, "volume": 100}}).json()
     labels = [o.get("label") for o in job["outputs"] if o["kind"] == "metric"]

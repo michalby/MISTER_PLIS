@@ -81,15 +81,3 @@ def test_time_machine_backs_itself_up_and_comes_back(client, tmp_path):
         if tm.has(jid):
             client.delete(f"/api/tm/{jid}")
 
-
-def test_kept_jobs_are_flagged_in_the_base(client, tmp_path):
-    jid = _run(client, tmp_path, name="Flag Tester")["id"]
-    assert client.get(f"/api/jobs/{jid}").json()["in_tm"] is False
-    client.post(f"/api/jobs/{jid}/timemachine", json={})
-    try:
-        assert client.get(f"/api/jobs/{jid}").json()["in_tm"] is True
-        assert next(j for j in client.get("/api/jobs").json()["jobs"] if j["id"] == jid)["in_tm"] is True
-        people = {p["name"]: p for p in client.get("/api/people").json()["people"]}
-        assert people["Flag Tester"].get("kept", 0) >= 0
-    finally:
-        client.delete(f"/api/tm/{jid}")

@@ -232,7 +232,7 @@ Everyone who has the page open gets a "new version is live — refresh" banner w
 ```bash
 ./scripts/setup.sh --dev     # creates .venv and installs everything
 ./scripts/dev.sh             # http://localhost:8000, reloads when you save
-.venv/bin/python -m pytest   # run the tests
+.venv/bin/python -m pytest -n auto --dist loadfile   # run the tests (in parallel)
 ```
 
 The tests use two small test tools (`tests/fixtures/toolsource/`). To have the lab's tools (and its inventory and

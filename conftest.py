@@ -5,8 +5,14 @@ from pathlib import Path
 
 # Keep test runs away from the real instance: a dev server on this checkout keeps its config.toml, secrets/ (sign-in
 # sessions, paired computers' tokens) and logs/ here, and a test run must never sign its people out or unpair them.
-os.environ.setdefault("MISTER_PLIS_HOME", tempfile.mkdtemp(prefix="mister_plis_home_"))
-os.environ.setdefault("MISTER_PLIS_DATA_DIR", tempfile.mkdtemp(prefix="mister_plis_test_"))
+# Parallel runs (pytest -n auto): the workers inherit the folders made here by the main process, so each worker makes
+# its own; a folder given from outside (not named in MISTER_PLIS_TEST_DIRS) is kept.
+_made = os.environ.get("MISTER_PLIS_TEST_DIRS", "").split(",") if os.environ.get("PYTEST_XDIST_WORKER") else []
+for _var, _prefix in (("MISTER_PLIS_HOME", "mister_plis_home_"), ("MISTER_PLIS_DATA_DIR", "mister_plis_test_")):
+    if _var in _made or _var not in os.environ:
+        os.environ[_var] = tempfile.mkdtemp(prefix=_prefix)
+        _made.append(_var)
+os.environ["MISTER_PLIS_TEST_DIRS"] = ",".join(_made)
 # set up already (as if "Skip for now" was pressed), so the pages don't lead to the setup page; tests of it start over
 _lab = Path(os.environ["MISTER_PLIS_DATA_DIR"]) / "lab.json"
 if not _lab.exists():

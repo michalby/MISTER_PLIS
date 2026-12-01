@@ -74,14 +74,6 @@ def test_the_names_the_network_gives_this_computer_work_without_any_setting(monk
     monkeypatch.setattr(access, "_own_at", -1e9)  # worked out again for the next tests
 
 
-def test_the_names_are_no_longer_a_setting_of_the_lab_file():
-    """They describe the machine (a proxy in front of it), not the lab: config.toml since 0.19.0."""
-    from mister_plis import labsetup
-
-    lab, warnings = labsetup.parse('[server]\nnames = ["mister-plis.lab.example"]\n')
-    assert "server" not in lab and "config.toml" in warnings[0]
-
-
 # ---- H2: a stored file never runs in the app's pages; M1: no framing -------------------------------------------------
 
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(document.domain)"/>'
@@ -131,14 +123,6 @@ def test_a_jobs_files_are_served_the_same_way(client, tmp_path):
     from mister_plis import app as app_module
 
     assert "serving.stored_file" in inspect.getsource(app_module.api_job_file)
-
-
-def test_no_page_can_be_shown_inside_another_site(client):
-    for url in ("/", "/settings", "/api/jobs", "/static/js/app.js"):
-        r = client.get(url)
-        assert r.headers["x-frame-options"] == "DENY", url
-        assert "frame-ancestors 'none'" in r.headers["content-security-policy"], url
-        assert r.headers["x-content-type-options"] == "nosniff" and r.headers["referrer-policy"] == "same-origin"
 
 
 # ---- M2: no link that runs something ("javascript:") ------------------------------------------------------------------
@@ -215,13 +199,6 @@ def test_the_upload_store_stops_at_the_limit_without_a_length(tmp_path):
         store.save("x.bin", io.BytesIO(b"x" * 5000), limit=4096)
     assert list(tmp_path.iterdir()) == []
     assert store.save("x.bin", io.BytesIO(b"x" * 4096), limit=4096).size == 4096
-
-
-def test_the_upload_limit_is_a_setting_of_the_lab_file():
-    from mister_plis import labsetup
-
-    lab, warnings = labsetup.parse("[jobs]\nmax_upload_mb = 500\n")
-    assert not warnings and lab["jobs"] == {"max_upload_mb": 500}
 
 
 # ---- L4: the API's reference is off ----------------------------------------------------------------------------------
@@ -355,11 +332,14 @@ def test_the_trusted_proxies_reach_uvicorn(monkeypatch):
 
 # ---- "Later": the pages run no inline script ------------------------------------------------------------------------------
 
-def test_every_page_forbids_inline_scripts(client):
-    for url in ("/", "/settings", "/tool/toy-table", "/jobs", "/api/jobs"):
-        csp = client.get(url).headers["content-security-policy"]
+def test_every_page_forbids_inline_scripts_and_being_framed(client):
+    for url in ("/", "/settings", "/tool/toy-table", "/jobs", "/api/jobs", "/static/js/app.js"):
+        r = client.get(url)
+        csp = r.headers["content-security-policy"]
         assert "script-src 'self'" in csp and "unsafe-inline" not in csp.split("script-src", 1)[1].split(";", 1)[0], url
-        assert "object-src 'none'" in csp and "frame-ancestors 'none'" in csp and "base-uri 'self'" in csp
+        assert "object-src 'none'" in csp and "frame-ancestors 'none'" in csp and "base-uri 'self'" in csp, url
+        assert r.headers["x-frame-options"] == "DENY", url
+        assert r.headers["x-content-type-options"] == "nosniff" and r.headers["referrer-policy"] == "same-origin", url
 
 
 def test_no_template_has_an_inline_script_or_handler():

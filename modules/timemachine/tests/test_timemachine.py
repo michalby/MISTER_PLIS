@@ -173,14 +173,6 @@ def test_time_machine_page_is_dark(client):
     assert 'href="/timemachine"' in home and "galaxy" in home
 
 
-def test_pdf_shows_the_job_number_with_its_mark():
-    from mister_plis import printout
-    from mister_plis.report import ReportInfo
-
-    pdf = printout.results_pdf([{"kind": "metric", "label": "x", "value": 1}], ReportInfo(title="T", job_id="20261019-142301-a1b2c3"))
-    assert pdf[:4] == b"%PDF"
-
-
 def _upload(client, name, data=b"x"):
     return client.post("/api/uploads", files={"file": (name, data)}).json()["id"]
 

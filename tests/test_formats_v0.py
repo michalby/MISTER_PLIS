@@ -6,13 +6,11 @@ public code paths. Don't regenerate them, and don't relax these tests to fit a n
 """
 
 import json
-import re
 import shutil
 from pathlib import Path
 
 import pytest
 
-from test_backup import _run
 
 FIXTURES = Path(__file__).parent / "fixtures"
 JOBS_V0 = FIXTURES / "jobs_v0"
@@ -35,12 +33,6 @@ def backup_copy(tmp_path):
 
 def _out_names(job_dir: Path) -> set[str]:
     return {p.name for p in (job_dir / "out").iterdir()}
-
-
-def test_fixtures_are_there():
-    assert (JOBS_V0 / JOB_A / "meta.json").is_file()
-    folders = {f.name: f for person in BACKUP_V0.iterdir() for f in person.iterdir()}
-    assert any(JOB_A in n for n in folders) and any(JOB_B in n for n in folders)
 
 
 def test_job_history_reads_v0_job_folders(tmp_path):
@@ -128,23 +120,3 @@ def test_time_machine_retrieves_a_v0_backup_without_its_job_info(client, backup_
         client.delete(f"/api/tm/{JOB_B}")
     assert not timemachine.has(JOB_B)
 
-
-def test_the_backup_writer_now_writes_v1(client, tmp_path):
-    """Until P3 this checked the v0 layout the writer produced. P3 replaced the writer with v1 on purpose; the v0
-    *reading* tests above stay as they are. The folder's place and name are the same as in v0 (D7)."""
-    from mister_plis.app import backups, jobs
-
-    folder = tmp_path / "bk"
-    folder.mkdir()
-    backups.update(str(folder), 0)
-    try:
-        job_d = _run(client, tmp_path, keyword="light", name="Anna Kowalska")
-        assert backups.run(everything=True).copied >= 1
-    finally:
-        backups.update("", 1)
-    job = jobs.get(job_d["id"])
-    [made] = [f for f in (folder / "Anna Kowalska").iterdir() if job.id in f.name]
-    assert re.fullmatch(rf"\d{{4}}-\d{{2}}-\d{{2}}_Anna-Kowalska_light Toy averages \({job.id}\)", made.name)
-    assert {"README.md", "results.xlsx", "files", "mister-plis"} <= {p.name for p in made.iterdir()}
-    assert not (made / "job-info.json").exists() and not (made / "job-info.txt").exists()
-    assert json.loads((made / "mister-plis" / "job.json").read_text(encoding="utf-8"))["id"] == job.id

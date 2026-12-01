@@ -15,13 +15,6 @@ def _repo_with_locks(root):
     (root / "notes.lock").write_text("not git's — copied", encoding="utf-8")
 
 
-def test_git_lock_names():
-    assert storage._git_lock(".git/index.lock")
-    assert storage._git_lock("a/.git/objects/maintenance.lock")
-    assert not storage._git_lock("notes.lock")
-    assert not storage._git_lock(".git/HEAD")
-
-
 def test_copy_verified_leaves_git_locks_behind(tmp_path):
     src = tmp_path / "src"
     _repo_with_locks(src)

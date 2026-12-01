@@ -16,7 +16,16 @@ For the maintainer's own work. **Everyone else:** work in a fork and open a pull
 ## Python environment
 
 This repository has its own `.venv` (`./scripts/setup.sh --dev` makes it). Don't use a shared or global environment.
-Tests: `.venv/bin/python -m pytest`.
+
+## Tests
+
+- **While working:** run only the test files for what you changed, e.g. `.venv/bin/python -m pytest -q tests/test_sync.py`.
+- **Once, before pushing:** the whole suite, in parallel, showing only the end:
+  `.venv/bin/python -m pytest -q -n auto --dist loadfile 2>&1 | tail -5` (about 30 s instead of 2 min). `--dist loadfile`
+  is needed: the tests of one file share state and must run in one process, in order.
+- **A new test checks something no other test does.** Before adding one, look for a test of the same code path and
+  extend it instead. No tests of constants, of a string in a template another test already loads, or of framework
+  behaviour.
 
 ## How the code is organised
 

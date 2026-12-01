@@ -2,7 +2,6 @@
 
 import os
 import subprocess
-import sys
 
 import pytest
 
@@ -26,13 +25,6 @@ def test_an_image_says_which_commit_it_was_built_from(monkeypatch):
     assert info["commit"].startswith("5e0726a") and info["short"] == "5e0726a"
     monkeypatch.setenv("MISTER_PLIS_COMMIT", "not a commit; rm -rf")
     assert updater.head_info()["short"] == "dev"
-
-
-def test_version_is_meaningful():
-    from mister_plis import __version__
-
-    major, minor, patch = (int(x) for x in __version__.split("."))
-    assert (major, minor) >= (0, 9)
 
 
 def test_git_trusts_the_folder_it_runs_in(tmp_path):

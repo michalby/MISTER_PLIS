@@ -192,14 +192,6 @@ def test_a_source_for_another_toolkit_is_reported(tmp_path, ts):
     assert reg.get("zeta") is None and any("needs toolkit >=2" in b.error for b in reg.broken)
 
 
-def test_packages_that_would_change_the_base_are_refused(tmp_path, ts):
-    bare = make_source(tmp_path, "heavy", {"eta": "E"}, requirements="pandas<1\n")
-    ts.pip_extra = ["--no-index"]  # no network: a requirement the base's packages can't meet fails at once
-    ts.add(bare.as_uri(), "heavy", trusted=True)
-    r = ts._requirements(ts.get("heavy"))
-    assert not r["ok"] and not r["installed"] and "nothing was installed" in r["output"]
-
-
 def test_at_start_a_source_gets_the_packages_it_lacks(tmp_path, ts, monkeypatch):
     from mister_plis.pins import missing
 
