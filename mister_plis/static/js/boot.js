@@ -5,6 +5,8 @@
   var boot = document.getElementById("mp-boot");
   window.MP = Object.assign({ prefs: { theme: "auto" }, i18n: {}, dark: false }, boot ? JSON.parse(boot.textContent) : {});
   document.documentElement.classList.add("js");  // tabs inside a page show only the active one (app.css)
+  // in the Mac app (mister-plis-client) the window has no title bar: the page draws under the window buttons (app.css)
+  if (window.__TAURI_INTERNALS__ && /Mac/.test(navigator.platform)) document.documentElement.classList.add("mac-shell");
   var mq = window.matchMedia("(prefers-color-scheme: dark)");
   MP.applyTheme = function () {
     var p = MP.dark ? "dark" : MP.prefs.theme;  // a page that is always dark (Time Machine)

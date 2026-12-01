@@ -11,7 +11,7 @@
   <script type="application/json" id="mp-boot">{"prefs": {{ {"theme": prefs.theme}|tojson }}, "sw": {{ ("/sw.js?v=" ~ asset_v ~ "&lang=" ~ prefs.lang)|tojson }}}</script>
   <script src="/static/js/boot.js?v={{ asset_v }}"></script>
 </head>
-<body data-page="login">
+<body data-page="login" data-tauri-drag-region>
 <main class="login">
   <div class="login-brand">
     <svg class="egg" viewBox="0 0 34 42" aria-hidden="true">

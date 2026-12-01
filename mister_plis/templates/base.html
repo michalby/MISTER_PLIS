@@ -21,6 +21,7 @@
 {% block before_shell %}{% endblock %}
 <div class="shell">
   <aside class="sidebar" id="sidebar">
+    <div class="window-drag" data-tauri-drag-region></div>
     <a class="brand" href="/">
       <svg class="egg" viewBox="0 0 34 42" aria-hidden="true">
         <defs>
@@ -77,7 +78,7 @@
   <div class="scrim" id="scrim"></div>
 
   <main class="main">
-    <header class="topbar">
+    <header class="topbar" data-tauri-drag-region="deep">
       <div class="top-left">
         <button class="icon-btn menu-btn" id="menu-btn" aria-label="{{ _('Menu') }}">{{ icon("menu", 20) }}</button>
         <div class="crumbs">{% block crumbs %}{% endblock %}</div>

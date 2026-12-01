@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.25.1 — 2026-12-01
+
+- **The Mac app has no separate title bar:** the sidebar and the top bar reach the top of the window, under the window
+  buttons; drag the window by the top bar (or the top of the sidebar), double-click it to zoom.
+
 ## 0.25.0 — 2026-11-30
 
 - **MISTER PLIS on your own computer (a client), synced with the lab's server** (docs/CLIENT_PLAN.md). The new MISTER PLIS app for
