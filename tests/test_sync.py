@@ -309,3 +309,12 @@ def test_what_the_computers_sync_imports_is_installed_everywhere():
 
     root = Path(__file__).resolve().parents[1]
     assert "\nhttpx" in (root / "requirements.txt").read_text() and "\nhttpx==" in (root / "requirements.lock").read_text()
+
+
+def test_a_source_whose_packages_mister_plis_already_has_installs_nothing(computer):
+    """pip makes no folder when every package is there already (the basic tools need only scipy): no error either."""
+    src = computer.tools_dir / "basic"
+    src.mkdir(parents=True)
+    (src / "requirements.txt").write_text("numpy\n", encoding="utf-8")
+    computer.install_packages("basic")
+    assert (computer.packages_dir / "basic").is_dir() and not (computer.packages_dir / "basic.partial").exists()

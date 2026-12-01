@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.25.2 — 2026-12-01
+
+- **Sync now no longer fails on a computer when a tool source needs no packages of its own** (the basic tools: their
+  only package, scipy, comes with MISTER PLIS). Its first sync stopped with an error.
+
 ## 0.25.1 — 2026-12-01
 
 - **The Mac app has no separate title bar:** the sidebar and the top bar reach the top of the window, under the window

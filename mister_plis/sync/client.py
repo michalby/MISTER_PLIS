@@ -578,6 +578,7 @@ class SyncClient:
         if r.returncode != 0:
             shutil.rmtree(part, ignore_errors=True)
             raise ToolError(f"The packages of the tool source {name} couldn't be installed: {(r.stdout + r.stderr)[-500:]}")
+        part.mkdir(parents=True, exist_ok=True)  # pip makes none when MISTER PLIS already has every package (as on the server)
         shutil.rmtree(dest, ignore_errors=True)
         part.rename(dest)
 
