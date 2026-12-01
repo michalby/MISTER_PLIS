@@ -20,6 +20,9 @@ UI: dict[str, str] = {
     "Try again": "Spróbuj ponownie",
     # --- a client and the lab's server (templates/sync.html, static/js/sync.js, mister_plis/sync) ----------------------
     "Lab server": "Serwer laboratorium",
+    "The lab's settings — tools, folders, people, updates — are on the lab's server, and this computer follows them at each sync. Only this computer's own settings are here.":
+        "Ustawienia laboratorium — narzędzia, foldery, osoby, aktualizacje — są na serwerze laboratorium, a ten komputer stosuje je przy każdej synchronizacji. Tutaj są tylko ustawienia tego komputera.",
+    "Open the lab's settings": "Otwórz ustawienia laboratorium",
     "The lab's server": "Serwer laboratorium",
     "Sync": "Synchronizacja",
     "Sync now": "Synchronizuj teraz",

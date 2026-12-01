@@ -36,6 +36,42 @@ class Offline(Exception):
     """The lab's server can't be reached (no network, not the lab's network, the server is off)."""
 
 
+def process_alive(pid: int) -> bool:
+    """Whether ``pid``, the app that started this process, still runs (on Windows by its handle)."""
+    if pid <= 0:
+        return False
+    import os
+    import sys
+
+    if sys.platform == "win32":  # pragma: no cover - Windows only
+        import ctypes
+
+        k = ctypes.windll.kernel32
+        handle = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(handle, ctypes.byref(code))
+        k.CloseHandle(handle)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    return os.getppid() == pid  # the app started this one: once it is gone, this process has another parent
+
+
+def watch_shell(pid: int, stop: Callable[[], None], every: float = 3.0) -> threading.Thread:
+    """Stop MISTER PLIS when the client app that started it is gone (it crashed, or was killed): otherwise it would go
+    on syncing beside the next one the app starts. The app names itself in MISTER_PLIS_SHELL_PID (docs/CLIENT.md)."""
+
+    def loop() -> None:  # pragma: no cover - a background thread
+        while process_alive(pid):
+            time.sleep(every)
+        print("The MISTER PLIS app that started this is gone: stopping.", flush=True)
+        stop()
+
+    t = threading.Thread(target=loop, name="watch-shell", daemon=True)
+    t.start()
+    return t
+
+
 def http_connect(address: str, token: str | None):
     """An HTTP client for the server at ``address`` (tests pass FastAPI's TestClient instead)."""
     import httpx
@@ -194,7 +230,8 @@ class SyncClient:
         st = self.state()
         same = st["server"].get("instance_id") == r.get("instance_id")
         st.update(server={"address": address, "addresses": [address], "instance_id": r.get("instance_id", ""),
-                          "lab_name": hello.get("lab_name", "")},
+                          "lab_name": hello.get("lab_name", ""), "version": hello.get("version", ""),
+                          "commit": hello.get("commit", "")},
                   device=r["device"], person=r["person"], last_error="")
         if not same:  # a new server: start the history over (what was sent to another server isn't on this one)
             st.update(cursor=None, sent={}, pulled={}, uploads={})
@@ -236,7 +273,10 @@ class SyncClient:
                 "last_sync": st["last_sync"], "last_ok": st["last_ok"], "last_error": st["last_error"],
                 "online": bool(st["last_ok"]) and st["last_ok"] == st["last_sync"], "busy": self.busy,
                 "to_send": len(self.pending()), "waiting": len(self.waiting()), "keep_jobs": st["keep_jobs"],
-                "keep_gb": st["keep_gb"]}
+                "keep_gb": st["keep_gb"],
+                # the version of MISTER PLIS the lab's server runs: the client app installs the same commit
+                # (docs/CLIENT.md), so a client never runs older or newer code than its server
+                "server_version": st["server"].get("version", ""), "server_commit": st["server"].get("commit", "")}
 
     # ---- one sync ----
     def wake(self) -> None:
@@ -277,7 +317,8 @@ class SyncClient:
                 _close(c)
             removed = self.retention()
             self.update(last_sync=now, last_ok=now, last_error="",
-                        server={**self.state()["server"], "lab_name": hello.get("lab_name", "")})
+                        server={**self.state()["server"], "lab_name": hello.get("lab_name", ""),
+                                "version": hello.get("version", ""), "commit": hello.get("commit", "")})
             return {"ok": True, "sent": sent, "received": got, "removed": removed}
         except Offline as e:
             self.update(last_sync=now, last_error=f"The lab's server can't be reached: {e}")

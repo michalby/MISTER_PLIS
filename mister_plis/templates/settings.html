@@ -9,7 +9,8 @@
   <header class="page-head settings-head">
     <h1>{{ _("Settings") }}</h1>
     <p class="lede">{{ _("Some settings are yours alone and kept in this browser; the others apply to the whole lab. Each one says which.") }}</p>
-    {% if person.role != "admin" %}<div class="alert alert-warning">{{ icon("alert", 16) }}<span>{{ _("Only someone who may change the lab's settings can change what is here.") }}</span></div>{% endif %}
+    {% if client_role %}<div class="alert">{{ icon("sync", 16) }}<span>{{ _("The lab's settings — tools, folders, people, updates — are on the lab's server, and this computer follows them at each sync. Only this computer's own settings are here.") }}{% if lab_server %} <a href="{{ lab_server }}/settings" target="_blank" rel="noopener">{{ _("Open the lab's settings") }}</a>{% else %} <a href="/sync">{{ _("Connect to the lab's server") }}</a>{% endif %}</span></div>
+    {% elif person.role != "admin" %}<div class="alert alert-warning">{{ icon("alert", 16) }}<span>{{ _("Only someone who may change the lab's settings can change what is here.") }}</span></div>{% endif %}
   </header>
 
   <nav class="tabs settings-tabs" role="tablist" aria-label="{{ _('Settings') }}">

@@ -17,6 +17,7 @@ together, and raise `SHELL_API` (in the client's `src-tauri/src/server.rs`) when
     MISTER_PLIS_LAUNCH_SECRET   a new random secret each start
     MISTER_PLIS_COMMIT          the commit it runs (there is no git on a client: mister_plis/updater.head_info)
     MISTER_PLIS_SHELL_API=1
+    MISTER_PLIS_SHELL_PID       the app's own process id: MISTER PLIS stops when the app is gone (from 0.27.0)
 ```
 
 The code is GitHub's archive of the commit; its packages are installed from `requirements.lock` with
@@ -30,11 +31,18 @@ sources (they come from the lab's server), never runs git (mister_plis/gitutil.r
 | Ready | `GET /api/version` answers 200 (the only address that needs no secret) |
 | The window | opens `http://127.0.0.1:<port>/?launch=<secret>`: MISTER PLIS sets the secret as a cookie (`mp_launch`, HttpOnly, SameSite=Lax) and redirects to `/`; every later request carries it |
 | The app itself | sends the secret as the header `X-MP-Launch` |
-| Status (its icon) | `GET /api/client/status` → `{"role": "client", "paired", "server", "lab_name", "person", "device", "last_sync", "last_ok", "last_error", "online", "busy", "to_send", "waiting", "keep_jobs", "keep_gb"}` |
+| Status (its icon) | `GET /api/client/status` → `{"role": "client", "paired", "server", "lab_name", "person", "device", "last_sync", "last_ok", "last_error", "online", "busy", "to_send", "waiting", "keep_jobs", "keep_gb", "server_version", "server_commit"}` (the version and commit the lab's server runs, as of the last sync; empty until paired) |
 | Sync now | `POST /api/client/sync` |
 | Stop | `POST /api/client/quit` `{"force": false}` → 409 while a job runs (the app asks the person), else MISTER PLIS stops within a second; the app kills it after 10 s |
 
 A request without the secret (another program, another user of the computer) gets 403.
+
+## Which version runs
+
+While the client is paired, the app installs and runs **the commit the lab's server runs** (`server_commit`, remembered
+in `shell.json`), so a client is never older or newer than its server: update the server, and each client follows at its
+next sync (the app asks before restarting MISTER PLIS). Before pairing, or when that commit can't be downloaded from
+GitHub (a server running unpushed code), it follows its channel's branch (stable or beta) as before.
 
 ## What the app never does
 

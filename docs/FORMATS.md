@@ -670,7 +670,7 @@ each side's own business (the server's NAS backup).
 
 ```json
 {"format": 1, "server": {"address": "https://labserver.tail1234.ts.net", "addresses": ["…"], "instance_id": "…",
-  "lab_name": "…"}, "device": {"id", "name", "short", "person", "account", "role", …}, "person": {"name", "account", "role"},
+  "lab_name": "…", "version": "<the server's MISTER PLIS version>", "commit": "<its commit>"}, "device": {"id", "name", "short", "person", "account", "role", …}, "person": {"name", "account", "role"},
  "cursor": 18342, "sent": {"<job id>": <when>}, "pulled": {"<job id>": {"key": […], "at": …}},
  "uploads": {"<job id>/<path>": {"id", "sha256"}}, "remote": {"<job id>": <when sent to run>}, "pinned": ["<job id>"],
  "keep_jobs": 100, "keep_gb": 20, "tool_where": {"<tool id>": "here"|"server"}, "tool_server_ok": {…},

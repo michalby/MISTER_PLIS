@@ -208,6 +208,11 @@ if settings.role == "client":
     _client_tools()
     sync_client.on_tools = _tools_changed
 
+    if os.environ.get("MISTER_PLIS_SHELL_PID", "").isdigit():  # started by the client app: stop when it is gone
+        from .sync.client import watch_shell
+
+        watch_shell(int(os.environ["MISTER_PLIS_SHELL_PID"]), lambda: os._exit(0))
+
 
 def _unavailable(tool) -> str | None:
     """Why a tool can't run here; on a client, nothing when the lab's server runs it (it is sent there)."""
@@ -447,6 +452,7 @@ def jobs_page(request: Request):
 # templates/settings/<id>.html draws each of these.
 SETTINGS_TABS = [("you", "You", "user", 10), ("exports", "Exports & printing", "download", 20), ("tools", "Tools", "tool", 30),
                  ("jobs", "Jobs & backup", "folder", 40), ("people", "People", "user", 80), ("server", "Server & updates", "sync", 90)]
+CLIENT_TABS = ("you", "exports")  # a client's own settings: the rest are the lab's, changed on its server
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -457,13 +463,16 @@ def settings_page(request: Request, tab: str = ""):
     tabs += [{**t, "template": "settings/module.html"} for t in modules.settings_tabs()]
     if access.current(request).role != "admin":  # what only admins see: the server itself
         tabs = [t for t in tabs if t["id"] != "server"]
+    if sync_client is not None:  # a client: only its own settings; the lab's are on the lab's server (CLIENT_PLAN §5)
+        tabs = [t for t in tabs if t["id"] in CLIENT_TABS]
     tabs.sort(key=lambda t: t["order"])
     default = tab if any(t["id"] == tab for t in tabs) else tabs[0]["id"]
     return page(request, "settings.html", tabs=tabs, default_tab=default, pref_options=PREFS, lab=backups.info(),
                 label_printer=printer.info(), results_dir=str(jobs.root), retention_days=keep_days()[0],
                 setup_state={**lab.state(), "when": time.strftime("%Y-%m-%d %H:%M", time.localtime(lab.state()["at"] or 0))},
                 instance_id=lab.state()["instance"].get("id", ""), reach=_reach(request),
-                account_mode=access.mode(), first_needs_code=not lab_accounts.any() and not setupcode.from_this_computer(request))
+                account_mode=access.mode(), first_needs_code=not lab_accounts.any() and not setupcode.from_this_computer(request),
+                lab_server=sync_client.status()["server"] if sync_client is not None else "")
 
 
 @app.get("/system")

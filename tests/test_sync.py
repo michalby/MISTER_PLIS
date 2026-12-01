@@ -348,3 +348,37 @@ def test_the_labs_own_tool_stands_in_for_the_bundled_one_on_a_computer_too(compu
     reg = Registry()
     reg.load(loaded)
     assert not reg.broken and reg.tools and {t.source for t in reg.tools.values()} == {"lab"}
+
+
+def test_a_computer_follows_its_servers_version_and_settings(client, computer, server, monkeypatch):
+    """The client app installs the commit the lab's server runs (/api/client/status: server_commit), and Settings on a
+    computer holds only its own settings: the lab's are changed on the server, and reach the computer at each sync."""
+    from mister_plis import __version__, updater
+
+    monkeypatch.setitem(updater.RUNNING, "commit", "a" * 40)
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    st = computer.status()
+    assert st["server_version"] == __version__ and st["server_commit"] == "a" * 40
+    monkeypatch.setitem(updater.RUNNING, "commit", "b" * 40)  # the server was updated
+    assert computer.sync_once()["ok"] and computer.status()["server_commit"] == "b" * 40
+
+    monkeypatch.setattr(server, "sync_client", computer)
+    monkeypatch.setitem(server.templates.env.globals, "client_role", True)
+    page = client.get("/settings").text
+    assert 'id="tab-you"' in page and 'id="tab-exports"' in page
+    for lab_wide in ("tools", "jobs", "people", "server"):
+        assert f'id="tab-{lab_wide}"' not in page
+    assert 'id="printer-panel"' not in page and 'href="http://testserver/settings"' in page
+
+
+def test_a_client_stops_when_its_app_is_gone(monkeypatch):
+    """MISTER PLIS started by the client app stops once the app is gone, instead of syncing beside the next one."""
+    import os
+    import threading
+
+    from mister_plis.sync import client as sync_client
+
+    assert sync_client.process_alive(os.getppid()) and not sync_client.process_alive(0)
+    gone = threading.Event()
+    sync_client.watch_shell(os.getpid(), gone.set, every=0.01)  # not this process's parent: as if the app were gone
+    assert gone.wait(2)

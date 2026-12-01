@@ -4,6 +4,16 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.27.0 — 2026-12-01
+
+- **Clients follow their server:** a client tells the client app which version of MISTER PLIS the lab's server runs,
+  and the app (0.3.0) installs that same version, so updating the server updates every client at its next sync.
+- **Settings on a client holds only its own settings** (You, Exports & printing). The lab's settings — tools,
+  folders, people, the label printer, updates — are changed on the lab's server: a client showed them before but they
+  did nothing there. Its Settings page links to the server's.
+- **A client stops when its app is gone:** MISTER PLIS on a client used to keep running when the app crashed or was
+  killed, syncing beside the one the app started next. It now stops by itself.
+
 ## 0.26.0 — 2026-12-01
 
 - **The basic tools 1.1.0:** Colorimetric assay has a **Method** list — Bradford, Bio-Rad DC, Lowry, BCA, Folin–Ciocalteu
