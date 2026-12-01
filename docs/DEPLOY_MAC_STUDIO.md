@@ -4,7 +4,7 @@ One Mac Studio runs the server; every computer, tablet or phone on the same netw
 browser at an address like `http://mister-plis.local:8000`. Nothing is installed on the other
 computers.
 
-On the Mac Studio it's an ordinary app, **MISTER PLIS.app**: put it in Applications, double-click
+On the Mac Studio it's an ordinary app, **MISTER PLIS Server.app**: put it in Applications, double-click
 it, and it stays in the Dock serving the lab. It has Python inside, so the Mac needs no Homebrew and
 no Python of its own — only Apple's Command Line Tools (for git).
 
@@ -25,7 +25,7 @@ firewall steps.
 ## How it works
 
 ```
-MISTER PLIS.app (fixed)                       ~/Library/Application Support/MISTER PLIS/
+MISTER PLIS Server.app (fixed)                ~/Library/Application Support/MISTER PLIS/
 ───────────────────────                       ──────────────────────────────────────────
 launcher: dock icon and menu,     sets up →   python/          copy of the bundled Python
 first-run setup, restarts the                 MISTER_PLIS/     git checkout of this repository
@@ -61,8 +61,8 @@ server applies it — tool sources, modules and their repositories, folders, pri
 it, the browser opens on the setup page (step 4 below). Either way it holds no token.
 
 It needs Apple's Command Line Tools (you have them if you use git) and, the first time, internet to
-download Python (≈ 24 MB, checked against its published checksum). It makes `dist/MISTER PLIS.app`
-and `dist/MISTER PLIS.zip` (≈ 26 MB). The app remembers this repository's GitHub address — never a
+download Python (≈ 24 MB, checked against its published checksum). It makes `dist/MISTER PLIS Server.app`
+and `dist/MISTER PLIS Server.zip` (≈ 26 MB). The app remembers this repository's GitHub address — never a
 password or token.
 
 ## 2. Make a GitHub token
@@ -123,7 +123,7 @@ Log in as the macOS user the server should run under. A dedicated account (e.g. 
 3. **Open it.** The app isn't from the App Store, so if it came by AirDrop or download, macOS says it
    can't check it. Click *Done*, then *System Settings → Privacy & Security*, scroll down, and click
    **Open Anyway** next to "MISTER PLIS was blocked". You do this once. (Or in Terminal:
-   `xattr -dr com.apple.quarantine "/Applications/MISTER PLIS.app"`.)
+   `xattr -dr com.apple.quarantine "/Applications/MISTER PLIS Server.app"`.)
 4. **Paste the token** when asked, and click *Continue*.
 5. **Wait** while it copies Python, downloads the code and installs packages — a few minutes. When
    it's done, the browser opens MISTER PLIS. The first start takes ~30 s; later ones a few seconds.

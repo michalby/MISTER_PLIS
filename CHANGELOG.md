@@ -4,6 +4,13 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.31.1 — 2026-12-01
+
+- **The Mac server app is now "MISTER PLIS Server.app"** (dark icon), so it can sit in Applications beside the
+  MISTER PLIS app (the client, light icon). It keeps the same data folder (`~/Library/Application Support/MISTER
+  PLIS`) and Keychain token: build it with `./scripts/build_app.sh`, put it in Applications, and delete an old
+  server-app copy named "MISTER PLIS.app" (check it's the server: its icon is dark).
+
 ## 0.31.0 — 2026-12-01
 
 - **A queue of what waits for the lab's server, on the MISTER PLIS app.** The *Lab server* page lists, oldest first,

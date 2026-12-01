@@ -1,4 +1,4 @@
-// MISTER PLIS.app — the launcher for the lab server.
+// MISTER PLIS Server.app — the launcher for the lab server.
 //
 // On first launch it copies the bundled Python into ~/Library/Application Support/MISTER PLIS,
 // clones the repository there (asking for a GitHub token if needed), creates .venv and installs
@@ -178,7 +178,7 @@ final class SetupWindow {
     let bar = NSProgressIndicator()
 
     init() {
-        window.title = "MISTER PLIS"
+        window.title = "MISTER PLIS Server"
         window.isReleasedWhenClosed = false
         let icon = NSImageView(image: NSApp.applicationIconImage)
         icon.translatesAutoresizingMaskIntoConstraints = false
@@ -628,7 +628,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if !systemShuttingDown && !quitting && server != nil {
             let a = NSAlert()
-            a.messageText = "Stop MISTER PLIS?"
+            a.messageText = "Stop MISTER PLIS Server?"
             a.informativeText = "Nobody on the network can use MISTER PLIS until the app is opened again."
             a.addButton(withTitle: "Keep Running")
             a.addButton(withTitle: "Stop and Quit")
@@ -701,11 +701,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func buildMainMenu() {
         let main = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About MISTER PLIS", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "About MISTER PLIS Server", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide MISTER PLIS", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Hide MISTER PLIS Server", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit MISTER PLIS", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit MISTER PLIS Server", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         // An Edit menu is what makes ⌘V work in the token field.
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
@@ -755,7 +755,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             let a = NSAlert()
             a.messageText = "Couldn’t change Start at Login"
-            a.informativeText = "\(error.localizedDescription)\n\nYou can add MISTER PLIS by hand in System Settings → General → Login Items."
+            a.informativeText = "\(error.localizedDescription)\n\nYou can add MISTER PLIS Server by hand in System Settings → General → Login Items."
             a.runModal()
             SMAppService.openSystemSettingsLoginItems()
         }

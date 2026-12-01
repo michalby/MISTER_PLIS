@@ -257,14 +257,14 @@ nothing is set up on their own devices.
 
 ### On the lab Mac Studio
 
-On the Mac Studio, MISTER PLIS is an ordinary app: **MISTER PLIS.app** sits in the Dock, starts at
+On the Mac Studio, MISTER PLIS is an ordinary app: **MISTER PLIS Server.app** sits in the Dock, starts at
 login, restarts the server if it stops and keeps the Mac awake. It has Python inside, so the Mac
 needs no Homebrew — only Apple's Command Line Tools for git. The full walkthrough, including
 reaching it from every computer on the network and keeping it on through restarts and power cuts,
 is in [docs/DEPLOY_MAC_STUDIO.md](docs/DEPLOY_MAC_STUDIO.md). The short version:
 
 1. On either Mac: download and extract the repository ZIP (or use a Git checkout), then run
-   `./scripts/build_app.sh` from that folder → `dist/MISTER PLIS.app`.
+   `./scripts/build_app.sh` from that folder → `dist/MISTER PLIS Server.app`.
    Add `MISTER_PLIS_LAB_FILE=labs/<lab>.toml` in front to set the Mac up from that lab file on its first start.
 2. On github.com make a fine-grained token: only the repositories the lab file names (ours: `mister-plis`,
    `tools-png`, `notebook` and `inventory`), *Contents: Read and write* (the server pushes the lab's
