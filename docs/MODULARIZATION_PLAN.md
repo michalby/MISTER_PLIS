@@ -10,7 +10,7 @@ The current architecture it starts from is described in [ARCHITECTURE_AUDIT.md](
 ```
 GitHub                                         the server (Mac Studio)
 ──────                                         ───────────────────────
-michalby/MISTER_PLIS  (branch: main | any) ──► app checkout ── mister_plis/      the base: a complete app
+michalby/mister-plis  (branch: main | any) ──► app checkout ── mister_plis/      the base: a complete app
                                                               modules/timemachine/
                                                               modules/inventory/   (reagents + consumables + tidy-up)
 
@@ -125,7 +125,7 @@ Also in P1:
   `pref`, `read_table`, `write_workbook`, `fmt`, `PALETTE`, `tool_data_dir`, `find_program`, etc. Anything not
   listed there is internal.
 - **Add a `pyproject.toml` to the base**, so the tools repository's own tests can `pip install` the base at a
-  chosen branch (`pip install "mister-plis @ git+https://github.com/michalby/MISTER_PLIS@stable"`). This doesn't
+  chosen branch (`pip install "mister-plis @ git+https://github.com/michalby/mister-plis@stable"`). This doesn't
   change how the server runs.
 - **Add a test that fails if any file in `tools/` imports `mister_plis.<anything other than toolkit>`.**
 
@@ -528,13 +528,13 @@ class Module:
 
 ## 9. P7 — Tools in their own repositories
 
-### 9.1 Creating `MISTER_PLIS-tools`
+### 9.1 Creating `tools-png`
 
 1. Use `git filter-repo --path tools/ --path-rename tools/:` on a copy of the base repository, which keeps the
    tools' history. Then add:
 
    ```
-   MISTER_PLIS-tools/
+   tools-png/
      mister-plis-tools.toml   ← the manifest (below)
      *.py, _helpers.py        ← the tools, as today
      locale/pl.py             ← from P1
@@ -612,12 +612,12 @@ So:
 - The launcher (`macos/launcher/main.swift`) keeps cloning only the base. The base clones its tool sources on
   first start (System & updates shows progress). No launcher rebuild is needed, unless you want a progress
   window.
-- The token instructions (`docs/DEPLOY_MAC_STUDIO.md`) add `MISTER_PLIS-tools` to the token's repository list.
+- The token instructions (`docs/DEPLOY_MAC_STUDIO.md`) add `tools-png` to the token's repository list.
 
 **Done when:**
 
 - the base with no sources starts and shows "no tools yet";
-- adding `MISTER_PLIS-tools` (main) brings back every tool, and old jobs re-run;
+- adding `tools-png` (main) brings back every tool, and old jobs re-run;
 - switching that source to a test branch and back works;
 - a second public source can be added, pinned, enabled and removed.
 
@@ -645,7 +645,7 @@ So:
 | Who | Before | After |
 |---|---|---|
 | People using the lab app | — | Same pages and links. New: Import from backup, Storage and Tool sources panels, readable backup folders. |
-| Someone adding a tool | a file in `tools/` of the app repository | a file in `MISTER_PLIS-tools` (same SDK, same template). Their own public repository also works. |
+| Someone adding a tool | a file in `tools/` of the app repository | a file in `tools-png` (same SDK, same template). Their own public repository also works. |
 | Someone adding a large module | edits `app.py`, `base.html`, `system.html`, locale… | a folder in `modules/` exporting a `Module` object; the base is not edited |
 | Whoever runs the server | one checkout, `data/` | one checkout plus tool-source clones, a chosen storage folder, a backup folder |
 
@@ -694,7 +694,7 @@ So:
   - move the three tests.
 - **P6:** new `modules/notebook/**` (from `notes.py`, `obsidian.py`, `notes.html`, `notes.js`, the panel in `base.html`); edit `app.py`, `base.html`, `config.py`; move `tests/test_notes.py`.
 - **P7:**
-  - new repository `MISTER_PLIS-tools`;
+  - new repository `tools-png`;
   - new `mister_plis/toolsources.py`;
   - edit `registry.py`, `__main__.py` (reload dirs), `updater.py` (shared branch/sync logic), `system.html` +
     `system.js` (Tool sources);

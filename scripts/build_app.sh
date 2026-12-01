@@ -37,7 +37,7 @@ if [ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$ROOT" ]; then
   fi
   BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 fi
-REPO_URL="${REPO_URL:-https://github.com/michalby/MISTER_PLIS.git}"
+REPO_URL="${REPO_URL:-https://github.com/michalby/mister-plis.git}"
 REPO_URL="$(printf %s "$REPO_URL" | sed -E 's#://[^/@]+@#://#')"   # never bake a token into the app
 VERSION="$(sed -nE 's/^__version__ = "(.*)"/\1/p' mister_plis/__init__.py)"
 LAB_FILE="${MISTER_PLIS_LAB_FILE:-}"

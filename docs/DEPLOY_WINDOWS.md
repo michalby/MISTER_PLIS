@@ -9,8 +9,8 @@ Linux ([DEPLOY_LINUX.md](DEPLOY_LINUX.md)). (It also runs straight from a git cl
 2. In PowerShell, get the code and build the image:
 
    ```powershell
-   git clone https://github.com/michalby/MISTER_PLIS.git
-   cd MISTER_PLIS
+   git clone https://github.com/michalby/mister-plis.git
+   cd mister-plis
    docker build --build-arg COMMIT=$(git rev-parse HEAD) -t mister-plis .
    ```
 

@@ -1,7 +1,7 @@
 """From a reagent to the lab's solution calculator: a link that opens the tool with the reagent's name, molar mass and
 purity filled in (the base fills a tool's inputs from its address: ``/tool/<id>?<input>=<value>``).
 
-The calculator is a tool from a tool source (by default ``molarity``, "Solution & dilution", in MISTER_PLIS-tools), so
+The calculator is a tool from a tool source (by default ``molarity``, "Solution & dilution", in tools-png), so
 it may not be loaded, and its inputs may change. The link is offered only while the tool has a compound list with
 "Other" (``compound``, ``new_name``, ``mw``); purity and density are filled in only if it has them.
 """

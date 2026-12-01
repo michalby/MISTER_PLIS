@@ -31,7 +31,7 @@ The lab's reagent and consumables inventories:
     and the columns of both inventories (`panels/columns.html`), driven by `static/reagents_admin.js`;
   - Settings: which columns are shown, for each inventory (`panels/settings.html`).
 - **To the solution calculator:** a reagent's page has **Make a solution**, which opens the tool `calculator`
-  (default `molarity`, Solution & dilution in MISTER_PLIS-tools) with the reagent's name, `molar_mass_g_mol` and
+  (default `molarity`, Solution & dilution in tools-png) with the reagent's name, `molar_mass_g_mol` and
   `purity_percent` filled in (`calculator.py`; the base fills a tool's inputs from its address). Shown only while that
   tool is loaded and has the inputs `compound` (with `custom`), `new_name` and `mw`; `purity` (100 if unknown) and
   `density` (cleared) only if it has them.

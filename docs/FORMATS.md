@@ -243,8 +243,8 @@ notes/
 | `label_logo.png` | `labels.py` | the lab's logo for its labels (PNG, at most 256 kB); no file = no logo |
 | `git_branch.json` | `updater.py` | `{"branch": str, "switched": float}`: the branch chosen under Run another branch (wins over `git_branch` in config) |
 | `auto_update.json` | `updater.py` | `{"mode": off\|night, "last_day": "YYYY-mm-dd", "last": {at, ok, result}}` |
-| `assays.json` | the lab's tool `_assays.py` (now in `MISTER_PLIS-tools`) | the lab's saved assay methods: name → method dict (see the module's docstring) |
-| `compounds.json` | the lab's tool `molarity.py` (now in `MISTER_PLIS-tools`) | the lab's saved compounds: name → molar mass (g/mol) |
+| `assays.json` | the lab's tool `_assays.py` (now in `tools-png`) | the lab's saved assay methods: name → method dict (see the module's docstring) |
+| `compounds.json` | the lab's tool `molarity.py` (now in `tools-png`) | the lab's saved compounds: name → molar mass (g/mol) |
 | `tool-data/<tool>/…` | `toolkit.tool_data_dir` | from P1 on: what tools save; `tool-data/molarity/compounds.json` and `tool-data/assay-reagents/assays.json` replace the two files above (copied once on first use; the old files stay) |
 
 ## 8. Outside the data folder (v0)

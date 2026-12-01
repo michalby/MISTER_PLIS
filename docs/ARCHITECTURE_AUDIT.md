@@ -313,7 +313,7 @@ Four flows run through GitHub, plus one local-only history:
                          │ git push (code)
                          ▼
   ┌──────────── GitHub ─────────────────────────────────────────────────────┐
-  │ michalby/MISTER_PLIS     smith-lab/notebook     smith-lab/inventory │
+  │ michalby/mister-plis     smith-lab/notebook     smith-lab/inventory │
   └──────┬───────────────────────────┬──────────────────────────┬───────────┘
          │ pull --ff-only            │ fetch + sparse checkout  │ fetch / merge (cell-by-cell) / push
          │ (manual, or nightly 3–5h) │ (manual or every 15m–4h) │ (every 15m–4h, + ~20 s after each edit)

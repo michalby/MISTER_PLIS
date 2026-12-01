@@ -37,7 +37,7 @@ off and pinned, like any source that isn't its own.
 
 1. In your clone of the tools repository, copy `_template.py` to `my_tool.py`.
 2. Edit `id`, `name`, the inputs and the `run` function.
-3. Point a local MISTER PLIS at your clone (`tool_folders = ["/path/to/MISTER_PLIS-tools"]` in its `config.toml`),
+3. Point a local MISTER PLIS at your clone (`tool_folders = ["/path/to/tools-png"]` in its `config.toml`),
    run `./scripts/dev.sh` and open <http://localhost:8000>. It reloads when you save.
 4. Commit and push the tools repository. On the lab server: **Settings → Tools → Tool sources → lab → Check →
    Update**, then restart when it asks.
@@ -254,7 +254,7 @@ Blender render does.
 
 A tool may import **only** `mister_plis.toolkit`, and only the names listed here (they are its `__all__`). Tools will
 live in their own repositories, so everything else in `mister_plis` is internal and may change. A tools repository
-checks this with a test of its own (`tests/test_boundary.py` in `MISTER_PLIS-tools`; here, `tests/test_tool_boundary.py`
+checks this with a test of its own (`tests/test_boundary.py` in `tools-png`; here, `tests/test_tool_boundary.py`
 checks the test tools). Shared helpers inside a tool source are imported relatively: `from ._spectra import read_xy`.
 A source whose manifest asks for another `requires_toolkit` than this base's toolkit version is not loaded, with a
 clear message on Settings → Tools. The version is `TOOLKIT_VERSION` ("1.3"): API 1 plus the additions marked *1.1*,

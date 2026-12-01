@@ -1,7 +1,7 @@
 # The client app's contract (`SHELL_API = 1`)
 
 *The MISTER PLIS app for Macs and Windows computers lives in its own repository,
-[michalby/MISTER_PLIS-client](https://github.com/michalby/MISTER_PLIS-client): a shell (Tauri 2) that holds Python,
+[michalby/mister-plis-client](https://github.com/michalby/mister-plis-client): a shell (Tauri 2) that holds Python,
 downloads this repository's code (the `stable` or `beta` branch) and runs it on the client. Everything MISTER PLIS does
 there — the tools, the sync with the lab's server, the pages — is this repository's (`role = "client"`,
 mister_plis/sync/client.py; docs/CLIENT_PLAN.md). This page is what the two sides promise each other. Change both

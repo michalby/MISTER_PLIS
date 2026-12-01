@@ -216,7 +216,7 @@ naming convention is required.
 ```
 your laptop                            GitHub                       Mac Studio (lab)
 ───────────                            ──────                       ────────────────
-edit the base or a module → git push ► michalby/MISTER_PLIS ──────► Settings → Server & updates → Sync with git
+edit the base or a module → git push ► michalby/mister-plis ──────► Settings → Server & updates → Sync with git
                                                                      (pulls, reinstalls deps if needed, restarts)
 edit a tool               → git push ► smith-lab/lab-tools ► Settings → Tools → Tool sources → Check → Update
 ./scripts/dev.sh to try either                                       (then restart when it asks)
@@ -266,8 +266,8 @@ is in [docs/DEPLOY_MAC_STUDIO.md](docs/DEPLOY_MAC_STUDIO.md). The short version:
 1. On either Mac: download and extract the repository ZIP (or use a Git checkout), then run
    `./scripts/build_app.sh` from that folder → `dist/MISTER PLIS.app`.
    Add `MISTER_PLIS_LAB_FILE=labs/<lab>.toml` in front to set the Mac up from that lab file on its first start.
-2. On github.com make a fine-grained token: only the repositories the lab file names (ours: `MISTER_PLIS`,
-   `MISTER_PLIS-tools`, `notebook` and `inventory`), *Contents: Read and write* (the server pushes the lab's
+2. On github.com make a fine-grained token: only the repositories the lab file names (ours: `mister-plis`,
+   `tools-png`, `notebook` and `inventory`), *Contents: Read and write* (the server pushes the lab's
    reagent edits; it never pushes code). A fine-grained token covers one owner's repositories: keep them under one
    account, or make the code repository public.
 3. On the Mac Studio: `xcode-select --install`, copy the app into `/Applications`, open it, paste

@@ -2,7 +2,7 @@
 
 *29 November 2026, written at 0.24.0; the decisions are in §9. **Built in 0.25.0:** phases 1–5 (the base:
 mister_plis/sync, `role = "client"`, Module.sync for the notebook and the inventory; the shell:
-[MISTER_PLIS-client](https://github.com/michalby/MISTER_PLIS-client)) — what differs from the plan is in §10. Phase 6
+[mister-plis-client](https://github.com/michalby/mister-plis-client)) — what differs from the plan is in §10. Phase 6
 (a cloud folder) is not built. It changes one decision of
 [FINAL_VERSION.md](FINAL_VERSION.md) §1 ("one computer", 0.19.0): the lab still has **one server**, but people may also
 run MISTER PLIS **on their own Mac or Windows computer — a client —**, offline, and the client syncs with the server whenever it can
@@ -65,9 +65,9 @@ Two rules make the retention safe:
 
 | Repository | What is in it | Who changes it |
 |---|---|---|
-| **`MISTER_PLIS`** (this one) | the app: the base and its modules. It gains a **client role** (`role = "client"` in `config.toml`) and the **sync API** (§4). The Mac Studio's wrapper app stays here, unchanged (`macos/`, `scripts/build_app.sh`). | as today |
-| **`MISTER_PLIS-client`** (new) | only the **shell**: the Mac and Windows apps that hold Python, download MISTER PLIS's code (beta or stable), start it on the client and show it in a window, with a tray/menu bar icon and the sync status. It contains no MISTER PLIS logic. | new |
-| **the tool repositories** (`MISTER_PLIS-basic-tools`, the lab's own) | the tools, as today | as today |
+| **`mister-plis`** (this one) | the app: the base and its modules. It gains a **client role** (`role = "client"` in `config.toml`) and the **sync API** (§4). The Mac Studio's wrapper app stays here, unchanged (`macos/`, `scripts/build_app.sh`). | as today |
+| **`mister-plis-client`** (new) | only the **shell**: the Mac and Windows apps that hold Python, download MISTER PLIS's code (beta or stable), start it on the client and show it in a window, with a tray/menu bar icon and the sync status. It contains no MISTER PLIS logic. | new |
+| **the tool repositories** (`mister-plis-basic-tools`, the lab's own) | the tools, as today | as today |
 
 The shell and the app meet through a small, versioned contract (`SHELL_API = 1`, written down in `docs/CLIENT.md` in
 this repository once it exists):
@@ -81,7 +81,7 @@ this repository once it exists):
 
 A shell that is older or newer than the app checks `SHELL_API` and says "update the app" instead of failing silently.
 
-## 3. The shell (`MISTER_PLIS-client`)
+## 3. The shell (`mister-plis-client`)
 
 ### 3.1 What it does
 
@@ -151,7 +151,7 @@ Windows: %LOCALAPPDATA%\MISTER PLIS Client\
 
 Today's branches are the channels: **`stable`** and **`beta`** (CONTRIBUTING.md).
 
-1. The shell asks GitHub which commit the chosen branch is at (`api.github.com/repos/michalby/MISTER_PLIS/commits/<branch>`;
+1. The shell asks GitHub which commit the chosen branch is at (`api.github.com/repos/michalby/mister-plis/commits/<branch>`;
    public, no token).
 2. If it is new: download that commit's archive (`codeload.github.com/…/zip/<commit>`) into `downloads/`, unpack it
    into `versions/<commit>/`, make its virtual environment and install `requirements.lock`.
@@ -167,7 +167,7 @@ docs/RELEASES.md §2) instead of the branch, and installs the wheel it lists. No
 on beta with a server on stable keeps syncing as long as both speak the same `SYNC_API` and the server can read the
 formats the client writes. If not, the client keeps working offline and says exactly what to update.
 
-## 4. The sync (in `MISTER_PLIS`)
+## 4. The sync (in `mister-plis`)
 
 ### 4.1 Principles
 
@@ -271,7 +271,7 @@ works over Tailscale or the university's VPN: whatever reaches the server works.
 | `GET tools`, `GET tools/<source>/<commit>.tar.gz` | the tool sources and their archives |
 | `GET modules/<id>/snapshot?have=<rev>` | a module's snapshot (§4.5) |
 
-## 5. Changes to the server (`MISTER_PLIS`)
+## 5. Changes to the server (`mister-plis`)
 
 Grouped by where they land. Every new route is marked (`work_access` / `sync_access`), every new text has Polish, and
 every new setting goes into the lab file and `labs/template.toml` (CLAUDE.md).
@@ -352,7 +352,7 @@ in its repository (setup, update and rollback against a local copy of the code).
 | C5 | Which version a client runs | **the branch chosen at setup** (beta or stable); the sync pauses only on a different `SYNC_API` |
 | C6 | The shell's technology | **Tauri 2** |
 | C7 | The largest file a client may send | the lab's upload limit (Settings → Jobs & backup) |
-| C8 | The client repository's licence | GNU GPL v3.0 or later; the repository is `michalby/MISTER_PLIS-client` |
+| C8 | The client repository's licence | GNU GPL v3.0 or later; the repository is `michalby/mister-plis-client` |
 | C9 | Cloud storage for phase 6 | later, the one the university allows |
 | C10 | Which clients | **Apple Silicon and Intel Macs** (a universal app), **Windows x64** |
 

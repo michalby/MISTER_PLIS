@@ -5,7 +5,7 @@ another machine (e.g. the faculty's server) with everything it holds.*
 
 ## 1. The servers
 
-Every server runs the same code (`michalby/MISTER_PLIS`, branch `stable` or `beta`) and has its **own data**: its jobs, Time
+Every server runs the same code (`michalby/mister-plis`, branch `stable` or `beta`) and has its **own data**: its jobs, Time
 Machine, settings and people. Nothing is shared between servers except the code, the tools, and the lab's own
 repositories (inventory, notebook) that a server is set up to use.
 
@@ -20,7 +20,7 @@ version is meant to work (§5), so nothing set up now has to be undone.
 
 ## 2. Your friend's lab
 
-**On github.com (you):** *Settings → Collaborators* of `MISTER_PLIS` and of `MISTER_PLIS-tools` → add him (read is
+**On github.com (you):** *Settings → Collaborators* of `mister-plis` and of `tools-png` → add him (read is
 enough; he never pushes there). Don't add him to `inventory` or `notebook`: those are our lab's data.
 
 **His GitHub token.** The Mac app asks for one token, and the server uses it for every repository. A *fine-grained*
@@ -38,7 +38,7 @@ specific token first, then the Keychain. No classic token needed.
 **On his Mac:**
 
 1. `xcode-select --install` (Apple's Command Line Tools: git and the compiler for the app).
-2. `git clone https://github.com/michalby/MISTER_PLIS.git` (with his GitHub name and the token as the password), then
+2. `git clone https://github.com/michalby/mister-plis.git` (with his GitHub name and the token as the password), then
    in that folder `./scripts/build_app.sh` → `dist/MISTER PLIS.app`. (Or you build it and send him the `.zip`: the app
    only remembers the repository's address, never a token.)
 3. Copy the app into `/Applications`, open it (*Privacy & Security → Open Anyway* the first time), paste the token.

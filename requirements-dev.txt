@@ -6,6 +6,6 @@ httpx>=0.27
 httpx2
 # reading the text of PDFs in the tests
 pypdfium2>=4.30
-# reagent-inventory's older import and PubChem scripts, which use this environment (not MISTER PLIS itself)
+# reagent-inventory-png's older import and PubChem scripts, which use this environment (not MISTER PLIS itself)
 python-docx
 requests

@@ -43,7 +43,7 @@ want a newer bundled Python.
 
 You can build on your own Mac or directly on the Mac Studio. Use an existing Git checkout,
 or download the source from GitHub: **Code → Download ZIP**, then double-click the ZIP to extract it.
-Open Terminal, type `cd ` (with a space), drag the extracted `MISTER_PLIS-main` folder into Terminal,
+Open Terminal, type `cd ` (with a space), drag the extracted `mister-plis-stable` folder into Terminal,
 and press Return. Then run:
 
 ```bash
@@ -51,7 +51,7 @@ and press Return. Then run:
 ```
 
 A source ZIP does not contain Git history; the build supports it and uses
-`https://github.com/michalby/MISTER_PLIS.git` for the app's code and updates. A Git checkout uses its
+`https://github.com/michalby/mister-plis.git` for the app's code and updates. A Git checkout uses its
 `origin` remote. To build for a fork, set `MISTER_PLIS_REPO_URL=https://github.com/you/fork.git` before
 `./scripts/build_app.sh` on the same command line.
 
@@ -74,7 +74,7 @@ The repository is private, so the Mac Studio needs a key that can read it. On gi
    (The app's token window has a "Create Token on GitHub…" button that opens this page.)
 2. **Name:** e.g. `MISTER PLIS Mac Studio`. **Expiration:** the longest offered.
 3. **Repository access:** *Only select repositories* → the code and every repository the lab file names. Ours:
-   `MISTER_PLIS`, `MISTER_PLIS-tools` (the lab's tools — see [Tool sources](#tool-sources) below), `inventory`
+   `mister-plis`, `tools-png` (the lab's tools — see [Tool sources](#tool-sources) below), `inventory`
    and `notebook` (the lab notebook — see [Lab notebook](#lab-notebook) below). A fine-grained token covers the
    repositories of **one** owner (a person or an organisation): keep the lab's repositories under one, or make the
    code repository public so the token only needs the lab's own. The setup page's **Check** says which repository the
@@ -310,7 +310,7 @@ cat ~/Library/Application\ Support/MISTER\ PLIS/launcher.log                  # 
 | `./scripts/build_app.sh` says `permission denied` | The extracted folder lost the script's "executable" flag (some unzip tools do that). Run it as `bash scripts/build_app.sh` instead. |
 | `build_app.sh` says `fatal: not a git repository` | An older build script requires Git history, which GitHub’s source ZIP does not include. Download and extract the latest source ZIP, then run the updated script in that folder ([step 1](#1-build-the-app)). |
 | Setup sits at "Installing Apple's Command Line Tools" | Finish the installer window (it may be behind other windows). Setup continues by itself. |
-| "GitHub didn't accept the token" | The token must include the `MISTER_PLIS` repository with *Contents: Read-only*, and mustn't have expired. Make a new one. |
+| "GitHub didn't accept the token" | The token must include the `mister-plis` repository with *Contents: Read-only*, and mustn't have expired. Make a new one. |
 | "Sync with git" fails with an authentication error | The token expired — dock menu → **Change GitHub Token…**. |
 | "Sync notes" says GitHub didn't let the server read the notebook | Add `notebook` to the token's repository access on github.com (see [Lab notebook](#lab-notebook)). |
 | Works on the Mac Studio, not from other computers | Firewall is blocking Python — see [the firewall step](#allow-it-through-the-macos-firewall). Or `host` in `config.toml` is `127.0.0.1`; remove that line. |
@@ -346,8 +346,8 @@ Everything reaches the Mac Studio through GitHub. Nobody edits files on the Mac 
 
 ```
 Claude Code on the web ─┐
-another computer ───────┼─ push ─► MISTER_PLIS ──── nightly update ─────────► Mac Studio: the server's code (base + modules)
-                        ├─ push ─► MISTER_PLIS-tools ── Tool sources: Update ─► Mac Studio: the tools
+another computer ───────┼─ push ─► mister-plis ──── nightly update ─────────► Mac Studio: the server's code (base + modules)
+                        ├─ push ─► tools-png ── Tool sources: Update ─► Mac Studio: the tools
                         │
 Obsidian + Git plugin ──┴─ push ─► notebook ─── sync every 15 min ──────► Mac Studio: Lab notebook
                                    inventory ◄── cell-by-cell sync ──► Mac Studio: Reagents
@@ -357,7 +357,7 @@ Obsidian + Git plugin ──┴─ push ─► notebook ─── sync every 15 
 
 ### The code: Claude Code on the web, or another computer
 
-- **Claude Code on the web** (claude.ai/code): start a session on the `michalby/MISTER_PLIS` repository. The
+- **Claude Code on the web** (claude.ai/code): start a session on the `michalby/mister-plis` repository. The
   repository's `CLAUDE.md` tells it to run the tests and push to `beta` when a change is done; `stable` moves only when
   the owner asks.
 - **Another computer:** clone the repository, `./scripts/setup.sh --dev`, try a change with `./scripts/dev.sh`
@@ -370,7 +370,7 @@ Obsidian + Git plugin ──┴─ push ─► notebook ─── sync every 15 
 If you also use Claude Code or git yourself *on the Mac Studio*, work in a separate clone (e.g. `~/Code/MISTER_PLIS`),
 never in `~/Library/Application Support/MISTER PLIS/`. Run it on another port (`./scripts/dev.sh --port 8001`),
 and put `repo = ""` under `[module.inventory]` in that clone's `config.toml`, so trying out the Reagents pages doesn't
-edit the real inventory. To work on the tools there too, clone `MISTER_PLIS-tools` beside it and add
+edit the real inventory. To work on the tools there too, clone `tools-png` beside it and add
 `tool_folders = ["~/Code/MISTER_PLIS-tools"]`: that clone's tools are used instead of the fetched ones, and the dev
 server reloads when you save one. The app's token sits in the Keychain as *the* login for github.com, so your own `git push` in the same
 macOS account would use it. Either run the server under its own account ("lab"), or sign git in as yourself with
@@ -435,7 +435,7 @@ the server from a checkout in your home folder. It needs Python 3.11+ (e.g. from
 [python.org](https://www.python.org/downloads/macos/)) and the Command Line Tools, no Homebrew:
 
 ```bash
-git clone https://github.com/michalby/MISTER_PLIS.git ~/MISTER_PLIS   # Username: anything; Password: the token
+git clone https://github.com/michalby/mister-plis.git ~/MISTER_PLIS   # Username: anything; Password: the token
 cd ~/MISTER_PLIS
 ./scripts/setup.sh
 ./scripts/install_service.sh

@@ -22,7 +22,7 @@ The instance never lives inside the code: a new image or a new clone leaves the 
 
 You need Docker Engine with the compose plugin (`docker compose version`).
 
-1. Get the code (`git clone https://github.com/michalby/MISTER_PLIS.git`) and go into it. Build the image:
+1. Get the code (`git clone https://github.com/michalby/mister-plis.git`) and go into it. Build the image:
 
    ```bash
    docker build --build-arg COMMIT=$(git rev-parse HEAD) -t mister-plis .
@@ -65,7 +65,7 @@ then `docker compose up -d`. The data stays in the volumes; the setup page doesn
    (`sudo useradd --system --create-home misterplis`), and as that user clone the code and set it up:
 
    ```bash
-   git clone https://github.com/michalby/MISTER_PLIS.git /opt/MISTER_PLIS
+   git clone https://github.com/michalby/mister-plis.git /opt/MISTER_PLIS
    cd /opt/MISTER_PLIS && ./scripts/setup.sh
    ```
 

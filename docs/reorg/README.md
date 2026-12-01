@@ -88,7 +88,7 @@ Each `P<N>.md` has the same sections:
 | base | everything in `mister_plis/`: the app without modules or tools |
 | module | a large feature in `modules/<id>/` with its own pages, data and background work (Time Machine, Inventory, Lab notebook) |
 | tool | one file defining `tool = Tool(...)`; from P7 on, tools come from tool sources |
-| tool source | a git repository of tools (the lab's `MISTER_PLIS-tools`, or a public one) |
+| tool source | a git repository of tools (the lab's `tools-png`, or a public one) |
 | storage | the folder the user chooses for jobs and job-like module data (`storage_dir`, from P2) |
 | data dir | the server's own state folder (`data_dir`): settings, small JSON stores, git clones |
 | v0 / v1 | today's on-disk formats (described in [../FORMATS.md](../FORMATS.md)) / the new ones from P2 and P3 |

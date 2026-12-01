@@ -14,7 +14,7 @@ import pytest
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the Mac app is built with bash, on macOS (or Linux)")
 
 BUILD_SCRIPT = Path(__file__).resolve().parents[1] / "scripts/build_app.sh"
-UPSTREAM = "https://github.com/michalby/MISTER_PLIS.git"
+UPSTREAM = "https://github.com/michalby/mister-plis.git"
 
 
 def git(cwd, *args):

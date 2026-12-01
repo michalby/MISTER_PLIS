@@ -9,6 +9,6 @@
 # fetched by it, whatever the tag points at (the tag is the version shown on Settings → Tools).
 [[source]]
 name = "basic"
-url = "https://github.com/michalby/MISTER_PLIS-basic-tools.git"
+url = "https://github.com/michalby/mister-plis-basic-tools.git"
 tag = "v1.0.0"
 commit = "37cab9c3babb0f7198b163a97d1a2cdd54cae4df"

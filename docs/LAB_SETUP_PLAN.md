@@ -22,7 +22,7 @@ it knows to override each one, and some can't be overridden at all without editi
 | The lab's tool source | `mister_plis/toolsources.py:44` (`LAB`) | `smith-lab/lab-tools`, **trusted** | Yes, on Settings → Tools, but only *after* the first start has already cloned ours and trusted it (it gets the server's GitHub token). |
 | The inventory repository | `modules/inventory/__init__.py:19` (`DEFAULTS["repo"]`) | `smith-lab/inventory` | Only in `config.toml` (`[module.inventory] repo`), by hand, on the server. Not on any page. |
 | The notebook repository | `modules/notebook/__init__.py:17` (`DEFAULTS["repo"]`) | `smith-lab/notebook` | Only in `config.toml` (`[module.notebook] repo`). Not on any page. |
-| The code repository (Mac app) | `scripts/build_app.sh:38`, baked into the app as `MPRepoURL` | the checkout's `origin`, else `michalby/MISTER_PLIS` | Yes, at build time (`MISTER_PLIS_REPO_URL`). Fine as it is. |
+| The code repository (Mac app) | `scripts/build_app.sh:38`, baked into the app as `MPRepoURL` | the checkout's `origin`, else `michalby/mister-plis` | Yes, at build time (`MISTER_PLIS_REPO_URL`). Fine as it is. |
 | The code's own updates | `mister_plis/updater.py` | the checkout's `origin` | Yes: whatever was cloned. Fine as it is. |
 
 The two module repositories are the real problem: a lab that installs the app and turns the inventory on would sync
@@ -67,7 +67,7 @@ that describes a lab**, and **nothing can be carried to another computer** excep
 
 - **One token for everything.** `gitutil.credential_args` reuses the code checkout's credential helper (the Mac's
   Keychain) for every repository. GitHub's fine-grained tokens belong to **one owner**: if the code comes from
-  `michalby/MISTER_PLIS` and another lab's inventory is in `their-org/inventory`, one token can't reach both. Today
+  `michalby/mister-plis` and another lab's inventory is in `their-org/inventory`, one token can't reach both. Today
   this works only because everything is under `smith-lab`. (A public code repository needs no token, which avoids it.)
 - **No first-run moment.** On first start the server clones our tool source by itself and the modules start with
   our repositories. There is no point at which the app asks "which lab is this?".
