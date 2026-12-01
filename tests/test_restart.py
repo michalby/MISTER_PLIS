@@ -1,5 +1,6 @@
 """Restarting the server on each system (docs/PREP_PLAN.md R2), and waiting for the port at start."""
 
+import os
 import socket
 import threading
 import time
@@ -51,13 +52,24 @@ def test_elsewhere_the_process_is_replaced(monkeypatch, calls):
     assert len(calls) == 1 and calls[0][0] == "execv" and calls[0][1][1:3] == ["-m", "mister_plis"]
 
 
-def test_schedule_restart(monkeypatch):
+def test_schedule_restart(monkeypatch, tmp_path):
     done = threading.Event()
     monkeypatch.setattr(updater, "_restart_now", done.set)
-    monkeypatch.setenv("MISTER_PLIS_DEV_RELOAD", "1")
-    assert updater.schedule_restart(0) is False  # the dev server reloads itself
-    monkeypatch.delenv("MISTER_PLIS_DEV_RELOAD")
+    monkeypatch.delenv("MISTER_PLIS_DEV_RELOAD", raising=False)
     assert updater.schedule_restart(0) is True and done.wait(5)
+    # a dev server (--reload): its file watcher restarts it, when a code file is touched (not changed)
+    done.clear()
+    init = tmp_path / "mister_plis" / "__init__.py"
+    init.parent.mkdir()
+    init.write_text("x = 1\n", encoding="utf-8")
+    os.utime(init, (1000, 1000))
+    monkeypatch.setattr(updater, "ROOT", tmp_path)
+    monkeypatch.setenv("MISTER_PLIS_DEV_RELOAD", "1")
+    assert updater.schedule_restart(0) is True
+    deadline = time.monotonic() + 5
+    while init.stat().st_mtime == 1000 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert init.stat().st_mtime > 1000 and init.read_text(encoding="utf-8") == "x = 1\n" and not done.is_set()
 
 
 def _listening() -> tuple[socket.socket, int]:

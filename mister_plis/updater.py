@@ -320,15 +320,17 @@ def _restart_now() -> None:
 
 
 def schedule_restart(delay: float = 0.8) -> bool:
-    """Replace this process with a fresh one (same command line) after ``delay`` seconds. Returns False in --reload
-    dev mode. With ``MISTER_PLIS_SUPERVISED=1`` the server exits with :data:`RESTART_EXIT_CODE` instead and its
-    supervisor starts it again."""
-    if os.environ.get("MISTER_PLIS_DEV_RELOAD"):
-        return False
+    """Replace this process with a fresh one (same command line) after ``delay`` seconds. With
+    ``MISTER_PLIS_SUPERVISED=1`` the server exits with :data:`RESTART_EXIT_CODE` instead and its supervisor starts it
+    again. In --reload dev mode this process is the file watcher's child: a code file is touched (not changed), and the
+    watcher starts a fresh one, in its terminal as before."""
 
     def _go():
         time.sleep(delay)
-        _restart_now()
+        if os.environ.get("MISTER_PLIS_DEV_RELOAD"):
+            os.utime(ROOT / "mister_plis" / "__init__.py")
+        else:
+            _restart_now()
 
     threading.Thread(target=_go, daemon=True).start()
     return True
