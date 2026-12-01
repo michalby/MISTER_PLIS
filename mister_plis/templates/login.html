@@ -28,7 +28,26 @@
     </div>
   </div>
 
-  {% if change %}
+  {% if first %}
+  <form class="panel login-card" id="first-form" novalidate>
+    <h1>{{ _("Make the admin account") }}</h1>
+    <p class="muted">{{ _("This server has no account yet. Make the first one — yours, as the lab's admin — before anything else: from then on everyone signs in, only admins change Settings, and you add the others' accounts on Settings → People.") }}</p>
+    <label class="field-label" for="name">{{ _("Your name") }}</label>
+    <div class="control"><input type="text" id="name" maxlength="60" autocomplete="username" required autofocus></div>
+    <label class="field-label" for="new">{{ _("Password") }}</label>
+    <div class="control"><input type="password" id="new" autocomplete="new-password" required minlength="8"></div>
+    <label class="field-label" for="repeat">{{ _("The same again") }}</label>
+    <div class="control"><input type="password" id="repeat" autocomplete="new-password" required minlength="8"></div>
+    {% if first_needs_code %}
+    <label class="field-label" for="code">{{ _("This server's setup code") }}</label>
+    <div class="control"><input type="text" id="code" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH" required></div>
+    <p class="muted small">{{ _("The server shows it when it starts (in its window or log); on the server, python -m mister_plis setup-code shows it again. On the server's own computer it isn't needed.") }}</p>
+    {% endif %}
+    <label class="check login-remember"><input type="checkbox" id="remember" checked> {{ _("Remember me") }}</label>
+    <div class="alert alert-warning" id="error" hidden></div>
+    <button type="submit" class="btn btn-primary">{{ _("Make my account") }}</button>
+  </form>
+  {% elif change %}
   <form class="panel login-card" id="change-form" novalidate>
     <h1>{{ _("Choose your own password") }}</h1>
     <p class="muted">{{ _("{name}, you signed in with a password an admin gave you. Choose your own now: at least 8 characters, one only you know.", name=name) }}</p>
@@ -46,6 +65,8 @@
     <div class="control"><input type="text" id="name" autocomplete="username" required autofocus></div>
     <label class="field-label" for="password">{{ _("Password") }}</label>
     <div class="control"><input type="password" id="password" autocomplete="current-password" required></div>
+    <label class="check login-remember" title="{{ _('Stay signed in on this computer for up to 30 days. Leave it off on a computer others use: closing the browser signs you out.') }}">
+      <input type="checkbox" id="remember"> {{ _("Remember me") }}</label>
     <div class="alert alert-warning" id="error" hidden></div>
     <button type="submit" class="btn btn-primary">{{ _("Sign in") }}</button>
     <p class="muted small">{{ _("Forgot your password? An admin of the lab gives you a new one (Settings → People).") }}</p>

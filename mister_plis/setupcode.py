@@ -7,8 +7,9 @@ eight letters and digits it makes once (``<instance>/secrets/setup-code``) and p
 that browser. Someone working on the server's own computer (``localhost``, the Mac app) needs no code: being there is
 proof enough.
 
-The same code makes the lab's **first account** (mister_plis/accounts.py), which turns sign-in on — on a new server or
-on one set up before accounts existed. It is kept until that account exists (:func:`relevant`); then it is gone, and
+The same code makes the lab's **first account** (mister_plis/accounts.py), an admin, which a lab's server needs
+before anything else (from 0.35.0) — on a new server, or on one set up before accounts existed. A new server's admin
+then sets it up, signed in. It is kept until that account exists (:func:`relevant`); then it is gone, and
 the accounts decide who may change what.
 """
 
@@ -94,8 +95,8 @@ def from_this_computer(request) -> bool:
 def needed(request) -> bool:
     """Whether ``request`` may change nothing yet: the server isn't set up, and it brings neither the code nor comes
     from the server's own computer."""
-    from . import labsetup
+    from . import access, labsetup
 
-    if not labsetup.is_new() or from_this_computer(request):
-        return False
+    if not labsetup.is_new() or from_this_computer(request) or access.has_accounts():
+        return False  # with an account (made with the code), signing in decides: only admins change the setup
     return not matches(request.cookies.get(COOKIE, ""))

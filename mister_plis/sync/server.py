@@ -225,7 +225,7 @@ def register(app, svc: SimpleNamespace) -> None:
                 return JSONResponse({"error": tr("Wrong name or password.")}, status_code=401)
             svc.throttle.succeeded(*keys)
             person, account, role = acct["name"], acct.get("id", ""), acct["role"]
-        else:  # a server without accounts is open to everyone on its network: the name is enough
+        else:  # no accounts: only where a server may be open (never a lab's server: access.first_account_needed)
             person, account, role = " ".join(name.split())[:60], "", "member"
             if not person:
                 return JSONResponse({"error": tr("Give your name, as it appears on your results.")}, status_code=422)

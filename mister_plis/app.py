@@ -55,6 +55,7 @@ labsetup.migrate()  # before anything is written to the data folder: a server fr
 lab_accounts = accounts_mod.Accounts(settings.data_path, settings.secrets_path)
 sign_in_throttle = accounts_mod.Throttle()
 access.has_accounts = lab_accounts.any
+access.needs_accounts = lambda: settings.role == "server"  # a lab server is never open (from 0.35.0); a client is
 access.audit = lab_accounts.audit
 if setupcode.relevant():
     setupcode.ensure()  # who may set this server up, and make its first account (setupcode.py); __main__ prints it
@@ -234,15 +235,25 @@ def _unavailable(tool) -> str | None:
 LAUNCH_COOKIE = "mp_launch"
 
 
+# What a client that isn't paired yet may reach: the Lab server page, the files it loads, and what pairing and the
+# client app need
+BEFORE_PAIRING = ("/sync", "/static/", "/i18n/", "/vendor/", "/favicon", "/manifest.webmanifest", "/sw.js",
+                  "/api/version", "/api/client/status", "/api/client/discover", "/api/client/pair", "/api/client/quit",
+                  "/api/sync/")  # the sync API: a lab server's only (none on a client)
+
+
 @app.middleware("http")
 async def client_paired_first(request: Request, call_next):
-    """On a client: nothing but the Lab server page until the person has signed in to the lab's server (paired), so
-    every job is theirs from the first one; afterwards the client works offline too."""
+    """On a client: nothing but the Lab server page — the lab server's address and the person's sign-in — until the
+    client is paired, from its first start on, so every job is theirs from the first one; afterwards the client works
+    offline too. A page leads there; any other request is refused."""
     path = request.url.path
-    if (sync_client is not None and request.method == "GET" and path != "/sync" and not path.startswith(NOT_LED_TO_SETUP)
-            and not sync_client.paired):
+    if sync_client is None or path.startswith(BEFORE_PAIRING) or access.is_module_file(path) or sync_client.paired:
+        return await call_next(request)
+    if request.method == "GET" and not path.startswith("/api/"):
         return RedirectResponse("/sync", status_code=303)
-    return await call_next(request)
+    return JSONResponse({"error": tr("Connect to the lab's server first: its address, your name and your password."),
+                         "pair": True}, status_code=409)
 
 
 @app.middleware("http")
@@ -302,7 +313,7 @@ async def settings_from_cookies(request: Request, call_next):
 # A server that isn't set up yet: its pages lead to the setup page (docs/LAB_SETUP_PLAN.md). The API, files and the
 # setup page itself don't, and "Skip for now" there lets the app run as it is.
 NOT_LED_TO_SETUP = ("/api/", "/static/", "/m/", "/i18n/", "/vendor/", "/setup", "/favicon", "/manifest.webmanifest",
-                    "/sw.js", "/offline")
+                    "/sw.js", "/offline", "/login")
 
 
 @app.middleware("http")
@@ -313,7 +324,7 @@ async def lead_to_setup(request: Request, call_next):
 
 
 # A server that isn't set up yet: a change needs its setup code (setupcode.py) — except the code itself
-NO_SETUP_CODE = ("/api/setup/code",)
+NO_SETUP_CODE = ("/api/setup/code", "/api/accounts/first")  # the first account checks the code itself
 
 
 @app.middleware("http")
@@ -370,6 +381,22 @@ async def signed_in_first(request: Request, call_next):
     finally:
         prefs_mod.signed_in_name.reset(token)
         prefs_mod.signed_in_account.reset(account_token)
+
+
+@app.middleware("http")
+async def first_account_first(request: Request, call_next):
+    """A lab's server can't be used before its first account (an admin) exists (access.first_account_needed): every
+    page leads to the sign-in page, which makes that account, and every other request is refused."""
+    path = request.url.path
+    if not access.first_account_needed() or path.startswith(access.BEFORE_FIRST_ACCOUNT) or access.is_module_file(path):
+        return await call_next(request)
+    message = tr("This server has no account yet. Its admin makes the first one: open the server's address in a browser.")
+    if path.startswith("/api/sync/"):  # a client: not "unpaired" (401), only not yet
+        return JSONResponse({"error": message, "first_account": True}, status_code=403)
+    if request.method == "GET" and not path.startswith("/api/"):
+        there = path + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(f"/login?next={quote(there)}", status_code=303)
+    return JSONResponse({"error": message, "first_account": True, "sign_in": True}, status_code=401)
 
 
 @app.middleware("http")
@@ -625,9 +652,10 @@ def api_people_merge(request: Request, body: dict = Body(default={})):
 # --- signing in, and the lab's accounts (accounts.py; Settings → People, Settings → You) --------------------------------
 
 
-def _session_cookie(response: Response, request: Request, token: str) -> None:
-    response.set_cookie(accounts_mod.COOKIE, token, max_age=accounts_mod.IDLE_DAYS * 86400, httponly=True, samesite="lax",
-                        secure=request.url.scheme == "https", path="/")
+def _session_cookie(response: Response, request: Request, token: str, remember: bool = True) -> None:
+    """The session's cookie: kept for IDLE_DAYS ("Remember me"), or only until the browser is closed."""
+    response.set_cookie(accounts_mod.COOKIE, token, max_age=accounts_mod.IDLE_DAYS * 86400 if remember else None,
+                        httponly=True, samesite="lax", secure=request.url.scheme == "https", path="/")
 
 
 def _next_page(text: str) -> str:
@@ -638,21 +666,25 @@ def _next_page(text: str) -> str:
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, next: str = "/", change: int = 0):
-    """The sign-in page (and, after an admin reset the password, the page to choose one's own)."""
-    if not lab_accounts.any():
+    """The sign-in page (and, after an admin reset the password, the page to choose one's own). On a server without
+    an account yet, the page that makes the first one, an admin (access.first_account_needed)."""
+    first = access.first_account_needed()
+    if not lab_accounts.any() and not first:
         return RedirectResponse("/", status_code=303)
     person = access.current(request)
     if person.signed_in and not change:
         return RedirectResponse(_next_page(next), status_code=303)
     return templates.TemplateResponse(request, "login.html", {
         "prefs": from_cookies(request.cookies), "langs": LANGS, "lab_name": backups.lab_name(), "next": _next_page(next),
-        "change": bool(change and person.signed_in), "name": person.name,
+        "change": bool(change and person.signed_in), "name": person.name, "first": first,
+        "first_needs_code": first and not setupcode.from_this_computer(request),
         "asset_v": f"{updater.RUNNING['short']}-{int(updater.STARTED_AT)}"})
 
 
 @app.post("/api/login", dependencies=PUBLIC)
 async def api_login(request: Request, body: dict = Body(default={})):
     name, password = str(body.get("name") or ""), str(body.get("password") or "")
+    remember = bool(body.get("remember"))
     ip = access.where(request)
     keys = (f"ip:{ip}", "name:" + " ".join(name.split()).casefold())
     if sign_in_throttle.blocked(*keys):
@@ -669,7 +701,7 @@ async def api_login(request: Request, body: dict = Body(default={})):
     lab_accounts.signed_in(acct["name"])
     lab_accounts.audit(acct["name"], "signed in", ip)
     r = JSONResponse({"ok": True, "name": acct["name"], "change": bool(acct.get("must_change"))})
-    _session_cookie(r, request, lab_accounts.start_session(acct["name"]))
+    _session_cookie(r, request, lab_accounts.start_session(acct["name"], remember), remember)
     return r
 
 
@@ -745,7 +777,8 @@ async def api_accounts_first(request: Request, body: dict = Body(default={})):
     lab_accounts.signed_in(acct["name"])
     lab_accounts.audit(acct["name"], "turned sign-in on (the first account)", access.where(request))
     r = JSONResponse({"ok": True, "name": acct["name"]})
-    _session_cookie(r, request, lab_accounts.start_session(acct["name"]))
+    remember = bool(body.get("remember", True))
+    _session_cookie(r, request, lab_accounts.start_session(acct["name"], remember), remember)
     return r
 
 

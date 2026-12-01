@@ -3,6 +3,8 @@
     and the person's jobs on the server (mister_plis/sync/client.py, static/js/sync.js). -#}
 {% block title %}{{ _("Lab server") }} · MISTER PLIS{% endblock %}
 {% block page %}sync{% endblock %}
+{#- Not paired yet (from the client's first start): only this page, so no sidebar to wander off to. -#}
+{% block body_attrs %}{% if not sync.paired %} data-pairing{% endif %}{% endblock %}
 {% block crumbs %}<span class="here">{{ _("Lab server") }}</span>{% endblock %}
 {% block content %}
 <div class="sync-page">
@@ -51,7 +53,7 @@
     <label class="field"><span class="field-label">{{ _("Your name") }}</span>
       <div class="control"><input type="text" name="name" required autocomplete="username" placeholder="{{ _('as on the lab server') }}"></div></label>
     <label class="field"><span class="field-label">{{ _("Your password") }}</span>
-      <div class="control"><input type="password" name="password" autocomplete="current-password" placeholder="{{ _('if the lab server has accounts') }}"></div></label>
+      <div class="control"><input type="password" name="password" required autocomplete="current-password"></div></label>
     <label class="field"><span class="field-label">{{ _("This computer's name") }}</span>
       <div class="control"><input type="text" name="device" required maxlength="60" value="{{ computer }}"></div></label>
     <div><button type="submit" class="btn">{{ _("Connect") }}</button></div>

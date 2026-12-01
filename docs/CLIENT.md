@@ -39,9 +39,12 @@ A request without the secret (another program, another user of the computer) get
 
 ## Signing in first
 
-Until a client is paired, every page (a GET outside `/api/`, `/static/`…) is redirected to `/sync`, which shows only
-the sign-in; after the first pairing the window goes to `/`. A server not set up yet refuses pairing (409), and its
-`hello` says `"set_up": false`. Once the lab has accounts, a device paired without one is refused (401); a client
+From its first start until it is paired, a client is only its `/sync` page, without the sidebar: the lab server's
+address, the person's name and password (from 0.35.0, always asked). Every other page is redirected there, and every
+other request is refused (409, `"pair": true`) except `/api/version` and `/api/client/status|discover|pair|quit`
+(`BEFORE_PAIRING` in app.py); after the first pairing the window goes to `/`. A server not set up yet refuses pairing
+(409), and its `hello` says `"set_up": false`; a lab server without its first account refuses it too (403,
+`"first_account": true`). Once the lab has accounts, a device paired without one is refused (401); a client
 refused with 401 forgets its token (keeping the server's address) and is back at the sign-in.
 
 ## Finding the server

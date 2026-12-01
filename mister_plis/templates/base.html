@@ -17,7 +17,7 @@
   {% if prefs.lang != "en" %}<script src="/i18n/{{ prefs.lang }}.js?v={{ asset_v }}"></script>{% endif %}
   {% block head %}{% endblock %}
 </head>
-<body data-page="{% block page %}{% endblock %}">
+<body data-page="{% block page %}{% endblock %}"{% block body_attrs %}{% endblock %}>
 {% block before_shell %}{% endblock %}
 <div class="shell">
   <aside class="sidebar" id="sidebar">

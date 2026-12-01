@@ -7,11 +7,12 @@ Every route that changes something says which kind of change it is, with one dep
 
 ``tests/test_access.py`` fails when a route that changes something has no mark.
 
-**Two modes** (:func:`mode`): until the lab makes its first account (mister_plis/accounts.py), the server is **open**,
-as it always was: everyone on the lab's network may do everything, and a person is the name typed in the top bar.
-Once there is an account, **sign-in** is on: every page and request needs a signed-in person (the app's middleware,
+**Sign-in** (:func:`mode` "accounts"): a lab's server can't be used before its first account (an admin) exists
+(:func:`first_account_needed`, from 0.35.0): until then every page leads to the page that makes it, and every request is
+refused. Once there is an account, sign-in is on: every page and request needs a signed-in person (the app's middleware,
 :data:`PUBLIC` lists the few exceptions), :func:`current` is the signed-in account, and only an account with the role
-``admin`` may change the lab's settings.
+``admin`` may change the lab's settings. Only a client (role = "client", run by the client app for one person) has no
+accounts of its own and is **open** (:func:`mode` "open"): its person is the one it was paired as.
 
 Besides that, two checks run for everyone: a request must use one of the server's own names (:func:`known_host`), and
 a change must come from the server's own pages (:func:`same_site`), never from another web site a lab member happens to
@@ -33,6 +34,8 @@ ROLES = ("admin", "member")  # admin: may change Settings; member: the everyday 
 
 # Whether the lab has accounts (set by the app: mister_plis/accounts.py). No account: the server is open, as before.
 has_accounts: Callable[[], bool] = lambda: False
+# Whether this server must have an account before it can be used (set by the app: every lab server; a client never)
+needs_accounts: Callable[[], bool] = lambda: False
 # Writes a line to the activity log (set by the app): (who, what, from where)
 audit: Callable[[str, str, str], None] = lambda who, what, where: None
 
@@ -42,6 +45,8 @@ audit: Callable[[str, str, str], None] = lambda who, what, where: None
 # person's sign-in, and nothing in them is the lab's (app.py, "the app on a home screen").
 PUBLIC = ("/login", "/api/login", "/api/logout", "/static/", "/i18n/", "/vendor/", "/favicon", "/api/version",
           "/manifest.webmanifest", "/sw.js", "/offline")
+# …and, on a lab server without an account yet, what making the first one needs (and a client asking who it is)
+BEFORE_FIRST_ACCOUNT = (*PUBLIC, "/api/accounts/first", "/api/sync/v1/hello")
 
 
 def mode() -> str:
@@ -57,11 +62,19 @@ lookup_device: Callable[[str], dict | None] = lambda token: None
 account_of: Callable[[str], dict | None] = lambda account_id: None
 
 
+def first_account_needed() -> bool:
+    """A lab's server without an account yet: nothing but making the first one (an admin) until it exists."""
+    return needs_accounts() and not has_accounts()
+
+
 def is_public(path: str) -> bool:
-    if path.startswith(PUBLIC) or path.startswith(DEVICE_ROUTES):
-        return True
+    return path.startswith(PUBLIC) or path.startswith(DEVICE_ROUTES) or is_module_file(path)
+
+
+def is_module_file(path: str) -> bool:
+    """A module's own files (/m/<id>/static/…), which its pages load."""
     parts = path.split("/")
-    return len(parts) > 3 and parts[1] == "m" and parts[3] == "static"  # a module's own files: /m/<id>/static/…
+    return len(parts) > 3 and parts[1] == "m" and parts[3] == "static"
 
 
 @dataclass(frozen=True)

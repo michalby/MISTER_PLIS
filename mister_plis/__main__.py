@@ -230,18 +230,16 @@ def _trusted_proxies() -> str:
 def _show_setup_code() -> None:
     """A server that isn't set up yet: say its setup code (mister_plis/setupcode.py), for setting it up from another
     computer."""
-    from . import labsetup, setupcode
+    from . import setupcode
 
     if settings.role == "client":  # a client: set up from the lab's server, never from another computer
         return
-    if labsetup.is_new():
+    if setupcode.relevant():
         code = setupcode.ensure()
-        print(f"\n  This server isn't set up yet. Its setup code: {code}\n"
-              "  (needed on the setup page from another computer; on this one, open http://localhost:… — no code)", flush=True)
-    elif setupcode.relevant():
-        code = setupcode.ensure()
-        print(f"\n  Sign-in is off: the lab has no accounts yet. To make the first one (an admin) from another computer,\n"
-              f"  Settings → People asks for this server's setup code: {code}", flush=True)
+        print(f"\n  This server has no account yet: open it in a browser and make the first one (an admin).\n"
+              f"  From another computer, that page asks for this server's setup code: {code}\n"
+              "  (on this computer, open http://localhost:… — no code; or: python -m mister_plis account add <name> --admin)",
+              flush=True)
 
 
 def account_command(argv: list[str]) -> int:
@@ -261,7 +259,8 @@ def account_command(argv: list[str]) -> int:
             for a in store.list():
                 print(f"{a['name']}  ({a['role']})")
             if not store.any():
-                print("No accounts: sign-in is off. Settings → People makes the first one (or: account add <name> --admin).")
+                print("No accounts yet: the server can't be used until the first one (an admin) is made — open it in a "
+                      "browser, or: account add <name> --admin.")
             return 0
         if not args.name:
             print("Give the account's name.", file=sys.stderr)

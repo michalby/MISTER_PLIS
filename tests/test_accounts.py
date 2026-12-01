@@ -14,7 +14,7 @@ def _filled(path: str) -> str:
     return re.sub(r"\{[^}]+\}", "x", path)
 
 
-# ---- with no account, the server is open as it always was -------------------------------------------------------------
+# ---- with no account and the first account not required (a client), the server is open -----------------------------
 
 def test_without_accounts_the_server_is_open(client):
     assert access.mode() == "open"
@@ -144,11 +144,22 @@ def test_signing_out(accounts_on):
     assert other.get("/api/jobs").status_code == 401
 
 
-def test_the_session_cookie_is_safe(accounts_on, client):
+def test_the_session_cookie_is_safe(accounts_on, client, monkeypatch):
+    """…and lasts until the browser closes (and 12 hours unused on the server), or 30 days with "Remember me"."""
+    from mister_plis import accounts
+    from mister_plis.app import lab_accounts
+
+    assert 'id="remember"' in client.get("/login").text
     r = client.post("/api/login", json={"name": "Ada Admin", "password": "admin-password"})
     cookie = r.headers["set-cookie"].lower()
-    assert "httponly" in cookie and "samesite=lax" in cookie
-    from mister_plis.app import lab_accounts
+    assert "httponly" in cookie and "samesite=lax" in cookie and "max-age" not in cookie
+    short = r.cookies.get("mp_session")
+    r = client.post("/api/login", json={"name": "Ada Admin", "password": "admin-password", "remember": True})
+    assert f"max-age={accounts.IDLE_DAYS * 86400}" in r.headers["set-cookie"].lower()
+    later = accounts._now() + accounts.IDLE_HOURS * 3600 + 1
+    monkeypatch.setattr(accounts, "_now", lambda: later)
+    assert lab_accounts.session(short) is None and lab_accounts.session(r.cookies.get("mp_session"))
+    monkeypatch.undo()
 
     token = r.cookies.get("mp_session")
     assert token and token not in lab_accounts.sessions_file.read_text(encoding="utf-8")  # only its hash is kept
@@ -181,23 +192,31 @@ def no_accounts_yet(tmp_path, monkeypatch):
     store._cache, store._sessions = None, None
 
 
-def test_the_first_account_needs_the_setup_code_from_another_computer(client, no_accounts_yet):
+def test_a_lab_server_does_nothing_before_its_first_account(client, no_accounts_yet, first_account_required):
+    """A lab server without an account: every page leads to the sign-in page, which makes the first account (an
+    admin, with the setup code from another computer); every request is refused, a client's pairing too."""
     from mister_plis import setupcode
 
-    body = {"name": "Ada Admin", "password": "admin-password", "repeat": "admin-password"}
-    assert client.get("/api/accounts").json()["first_needs_code"] is True  # the test client isn't on this computer
-    assert client.post("/api/accounts/first", json=body).status_code == 403
+    for path in ("/", "/settings", "/setup", "/jobs"):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/login"), path
+    page = client.get("/login").text
+    assert 'id="first-form"' in page and 'id="code"' in page and 'id="remember"' in page
+    r = client.get("/api/jobs")
+    assert r.status_code == 401 and r.json()["first_account"]
+    assert client.post("/api/sync/v1/pair", json={"name": "Ola", "device": "Ola's MacBook"}).status_code == 403
+    assert client.get("/api/sync/v1/hello").json()["accounts"] is False  # a client may still ask who it is
+
+    body = {"name": "Ada Admin", "password": "admin-password", "repeat": "admin-password", "remember": False}
+    assert client.post("/api/accounts/first", json=body).status_code == 403  # the test client isn't on this computer
     r = client.post("/api/accounts/first", json={**body, "code": no_accounts_yet})
     assert r.status_code == 200 and access.mode() == "accounts"
+    assert "max-age" not in r.headers["set-cookie"].lower()  # not remembered: until the browser closes
     assert not setupcode.current()  # used up
     assert client.get("/api/account").json()["name"] == "Ada Admin"  # and signed in
+    assert client.get("/api/jobs").status_code == 200
     assert client.post("/api/accounts/first", json={**body, "code": no_accounts_yet}).status_code in (403, 409)
     client.cookies.delete("mp_session")
-
-
-def test_the_settings_page_offers_the_first_account(client, no_accounts_yet):
-    page = client.get("/settings").text
-    assert 'id="first-account"' in page and "setup code" in page
 
 
 # ---- the command line, and what doesn't travel ------------------------------------------------------------------------

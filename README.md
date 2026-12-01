@@ -75,9 +75,10 @@ for whoever implements them. They are stored on the server in `data/feedback.jso
 *Add to Home Screen*), served by the lab's server as always — no app store. It needs HTTPS; when the server can't be
 reached, it says so. [docs/DEPLOY_LINUX.md, On a phone](docs/DEPLOY_LINUX.md#on-a-phone).
 
-**Accounts.** Until the lab makes its first account, the server is open to anyone on the network, as it always was.
-**Settings → People → Accounts**: an admin makes their own account (the first one, which turns sign-in on), then
-everyone else's — each gets a temporary password and chooses their own at the first sign-in. Admins change Settings;
+**Accounts.** A lab server can't be used until it has its first account, an admin: until then every page leads to
+the page that makes it (from another computer, with the setup code the server prints when it starts; or
+`python -m mister_plis account add "<name>" --admin` on the server). Then, on **Settings → People → Accounts**, the
+admin makes everyone else's — each gets a temporary password and chooses their own at the first sign-in. Admins change Settings;
 members do the everyday work. The name on everyone's results is their account's. The same panel shows the activity
 log (sign-ins, accounts, changes to the settings). Locked out: `python -m mister_plis account reset "<name>"` on the
 server. docs/SECURITY_AUDIT.md §7.

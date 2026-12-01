@@ -38,6 +38,28 @@ _toolsources.BUNDLED_DIR = Path(tempfile.mkdtemp(prefix="mister_plis_bundled_"))
 _toolsources.sources.bundled_root = _toolsources.BUNDLED_DIR  # the server's own, made when the module was imported
 
 
+@pytest.fixture(scope="session", autouse=True)
+def open_server():
+    """A lab server can't be used before its first account (access.first_account_needed): most tests use the server
+    without accounts, so this is off for them; tests of it turn it on (``first_account_required``)."""
+    from mister_plis import access
+
+    import mister_plis.app  # noqa: F401  (sets access.needs_accounts, which this replaces)
+
+    access.needs_accounts = lambda: False
+    yield
+
+
+@pytest.fixture
+def first_account_required():
+    """A lab server as it really runs: nothing works until its first account exists."""
+    from mister_plis import access
+
+    access.needs_accounts = lambda: True
+    yield
+    access.needs_accounts = lambda: False
+
+
 @pytest.fixture(scope="session")
 def client():
     from fastapi.testclient import TestClient

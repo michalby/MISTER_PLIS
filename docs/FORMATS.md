@@ -624,7 +624,8 @@ A job a worker ran is a job folder like any other (§10), with `worker` in its `
 
 **`<data>/accounts.json`** — who may sign in. Readable by the server's user only. In the data folder, so a transfer
 (§13) carries it; left out of the settings snapshots before updates (§15), so going back never brings back a removed
-account or an old password. No file, or no account in it: sign-in is off (the server is open, as before 0.14.0).
+account or an old password. No file, or no account in it: sign-in is off (the server is open, as before 0.14.0); from 0.35.0 a lab server can't be
+used then until its first account, an admin, is made.
 
 ```json
 {"format": 1, "accounts": [{"name": "Anna Kowalska", "role": "admin",
@@ -641,8 +642,9 @@ salt. `must_change`: the password was given by an admin (a new account, a reset)
 next sign-in. An entry without `name` or with another `role` is ignored.
 
 **`<instance>/secrets/sessions.json`** — the browsers signed in: `{"format": 1, "sessions": [{"key": "<sha256 of the
-cookie's key>", "name": "Anna Kowalska", "started": …, "seen": …}]}`. In the secrets folder (§14): never copied. A
-session not used for 30 days is dropped; signing out, a new password and removing the account end it.
+cookie's key>", "name": "Anna Kowalska", "started": …, "seen": …, "remember": true}]}`. In the secrets folder (§14): never copied.
+`remember` (from 0.35.0; missing = true): "Remember me" was ticked at sign-in. A session not used for 30 days (12 hours
+without `remember`) is dropped; signing out, a new password and removing the account end it.
 
 **`<data>/audit.log`** — the activity log: one JSON object a line, `{"at": …, "who": "Anna Kowalska", "what": "signed in",
 "from": "192.168.1.30"}`: sign-ins (and failed ones), accounts made and changed, and every change to the lab's settings

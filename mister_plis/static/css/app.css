@@ -135,6 +135,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- shell ---------- */
 .shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
+/* A client not paired yet (templates/sync.html): only the Lab server page, without the sidebar */
+body[data-pairing] .shell { grid-template-columns: minmax(0, 1fr); }
+body[data-pairing] .sidebar, body[data-pairing] #menu-btn, body[data-pairing] .top-mid, body[data-pairing] #user-chip { display: none; }
 .sidebar {
   position: sticky; top: 0; height: 100vh;
   display: flex; flex-direction: column; gap: 14px;
@@ -1160,6 +1163,8 @@ details.setup-group > summary .muted { font-size: 13px; }
 .login-card .btn-primary { margin-top: 12px; justify-content: center; }
 .login-card .alert { margin: 8px 0 0; }
 .login-card p { margin: 6px 0 0; }
+.login-remember { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 14px; cursor: pointer; }
+.login-remember input { width: 16px; height: 16px; margin: 0; }
 
 /* Settings → People → Accounts, Settings → You → Your password */
 .account-form { display: grid; gap: 10px; max-width: 420px; padding: 4px 22px 18px; }

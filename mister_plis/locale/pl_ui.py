@@ -1338,4 +1338,16 @@ UI: dict[str, str] = {
     "circle {0} has no size": "okrąg {0} nie ma rozmiaru",
     "two circles are called {0}": "dwa okręgi nazywają się {0}",
     "place at least one circle on the picture": "umieść na obrazie co najmniej jeden okrąg",
+    # the first account, "Remember me", a client's pairing first (0.35.0)
+    "Make the admin account": "Utwórz konto administratora",
+    "This server has no account yet. Make the first one — yours, as the lab's admin — before anything else: from then on everyone signs in, only admins change Settings, and you add the others' accounts on Settings → People.":
+        "Ten serwer nie ma jeszcze żadnego konta. Zanim zrobisz cokolwiek innego, utwórz pierwsze — swoje, jako administrator laboratorium: od tej chwili każdy się loguje, tylko administratorzy zmieniają Ustawienia, a konta pozostałych osób dodajesz w Ustawienia → Osoby.",
+    "Make my account": "Utwórz moje konto",
+    "Remember me": "Zapamiętaj mnie",
+    "Stay signed in on this computer for up to 30 days. Leave it off on a computer others use: closing the browser signs you out.":
+        "Pozostań zalogowany na tym komputerze do 30 dni. Nie zaznaczaj na komputerze, z którego korzystają inni: zamknięcie przeglądarki cię wyloguje.",
+    "This server has no account yet. Its admin makes the first one: open the server's address in a browser.":
+        "Ten serwer nie ma jeszcze żadnego konta. Jego administrator tworzy pierwsze: otwórz adres serwera w przeglądarce.",
+    "Connect to the lab's server first: its address, your name and your password.":
+        "Najpierw połącz się z serwerem laboratorium: jego adres, twoja nazwa i twoje hasło.",
 }

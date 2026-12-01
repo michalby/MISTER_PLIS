@@ -63,8 +63,10 @@ def test_the_base_runs_without_any_module(tmp_path):
     code = r'''
 import json
 from fastapi.testclient import TestClient
-from mister_plis.app import app, modules
+from mister_plis.app import app, lab_accounts, modules
 with TestClient(app) as c:
+    lab_accounts.create("Ada Admin", "admin", "admin-password", "test")  # a lab server is used signed in
+    assert c.post("/api/login", json={"name": "Ada Admin", "password": "admin-password"}).status_code == 200
     out = {"loaded": list(modules.loaded)}
     for path in ("/", "/jobs", "/tool/toy-calc", "/tool/toy-table", "/settings", "/feedback"):
         r = c.get(path)

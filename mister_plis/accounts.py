@@ -4,14 +4,15 @@
   the everyday work), a password kept only as a scrypt hash. In the data folder, so a moved server keeps them; left out
   of the settings snapshots made before updates, so going back never brings back a removed account or an old password.
 - **Sessions** (``<instance>/secrets/sessions.json``): a signed-in browser holds a random key in a cookie; only its
-  SHA-256 is kept. A session ends when its person signs out, after :data:`IDLE_DAYS` without use, or when the account
-  is removed or its password is changed.
+  SHA-256 is kept. A session ends when its person signs out, after :data:`IDLE_DAYS` without use (:data:`IDLE_HOURS`
+  and when the browser is closed, unless "Remember me" was ticked), or when the account is removed or its password is
+  changed.
 - **The activity log** (``<data>/audit.log``): sign-ins, accounts made and changed, and every change to the lab's
   settings — who, when, from where. One JSON object a line; the newest :data:`AUDIT_MAX_BYTES` are kept.
 
-Sign-in is **off** until the first account (an admin) is made: then the server is open, as before accounts existed
-(``access.mode()`` "open"). Making that first account needs the server's setup code, or being on its own computer
-(mister_plis/setupcode.py). From then on every page and every request needs a signed-in person (access.py).
+A lab's server can't be used until its first account (an admin) is made (from 0.35.0; access.first_account_needed):
+its pages lead to the page that makes it. Making that first account needs the server's setup code, or being on its own
+computer (mister_plis/setupcode.py). From then on every page and every request needs a signed-in person (access.py).
 
 A person's **name** is their account's: what the server records for jobs, Time Machine, the inventory and feedback, as
 the name typed in the top bar was before. Each account also has a permanent **id**, stored with every job its person
@@ -37,7 +38,8 @@ from .errors import ToolError
 FORMAT = 1  # accounts.json (docs/FORMATS.md)
 ROLES = ("admin", "member")
 MIN_PASSWORD = 8
-IDLE_DAYS = 30  # a session not used for this long ends
+IDLE_DAYS = 30  # a session not used for this long ends ("Remember me")
+IDLE_HOURS = 12  # …and one without "Remember me" (its cookie also ends when the browser is closed)
 SEEN_EVERY = 300  # seconds: how often a session's "last used" is written
 COOKIE = "mp_session"
 AUDIT_MAX_BYTES = 5 * 1024 * 1024
@@ -313,12 +315,17 @@ class Accounts:
     def _key(token: str) -> str:
         return hashlib.sha256(str(token).encode("utf-8")).hexdigest()
 
-    def start_session(self, name: str) -> str:
+    @staticmethod
+    def _idle_limit(s: dict) -> float:
+        """Seconds a session may go unused: long with "Remember me" (and for sessions from before it), else short."""
+        return IDLE_DAYS * 86400 if s.get("remember", True) else IDLE_HOURS * 3600
+
+    def start_session(self, name: str, remember: bool = True) -> str:
         token = secrets.token_urlsafe(32)
         now = _now()
         with self.lock:
-            live = [s for s in self._load_sessions() if now - s.get("seen", 0) < IDLE_DAYS * 86400]
-            live.append({"key": self._key(token), "name": name, "started": now, "seen": now})
+            live = [s for s in self._load_sessions() if now - s.get("seen", 0) < self._idle_limit(s)]
+            live.append({"key": self._key(token), "name": name, "started": now, "seen": now, "remember": bool(remember)})
             self._sessions = live
             self._save_sessions()
         return token
@@ -332,7 +339,7 @@ class Accounts:
             s = next((s for s in self._load_sessions() if hmac.compare_digest(s.get("key", ""), key)), None)
             if s is None:
                 return None
-            if now - s.get("seen", 0) > IDLE_DAYS * 86400:
+            if now - s.get("seen", 0) > self._idle_limit(s):
                 self._sessions = [x for x in self._sessions if x is not s]
                 self._save_sessions()
                 return None

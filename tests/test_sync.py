@@ -429,10 +429,13 @@ def test_a_computer_shows_only_the_sign_in_until_it_is_paired(computer, server, 
         assert r.status_code == 303 and r.headers["location"] == "/sync", page
     sync = client.get("/sync").text
     assert "Sign in with your account on the lab" in sync and 'id="sync-status" hidden' in sync
+    assert "data-pairing" in sync and 'name="password" required' in sync  # no sidebar; the password is asked
     assert client.get("/api/version").status_code == 200 and client.get("/static/css/app.css").status_code == 200
+    for refused in (client.get("/api/jobs"), client.post("/api/tools/toy-calc/run", json={"params": {}})):
+        assert refused.status_code == 409 and refused.json()["pair"]  # nor any request, until paired
     computer.pair("testserver", "Ola", "", "Ola's MacBook", "macOS")
-    assert client.get("/", follow_redirects=False).status_code == 200
-    assert 'id="sync-status" hidden' not in client.get("/sync").text
+    assert client.get("/", follow_redirects=False).status_code == 200 and client.get("/api/jobs").status_code == 200
+    assert 'id="sync-status" hidden' not in client.get("/sync").text and "data-pairing" not in client.get("/sync").text
     computer.unpair()
 
 

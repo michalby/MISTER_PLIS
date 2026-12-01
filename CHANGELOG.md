@@ -4,6 +4,18 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.35.0 — 2026-12-01
+
+- **A lab server needs its admin account first.** A server without an account no longer runs open: every page leads
+  to the page that makes the first account (an admin) — from another computer with the server's setup code, which it
+  prints when it starts. Nothing else works until then, a client's pairing included. A server that has been running
+  without accounts asks for it after this update; a new server asks for it before its setup.
+- **Remember me** on the sign-in page. Ticked, the sign-in lasts 30 days on that browser, as before; left off, it ends
+  when the browser is closed (or after 12 hours unused): for computers several people use.
+- **A client starts with the lab server and the sign-in.** From its first start until it is paired, the client app
+  shows only the Lab server page (no sidebar); every other page leads there and every other request is refused. The
+  password is always asked.
+
 ## 0.34.0 — 2026-12-01
 
 - **See what the tidy-up's model said.** Settings → Reagents & consumables → Tidy-up → *What the model said*: each
