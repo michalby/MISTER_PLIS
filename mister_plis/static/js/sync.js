@@ -127,6 +127,12 @@
   }
   $("#discover-again").addEventListener("click", discover);
 
+  // The app's window doesn't show the browser's own "fill this in" hint: say which field is missing, and go to it
+  ["#pair-form", "#keep-form"].forEach((sel) => $(sel).addEventListener("invalid", (ev) => {
+    const label = ev.target.closest("label")?.querySelector(".field-label")?.textContent || "";
+    if (ev.target === ev.currentTarget.querySelector(":invalid")) { MP.toast(MP.t("Fill in: {field}", { field: label }), 4000); ev.target.focus(); }
+  }, true));
+
   $("#pair-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);

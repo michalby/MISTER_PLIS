@@ -26,6 +26,7 @@ UI: dict[str, str] = {
         "Nie znaleziono serwera laboratorium w tej sieci. Wpisz jego adres poniżej (w innej sieci lub przez VPN nie można go znaleźć).",
     "Found on this network": "Znalezione w tej sieci",
     "Use this one": "Użyj tego",
+    "Fill in: {field}": "Uzupełnij: {field}",
     "The lab's settings — tools, folders, people, updates — are on the lab's server, and this computer follows them at each sync. Only this computer's own settings are here.":
         "Ustawienia laboratorium — narzędzia, foldery, osoby, aktualizacje — są na serwerze laboratorium, a ten komputer stosuje je przy każdej synchronizacji. Tutaj są tylko ustawienia tego komputera.",
     "Open the lab's settings": "Otwórz ustawienia laboratorium",

@@ -49,3 +49,16 @@ def test_announced_here_is_found_here():
     if not found:
         pytest.skip("multicast didn't come back on this network")
     assert any(a.endswith(":48123") for a in found[0]["addresses"])
+
+
+def test_a_server_on_this_computer_is_found_without_announcing():
+    """A server started for this computer only (--host 127.0.0.1) isn't announced: it is asked on its default port."""
+    from mister_plis import discovery
+    from mister_plis.sync import SYNC_API
+
+    answers = {"http://127.0.0.1:8000": {"sync_api": SYNC_API, "instance_id": "lab", "lab_name": "PNG", "version": "1"},
+               "http://127.0.0.1:8001": {"sync_api": SYNC_API, "instance_id": "me"},  # this computer's own MISTER PLIS
+               "http://127.0.0.1:8002": {"sync_api": SYNC_API + 1, "instance_id": "new"}}  # a sync this one can't follow
+    out = discovery.on_this_computer(answers.get, {"me"}, ports=(8000, 8001, 8002, 8003))
+    assert out == [{"address": "http://127.0.0.1:8000", "lab_name": "PNG", "id": "lab", "version": "1", "host": ""}]
+    assert discovery.on_this_computer(answers.get, {"lab"}, ports=(8000,)) == []  # already found on the network

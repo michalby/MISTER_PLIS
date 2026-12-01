@@ -41,7 +41,7 @@
     <label class="field"><span class="field-label">{{ _("Your password") }}</span>
       <div class="control"><input type="password" name="password" autocomplete="current-password" placeholder="{{ _('if the lab server has accounts') }}"></div></label>
     <label class="field"><span class="field-label">{{ _("This computer's name") }}</span>
-      <div class="control"><input type="text" name="device" required maxlength="60"></div></label>
+      <div class="control"><input type="text" name="device" required maxlength="60" value="{{ computer }}"></div></label>
     <div><button type="submit" class="btn">{{ _("Connect") }}</button></div>
   </form>
 </section>

@@ -3,7 +3,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Keep test runs away from the real data folder.
+# Keep test runs away from the real instance: a dev server on this checkout keeps its config.toml, secrets/ (sign-in
+# sessions, paired computers' tokens) and logs/ here, and a test run must never sign its people out or unpair them.
+os.environ.setdefault("MISTER_PLIS_HOME", tempfile.mkdtemp(prefix="mister_plis_home_"))
 os.environ.setdefault("MISTER_PLIS_DATA_DIR", tempfile.mkdtemp(prefix="mister_plis_test_"))
 # set up already (as if "Skip for now" was pressed), so the pages don't lead to the setup page; tests of it start over
 _lab = Path(os.environ["MISTER_PLIS_DATA_DIR"]) / "lab.json"

@@ -907,7 +907,20 @@ def _client():
 def sync_page(request: Request):
     if sync_client is None:
         return page(request, "notfound.html", message=tr("This is the lab's server: clients sync with it."))
-    return page(request, "sync.html", sync=sync_client.status())
+    return page(request, "sync.html", sync=sync_client.status(), computer=_computer_name())
+
+
+def _computer_name() -> str:
+    """This computer's name as its person knows it ("Ola's MacBook Air"), for the pairing form."""
+    if sys.platform == "darwin":
+        try:
+            name = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=2,
+                                  encoding="utf-8", errors="replace").stdout.strip()
+            if name:
+                return name[:60]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return (socket.gethostname().split(".")[0] or "")[:60]
 
 
 @app.get("/api/client/discover")
@@ -926,11 +939,15 @@ def api_client_discover():
         except (httpx.HTTPError, ValueError):
             return None
 
+    error = ""
     try:
-        found = discovery.browse()
+        servers = discovery.verified(discovery.browse(), hello)
     except Exception as e:  # noqa: BLE001 - no network, or multicast refused: the address can still be typed
-        return {"servers": [], "error": str(e)}
-    return {"servers": discovery.verified(found, hello)}
+        servers, error = [], str(e)
+    # …and a server on this computer itself, which a server started for this computer only doesn't announce
+    own = labsetup.read_state().get("instance", {}).get("id", "")
+    servers += discovery.on_this_computer(hello, {s["id"] for s in servers} | {own})
+    return {"servers": servers, **({"error": error} if error else {})}
 
 
 @app.get("/api/client/status")

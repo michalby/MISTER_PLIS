@@ -97,6 +97,27 @@ def browse(seconds: float = 2.5) -> list[dict]:
         zc.close()
 
 
+# Where a lab server on this same computer listens when it isn't announced (a server started for this computer only,
+# --host 127.0.0.1, can't be heard on the network): the default port.
+LOCAL_PORTS = (8000,)
+
+
+def on_this_computer(hello: Callable[[str], dict | None], skip: set[str], ports: tuple[int, ...] = LOCAL_PORTS) -> list[dict]:
+    """The lab servers answering on this computer's own ports (not announced, so asked directly), except the instance
+    ids in ``skip`` (this computer's own MISTER PLIS, and servers already found on the network)."""
+    from .sync import SYNC_API
+
+    out = []
+    for port in ports:
+        address = f"http://127.0.0.1:{port}"
+        h = hello(address)
+        if h and h.get("sync_api") == SYNC_API and h.get("instance_id") and h["instance_id"] not in skip:
+            skip.add(h["instance_id"])
+            out.append({"address": address, "lab_name": h.get("lab_name", ""), "id": h["instance_id"],
+                        "version": h.get("version", ""), "host": ""})
+    return out
+
+
 def verified(found: list[dict], hello: Callable[[str], dict | None]) -> list[dict]:
     """The servers among ``found`` that answer ``hello`` at one of their addresses with the instance id they announced:
     [{address, lab_name, id, version, host}]. ``hello(address)`` returns the server's /api/sync/v1/hello, or None."""

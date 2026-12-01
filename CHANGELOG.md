@@ -4,6 +4,16 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.28.1 — 2026-12-01
+
+- **Running the tests no longer signs people out of a server on the same checkout, nor unpairs its computers.** The
+  tests kept their data apart but used the checkout's own `secrets/` (sign-in sessions, paired computers): each run
+  emptied them. They now run in an instance folder of their own.
+- **The MISTER PLIS app also finds a lab server on the same computer**, one started for this computer only (port 8000),
+  which isn't announced on the network.
+- **Enter connects on the app's *Lab server* page:** *This computer's name* is filled in with the computer's name, and
+  a field left empty is named, instead of nothing happening.
+
 ## 0.28.0 — 2026-12-01
 
 - **The MISTER PLIS app finds the lab's server by itself** on the lab's network, as a phone finds a printer: the server

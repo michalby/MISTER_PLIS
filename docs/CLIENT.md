@@ -42,7 +42,8 @@ A request without the secret (another program, another user of the computer) get
 The server announces `_mister-plis._tcp` on its local network (mDNS), with `id` (its instance id) and `v` (its
 version) in the TXT record (mister_plis/discovery.py; `announce` in config.toml). On a client, `GET /api/client/discover`
 → `{"servers": [{"address", "lab_name", "id", "version", "host"}]}`: only servers that answer `/api/sync/v1/hello` with the
-instance id they announced. The *Lab server* page shows them; pairing still needs the person's account.
+instance id they announced. The *Lab server* page shows them; pairing still needs the person's account A server on the same computer (`http://127.0.0.1:8000`,
+not announced when it listens on 127.0.0.1 only) is asked directly (`discovery.LOCAL_PORTS`).
 
 ## Which version runs
 

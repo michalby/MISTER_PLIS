@@ -80,8 +80,8 @@ def test_the_instances_own_lab_files(monkeypatch, tmp_path):
     assert labsetup.read_source(code_file)[0] == (ROOT / code_file).read_text(encoding="utf-8")
 
 
-def test_lab_files_come_once_when_home_is_the_code_folder():
-    assert config.HOME == ROOT  # the tests run without MISTER_PLIS_HOME
+def test_lab_files_come_once_when_home_is_the_code_folder(monkeypatch):
+    monkeypatch.setattr(labsetup, "HOME", ROOT.resolve())  # without MISTER_PLIS_HOME (the tests have their own)
     assert {f["where"] for f in labsetup.lab_files()} == {"code"}
 
 
@@ -95,7 +95,8 @@ def test_the_storage_folder_cannot_be_the_secrets_folder(monkeypatch, tmp_path):
     assert storage.check_folder(str(tmp_path / "store")) == (tmp_path / "store").resolve()
 
 
-def test_the_server_panel_says_how_it_was_installed(client):
+def test_the_server_panel_says_how_it_was_installed(client, monkeypatch):
+    monkeypatch.setattr(install, "HOME", ROOT.resolve())  # without MISTER_PLIS_HOME (the tests have their own)
     info = client.get("/api/system").json()["server"]["install"]
     assert info["kind"] in {"checkout", "package"} and info["code"] == str(ROOT)
     assert info["separate"] is False
