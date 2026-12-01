@@ -89,6 +89,8 @@ UI: dict[str, str] = {
     "Too many labels wait for the lab's server already: sync, or remove some from the queue.":
         "Na serwer laboratorium czeka już zbyt wiele etykiet: zsynchronizuj lub usuń część z kolejki.",
     "No such labels in the queue.": "Nie ma takich etykiet w kolejce.",
+    "Refused: {why}": "Odrzucone: {why}",
+    "No such change in the queue.": "Nie ma takiej zmiany w kolejce.",
     "Choose print or remove.": "Wybierz: drukuj lub usuń.",
     "Printed already.": "Już wydrukowano.",
     "Last reached {when}": "Ostatnie połączenie: {when}",

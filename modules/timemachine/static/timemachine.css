@@ -375,3 +375,8 @@ dialog.tm-manual { width: min(600px, calc(100vw - 32px)); }
 
 /* a kept job's mark in the job list (MP.hooks.jobMarks) */
 .job-row .jtm-mark { display: inline-block; vertical-align: -2px; margin-left: 7px; color: #a78bfa; }
+/* On a client: an addition waiting in the sync queue (tm-button.js) */
+.tm-btn.is-waiting { border-style: dashed; border-color: #8b7bd8; color: #5b4aa8; }
+.job-row .jtm-mark.is-waiting { opacity: .45; }
+.tm-menu .tm-dot { width: 10px; height: 10px; border-radius: 50%; background: #a78bfa; flex: none; }
+.tm-menu-label:first-child { border-top: 0; margin-top: 0; }

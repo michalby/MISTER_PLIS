@@ -1,1 +1,1 @@
-{{ _("A result worth keeping for good goes to") }} <a class="link" href="/timemachine">{{ _("Time Machine") }}</a> — {{ _("the button above its results when you open it.") }}
+{% if client_role %}{{ _("A result worth keeping for good goes to Time Machine, on the lab's server — the button above its results when you open it.") }}{% else %}{{ _("A result worth keeping for good goes to") }} <a class="link" href="/timemachine">{{ _("Time Machine") }}</a> — {{ _("the button above its results when you open it.") }}{% endif %}

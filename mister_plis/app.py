@@ -1074,6 +1074,17 @@ def api_client_queue_label(body: dict = Body(default={})):
     return {"items": client.queue(), "status": client.status()}
 
 
+@app.post("/api/client/queue/change", dependencies=WORK)
+def api_client_queue_change(body: dict = Body(default={})):
+    """Take a module's change (an addition to Time Machine, say) out of the queue before it is sent."""
+    client = _client()
+    try:
+        client.cancel_change(str(body.get("module") or ""), str(body.get("id") or ""))
+    except ToolError as e:
+        return JSONResponse({"error": tr(str(e))}, status_code=422)
+    return {"items": client.queue(), "status": client.status()}
+
+
 @app.post("/api/client/pin", dependencies=WORK)
 def api_client_pin(body: dict = Body(default={})):
     """Keep a job on this client whatever its age (or stop keeping it)."""
@@ -2193,6 +2204,12 @@ class _Services:
     @staticmethod
     def who(request: Request) -> str:
         return from_cookies(request.cookies)["name"]
+
+    @staticmethod
+    def wake_sync() -> None:
+        """On a client: sync soon (a module kept something to send, Module.sync); nothing on the server."""
+        if sync_client is not None:
+            sync_client.wake()
 
     # a module's routes that change something use one of these, as the base's do (docs/MODULES.md):
     #   @app.post("/api/x", dependencies=[Depends(ctx.settings_access)])

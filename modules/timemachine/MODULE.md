@@ -16,6 +16,9 @@ repository, so **See history** shows who changed what, and a removed result can 
   - `in_tm` / `tm_root` on every job in the API.
 - **Retrieving jobs:** from Jobs & results, or from the backup folder through the base's backup catalogue (old and
   new backups).
+- **On a client** (`role = "client"`, `sync.py`): nothing to browse — no page, no link. The client gets the lab's
+  projects and which jobs are kept; "Add to Time Machine" asks for a project and waits in the sync queue until the
+  server has the job, which then adds it as the person (`web.register_client`).
 - **Settings:** none of its own. The backup folder comes from Settings → Jobs & backup.
 - **Code:** `service.py` (TimeMachine), `history.py` (the local git history), `web.py` (routes), `backup.py`,
   `templates/`, `static/`, `locale/pl.py`, `tests/`.

@@ -57,7 +57,8 @@ SUB = "mister-plis"  # the folder inside a backup that is for MISTER PLIS
 MANIFEST = f"{SUB}/manifest.json"
 CATALOGUE = "mister-plis-index.json"  # at the backup folder's root: the list of every backup (a cache)
 BACKUP_INFO = ("job-info.json", "job-info.txt")  # v0
-JOB_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
+# a job's number; one made on a client ends in its client's short name (sync/devices.short_name, FORMATS.md §19)
+JOB_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}(?:-[a-z0-9]+)*$")
 IN_FOLDER_NAME = re.compile(r"\((\d{8}-\d{6}-[0-9a-f]{6})\)$")  # "… Chlorophyll concentration (20261019-142301-a1b2c3)"
 SUB_README = """This folder lets MISTER PLIS bring the job back (Jobs & results → Import from backup).
 Please don't edit or move anything in it.

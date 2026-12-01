@@ -121,6 +121,11 @@ class SyncSpec:
     # (service) → [{"id", "title", "yours", "theirs"}], and the person's choice (service, id, "yours"|"theirs")
     conflicts: Callable[[Any], list] | None = None
     resolve: Callable[[Any, str, str], None] | None = None
+    # on a client, for its queue (the Lab server page): the changes waiting, as the person sees them (service) →
+    # [{"id", "title", "at", "state": "waiting"|"failed", "message", "cancel": bool}] (default: pending_ops), and
+    # taking one out before it is sent (service, id) → bool
+    queue_items: Callable[[Any], list] | None = None
+    cancel_op: Callable[[Any, str], bool] | None = None
 
 
 @dataclass

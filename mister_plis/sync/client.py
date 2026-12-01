@@ -282,7 +282,7 @@ class SyncClient:
                 "last_sync": st["last_sync"], "last_ok": st["last_ok"], "last_error": st["last_error"],
                 "online": bool(st["last_ok"]) and st["last_ok"] == st["last_sync"], "busy": self.busy,
                 "to_send": len(self.pending()), "waiting": len(self.waiting()),
-                "labels": len(st["labels"]), "queued": len(self.pending()) + len(self.waiting()) + len(st["labels"]),
+                "labels": len(st["labels"]), "queued": len(self.queue()),
                 "keep_jobs": st["keep_jobs"],
                 "keep_gb": st["keep_gb"],
                 # the version of MISTER PLIS the lab's server runs: the client app installs the same commit
@@ -866,12 +866,25 @@ class SyncClient:
                         "at": i.get("at", 0), "message": i.get("error", ""),
                         "state": "failed" if i.get("error") else "held" if i.get("held") else "waiting"})
         for mid, spec, service in self.modules.sync_specs() if self.modules is not None else []:
-            if spec.pending_ops is None:
+            if spec.queue_items is not None:
+                items = spec.queue_items(service) or []
+            elif spec.pending_ops is not None:
+                items = spec.pending_ops(service) or []
+            else:
                 continue
-            for op in spec.pending_ops(service) or []:
+            for op in items:
                 out.append({"kind": "change", "module": mid, "id": str(op.get("id") or ""), "title": str(op.get("title") or ""),
-                            "at": op.get("at") or 0, "state": "waiting", "message": ""})
+                            "at": op.get("at") or 0, "state": str(op.get("state") or "waiting"),
+                            "message": str(op.get("message") or ""),
+                            "cancel": bool(op.get("cancel")) and spec.cancel_op is not None})
         return sorted(out, key=lambda e: float(e.get("at") or 0))
+
+    def cancel_change(self, mid: str, cid: str) -> None:
+        """Take a module's change out of the queue before it is sent (when the module allows it)."""
+        for m, spec, service in self.modules.sync_specs() if self.modules is not None else []:
+            if m == mid and spec.cancel_op is not None and spec.cancel_op(service, cid):
+                return
+        raise ToolError("No such change in the queue.")
 
     def lab_jobs(self, scope: str = "mine", limit: int = 200) -> list[dict]:
         """The person's (or the lab's) jobs on the server, while it is reachable (C1: the list, no files)."""

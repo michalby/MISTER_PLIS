@@ -70,7 +70,7 @@
   function queueState(i) {
     if (i.kind === "run" && i.state === "on_server") return i.message || MP.t("On the lab's server.");
     if (i.state === "held") return MP.t("Kept for a long time: print it now?");
-    if (i.state === "failed") return MP.t("Not printed: {why}", { why: i.message });
+    if (i.state === "failed") return i.kind === "label" ? MP.t("Not printed: {why}", { why: i.message }) : MP.t("Refused: {why}", { why: i.message });
     return MP.t("Waiting");
   }
   function queueName(i) {
@@ -90,6 +90,12 @@
       let right = null;
       if (i.kind === "run" || i.kind === "sync") {
         right = MP.el("a", { class: "btn btn-small btn-ghost", href: `/tool/${encodeURIComponent(i.tool_id)}?job=${encodeURIComponent(i.id)}` }, MP.t("Open"));
+      } else if (i.kind === "change" && i.cancel) {
+        right = MP.el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: async (ev) => {
+          ev.target.disabled = true;
+          try { const r = await api("/api/client/queue/change", { json: { module: i.module, id: i.id } }); showQueue(r.items); show(r.status); }
+          catch (e) { MP.toast(e.message, 4000); ev.target.disabled = false; }
+        } }, MP.t("Remove"));
       } else if (i.kind === "label") {
         right = MP.el("span", { class: "sync-actions" },
           i.state !== "waiting" ? MP.el("button", { type: "button", class: "btn btn-small", onclick: act("print") }, MP.t("Print")) : null,

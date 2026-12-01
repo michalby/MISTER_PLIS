@@ -13,9 +13,76 @@
     return d;
   };
 
+  // A small menu under a button (the tasks a result could be for; on a client, the projects).
+  function openMenu(btn, children) {
+    MP.$$(".tm-menu").forEach((m) => m.remove());
+    const menu = MP.el("div", { class: "tm-menu tm-task-menu", role: "menu" }, ...children(() => menu.remove()));
+    document.body.append(menu);
+    const r = btn.getBoundingClientRect();
+    menu.style.left = `${Math.max(12, Math.min(innerWidth - menu.offsetWidth - 12, r.left))}px`;
+    menu.style.top = `${r.bottom + 6}px`;
+    setTimeout(() => document.addEventListener("click", function close(ev) {
+      if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener("click", close); }
+    }), 0);
+  }
+
+  // On a client (role = "client"): Time Machine is on the lab's server. "Add to Time Machine" asks which project, and
+  // the addition waits in the sync queue until the server has the job (modules/timemachine/sync.py).
+  function clientButton(job) {
+    const draw = (btn) => {
+      const state = job.in_tm ? "in" : job.tm_refused ? "refused" : job.tm_waiting ? "waiting" : "";
+      btn.className = `btn btn-small tm-btn${state === "in" ? " is-in" : ""}${state === "waiting" || state === "refused" ? " is-waiting" : ""}`;
+      btn.title = state === "in" ? MP.t("Kept in Time Machine on the lab's server")
+        : state === "refused" ? MP.t("The lab's server didn't add it: {why}", { why: MP.t(job.tm_refused) })
+        : state === "waiting" ? MP.t("Goes to Time Machine at the next sync with the lab's server")
+        : MP.t("Add to Time Machine — keep this result for good, as the basis of a study");
+      btn.replaceChildren(MP.icon("galaxy", 14), MP.el("span", {}, state === "in" ? MP.t("In Time Machine")
+        : state === "refused" ? MP.t("Not added to Time Machine") : state === "waiting" ? MP.t("Waiting for Time Machine") : MP.t("Add to Time Machine")));
+    };
+    const btn = MP.el("button", { type: "button", onclick: async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (job.in_tm) return;
+      const send = async (projects) => {
+        btn.disabled = true;
+        try {
+          const d = await MP.api(`/api/jobs/${job.id}/timemachine`, { json: { projects } });
+          if (d.already) { job.in_tm = true; MP.toast(MP.t("Already in Time Machine")); }
+          else { job.tm_waiting = true; job.tm_refused = ""; MP.toast(MP.t("Waits in the sync queue: it goes to Time Machine when this computer reaches the lab's server."), 3600); btn.classList.add("tm-pop"); }
+          document.dispatchEvent(new CustomEvent("mp:tm", { detail: job.id }));
+        } catch (err) { MP.toast(err.message, 4000); }
+        btn.disabled = false;
+        draw(btn);
+      };
+      if (job.tm_waiting || job.tm_refused) {
+        openMenu(btn, (close) => [
+          MP.el("button", { type: "button", role: "menuitem", onclick: async () => {
+            close();
+            try { await MP.api(`/api/jobs/${job.id}/timemachine`, { method: "DELETE" }); job.tm_waiting = false; job.tm_refused = ""; draw(btn); MP.toast(MP.t("Taken out of the queue")); }
+            catch (err) { MP.toast(err.message, 4000); }
+          } }, MP.icon("x", 14), MP.t("Don't add it to Time Machine"))]);
+        return;
+      }
+      let projects = [];
+      btn.disabled = true;
+      try { projects = (await MP.api("/api/tm/projects")).projects; } catch (_) { }
+      btn.disabled = false;
+      openMenu(btn, (close) => [
+        MP.el("div", { class: "tm-menu-label" }, MP.t("Into which project?")),
+        ...projects.map((p) => MP.el("button", { type: "button", role: "menuitem", onclick: () => { close(); send([p.id]); } },
+          MP.el("span", { class: "tm-dot", style: p.color ? `background:${p.color}` : "" }), MP.el("span", {}, p.name))),
+        projects.length ? null : MP.el("div", { class: "tm-menu-label" }, MP.t("The lab has no projects yet (or this computer hasn't synced).")),
+        MP.el("button", { type: "button", role: "menuitem", onclick: () => { close(); send([]); } }, MP.icon("galaxy", 14), MP.t("Without a project")),
+      ]);
+    } });
+    draw(btn);
+    return btn;
+  }
+
   // "Add to Time Machine" above a finished result; once it's there, a link to its copy.
   MP.tmButton = function (job) {
     if (job.status !== "done") return null;
+    if (job.tm_client) return clientButton(job);
     const draw = (btn) => {
       const inTm = !!job.in_tm;
       btn.className = `btn btn-small tm-btn${inTm ? " is-in" : ""}`;
@@ -46,19 +113,11 @@
       const me = MP.fold(MP.prefs.name || "");
       const mine = (t) => !!me && MP.fold(t.assignee) === me;
       tasks.sort((a, b) => mine(b) - mine(a));  // mine first
-      MP.$$(".tm-menu").forEach((m) => m.remove());
-      const menu = MP.el("div", { class: "tm-menu tm-task-menu", role: "menu" },
-        MP.el("button", { type: "button", role: "menuitem", onclick: () => { menu.remove(); add(null); } }, MP.icon("galaxy", 14), MP.t("Keep it on its own")),
+      openMenu(btn, (close) => [
+        MP.el("button", { type: "button", role: "menuitem", onclick: () => { close(); add(null); } }, MP.icon("galaxy", 14), MP.t("Keep it on its own")),
         MP.el("div", { class: "tm-menu-label" }, MP.t("…or as what a task asked for:")),
-        ...tasks.map((t) => MP.el("button", { type: "button", role: "menuitem", onclick: () => { menu.remove(); add(t); } }, MP.icon("clock", 14),
-          MP.el("span", {}, t.title, t.assignee ? MP.el("span", { class: "tm-menu-who" }, ` · ${t.assignee}`) : null))));
-      document.body.append(menu);
-      const r = btn.getBoundingClientRect();
-      menu.style.left = `${Math.max(12, Math.min(innerWidth - menu.offsetWidth - 12, r.left))}px`;
-      menu.style.top = `${r.bottom + 6}px`;
-      setTimeout(() => document.addEventListener("click", function close(ev) {
-        if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener("click", close); }
-      }), 0);
+        ...tasks.map((t) => MP.el("button", { type: "button", role: "menuitem", onclick: () => { close(); add(t); } }, MP.icon("clock", 14),
+          MP.el("span", {}, t.title, t.assignee ? MP.el("span", { class: "tm-menu-who" }, ` · ${t.assignee}`) : null)))]);
     } });
     draw(btn);
     return btn;
@@ -66,5 +125,6 @@
 
 
   MP.hooks.resultActions.push((job) => MP.tmButton(job));
-  MP.hooks.jobMarks.push((job) => job.in_tm ? MP.el("span", { class: "jtm-mark", title: MP.t("In Time Machine") }, MP.icon("galaxy", 13)) : null);
+  MP.hooks.jobMarks.push((job) => job.in_tm ? MP.el("span", { class: "jtm-mark", title: MP.t("In Time Machine") }, MP.icon("galaxy", 13))
+    : job.tm_waiting ? MP.el("span", { class: "jtm-mark is-waiting", title: MP.t("Waiting for Time Machine") }, MP.icon("galaxy", 13)) : null);
 })();

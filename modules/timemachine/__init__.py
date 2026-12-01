@@ -9,8 +9,10 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from mister_plis.modules import Hooks, Module, NavItem, SyncSpec
+from mister_plis.modules import Hooks, Module, NavItem
 from mister_plis.storage import move_folder_once
+
+from .sync import SYNC
 
 HERE = Path(__file__).resolve().parent
 
@@ -21,6 +23,10 @@ def _move_old_folder(old: Path, new: Path) -> None:
 
 
 def setup(ctx):
+    if getattr(ctx.services, "role", "server") == "client":  # a client: the lab's projects and kept jobs only (sync.py)
+        from .sync import ClientTimeMachine
+
+        return ClientTimeMachine(ctx.data, ctx.jobs)
     from .service import TimeMachine
 
     root = ctx.storage
@@ -40,7 +46,15 @@ def setup(ctx):
 def register(app, ctx, tm) -> None:
     from . import web
 
-    web.register(app, ctx, tm)
+    if getattr(tm, "on_client", False):
+        web.register_client(app, ctx, tm)
+    else:
+        web.register(app, ctx, tm)
+
+
+def _on_server() -> bool:
+    """Time Machine itself (its page, its backup) is on the lab's server; a client only sends results there."""
+    return not getattr(_tm(), "on_client", False)
 
 
 def _job_flags(job, full: bool) -> dict:
@@ -49,6 +63,10 @@ def _job_flags(job, full: bool) -> dict:
         return {}
     kept = tm.has(job.id)
     flags = {"in_tm": kept}
+    if getattr(tm, "on_client", False):  # a client: the addition may wait to be sent (sync.py)
+        waiting = tm.waiting_for(job.id)
+        flags.update(tm_client=True, tm_waiting=bool(waiting) and not kept,
+                     tm_refused=(waiting or {}).get("error", "") if not kept else "")
     if full:
         flags["tm_root"] = "" if kept else tm.root_for_job(job)
     return flags
@@ -75,6 +93,8 @@ def _tm():
 
 
 def _backup_loop(tm) -> None:  # pragma: no cover - a background thread
+    if getattr(tm, "on_client", False):
+        return  # backed up on the lab's server
     while True:
         time.sleep(600)
         try:
@@ -90,7 +110,7 @@ module = Module(
     setup=setup,
     register=register,
     nav=[NavItem(label="Time Machine", href="/timemachine", icon_template="partials/galaxy.html", order=20,
-                 title="Results worth keeping — the basis of a study")],
+                 title="Results worth keeping — the basis of a study", visible=_on_server)],
     threads=[_backup_loop],
     templates=HERE / "templates",
     static=HERE / "static",
@@ -101,5 +121,5 @@ module = Module(
             # a line in each folder of the tab's overview: where it keeps its results, and where they are copied
             "settings:jobs-storage-map": ["panels/map_storage.html"], "settings:jobs-backup-map": ["panels/map_backup.html"]},  # its copy in the backup folder, on Settings → Jobs & backup
     hooks=Hooks(job_flags=_job_flags, people=_people, rename_person=_rename_person),
-    sync=SyncSpec(on_client="online"),  # Time Machine stays on the lab's server; a client sends its jobs there
+    sync=SYNC,  # Time Machine stays on the lab's server; a client gets its projects and sends additions (sync.py)
 )

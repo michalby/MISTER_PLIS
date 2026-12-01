@@ -213,7 +213,7 @@ formats the client writes. If not, the client keeps working offline and says exa
 | **Notebook** | server → client | `GET /notebook/snapshot?have=<rev>`: the folders the lab shows, as an archive, only when changed. Read-only, as on the server. | none |
 | **Reagents and consumables** | both | **down:** a snapshot of the workbooks at the server's revision. **Up:** each edit made on the client is an operation `{id, sheet, key, column, was, now, by, at}`. The server applies it through the inventory's own code (one commit per change, by the person, as today), so it reaches GitHub like any other edit. If the cell isn't `was` any more, the server doesn't apply it and answers with the current value: the client shows *Changed on the server meanwhile: keep yours / keep theirs*. New reagents get their number from the server (until then: *new, number on sync*). | per cell, the person decides |
 | **The lab's settings** | server → client | only what the client needs (the lab's name, the export and printing preferences, the tools' settings, which tools run where). Never accounts, tokens or the server's own settings. | the server's win |
-| **Time Machine** | client → server, as a request | *Keep in Time Machine* on the client is an operation sent after the job itself; Time Machine stays on the server. Browsing it: *Open the lab's server* while reachable. | — |
+| **Time Machine** | client → server, as a request | *Keep in Time Machine* on the client is an operation sent after the job itself; Time Machine stays on the server. Browsing it: *Open the lab's server* while reachable. (Built in 0.32.0: the client gets the projects and the kept jobs' ids, and the person picks a project.) | — |
 
 ### 4.4 Jobs: ids, limits, deleting
 
@@ -374,6 +374,10 @@ in its repository (setup, update and rollback against a local copy of the code).
   print at the next sync; kept longer than 12 hours, they wait for the person's *Print* (a late print surprises). Each
   queued print has an id, and the server prints an id once (`<data>/sync/labels-printed.json`). The *Lab server* page
   lists the whole queue: jobs to run on the server, jobs to send, labels, the modules' changes (`GET /api/client/queue`).
+- *Add to Time Machine* on a client (from 0.32.0): Time Machine is `on_client = "copy"` with a small client service
+  (modules/timemachine/sync.py): the lab's projects and the kept jobs' ids come down; the addition (job, projects) goes
+  up after the job and waits while the server doesn't have the finished job. Nothing of Time Machine is browsed on a
+  client: no page, no link; tasks are chosen on the server.
 
 **Built after the first version:** a client's changes made *during* a sync stay in sight (put again on the server's new
 copy until the server has them); the client app notifies when jobs that ran on the server have come back.

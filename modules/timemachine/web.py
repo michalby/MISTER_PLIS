@@ -296,3 +296,36 @@ def register(app, ctx, timemachine) -> None:
         return await ctx.results_pdf(request, _tm_or_404(job_id))
 
 
+
+
+def register_client(app, ctx, ctm) -> None:
+    """On a client (role = "client"): no Time Machine to browse — the lab's projects, and "Add to Time Machine", which
+    waits in the client's queue until the sync takes it to the lab's server (sync.py)."""
+    WORK = [Depends(ctx.work_access)]
+
+    @app.get("/api/tm/projects")
+    def api_tm_projects_client():
+        return {"projects": ctm.projects()}
+
+    @app.get("/api/tm/tasks")
+    def api_tm_tasks_client():
+        return {"tasks": []}  # tasks are chosen on the lab's server
+
+    @app.post("/api/jobs/{job_id}/timemachine", dependencies=WORK)
+    def api_job_to_tm_client(request: Request, job_id: str, body: dict = Body(default={})):
+        job = ctx.job_or_404(job_id)
+        projects = body.get("projects") or []
+        try:
+            r = ctm.request_add(job, projects if isinstance(projects, list) else [], from_cookies(request.cookies)["name"])
+        except ToolError as e:
+            return JSONResponse({"error": tr(str(e))}, status_code=422)
+        if r.get("queued"):
+            ctx.wake_sync()  # sent at once when the server is reachable
+        return {"already": bool(r.get("already")), "queued": bool(r.get("queued"))}
+
+    @app.delete("/api/jobs/{job_id}/timemachine", dependencies=WORK)
+    def api_job_to_tm_cancel(job_id: str):
+        """Take a waiting addition out of the queue (before the sync has sent it)."""
+        if not ctm.cancel(job_id):
+            return JSONResponse({"error": tr("Nothing waits to go to Time Machine for this job.")}, status_code=422)
+        return {"ok": True}

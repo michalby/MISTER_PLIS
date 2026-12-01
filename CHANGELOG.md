@@ -4,6 +4,15 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.32.0 — 2026-12-01
+
+- **"Add to Time Machine" on the MISTER PLIS app.** The app gets the lab's Time Machine projects and which jobs are kept
+  in it (not Time Machine itself: that is browsed on the lab's server). Pressing the button asks for a project; the
+  addition waits in the sync queue, even offline, and the server adds the job, into that project and as its person,
+  once the job has reached it. A waiting addition can be taken out of the queue (on the result, or on *Lab server*).
+- A job made on a computer can be kept in Time Machine, and found in the backup catalogue, also on the lab's server:
+  before, its number (which ends in the computer's name) wasn't taken for a job number.
+
 ## 0.31.0 — 2026-12-01
 
 - **A queue of what waits for the lab's server, on the MISTER PLIS app.** The *Lab server* page lists, oldest first,
