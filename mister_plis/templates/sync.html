@@ -30,7 +30,9 @@
 </section>
 
 <section class="panel" id="sync-pair" hidden>
-  <div class="panel-head"><h2>{{ icon("sync", 18) }} {{ _("Connect to the lab's server") }}</h2></div>
+  <div class="panel-head"><h2>{{ icon("sync", 18) }} {{ _("Connect to the lab's server") }}</h2>
+    <button type="button" class="btn btn-small btn-ghost" id="discover-again">{{ _("Look again") }}</button></div>
+  <div class="sync-found" id="discover-list"></div>
   <form class="sync-form" id="pair-form">
     <label class="field"><span class="field-label">{{ _("The server's address") }}</span>
       <div class="control"><input type="text" name="address" required placeholder="{{ _('e.g. https://labserver.tail1234.ts.net or 192.168.1.20:8000') }}"></div></label>

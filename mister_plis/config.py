@@ -40,6 +40,9 @@ class Settings:
     role: str = "server"
     host: str = "0.0.0.0"
     port: int = 8000
+    # Announce this server on the local network (Bonjour / mDNS: _mister-plis._tcp), so that the MISTER PLIS app on a
+    # computer there finds it by itself (mister_plis/discovery.py). Only when it listens on the whole network.
+    announce: bool = True
     # Stored files (jobs, Time Machine) also come from an address of their own (mister_plis/fileorigin.py): "" = this
     # host, files_port, plain HTTP; "off" = none; or the address a proxy gives it (https://files.mister-plis.lab.example)
     files_origin: str = ""

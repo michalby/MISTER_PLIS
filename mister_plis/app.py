@@ -155,7 +155,17 @@ async def lifespan(app: FastAPI):
     if sync_client is not None:
         threading.Thread(target=sync_client.run_forever, daemon=True, name="sync").start()
         sync_client.wake()
+    if os.environ.get("MISTER_PLIS_ANNOUNCE_PORT", "").isdigit():  # on the local network, for clients to find it
+        from . import discovery
+
+        instance_id = labsetup.read_state().get("instance", {}).get("id", "")
+        threading.Thread(target=discovery.announce, daemon=True, name="announce",
+                         args=(int(os.environ["MISTER_PLIS_ANNOUNCE_PORT"]), instance_id, __version__)).start()
     yield
+    if os.environ.get("MISTER_PLIS_ANNOUNCE_PORT", "").isdigit():
+        from . import discovery
+
+        discovery.stop_announcing()
 
 
 # The API's reference (/api/docs) only where this machine asks for it (api_docs = 1): it maps every route for anyone
@@ -898,6 +908,29 @@ def sync_page(request: Request):
     if sync_client is None:
         return page(request, "notfound.html", message=tr("This is the lab's server: clients sync with it."))
     return page(request, "sync.html", sync=sync_client.status())
+
+
+@app.get("/api/client/discover")
+def api_client_discover():
+    """The lab servers this computer finds on its local network (Bonjour), each checked by asking it who it is."""
+    import httpx
+
+    from . import discovery
+
+    _client()
+
+    def hello(address: str) -> dict | None:
+        try:
+            r = httpx.get(f"{address}/api/sync/v1/hello", timeout=2.0, follow_redirects=False)
+            return r.json() if r.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
+            return None
+
+    try:
+        found = discovery.browse()
+    except Exception as e:  # noqa: BLE001 - no network, or multicast refused: the address can still be typed
+        return {"servers": [], "error": str(e)}
+    return {"servers": discovery.verified(found, hello)}
 
 
 @app.get("/api/client/status")

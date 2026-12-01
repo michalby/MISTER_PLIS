@@ -100,6 +100,11 @@ host on the next port (`files_port`), so that nothing in a file could ever run w
 8000 (`sudo ufw allow from 192.168.1.0/24 to any port 8001 proto tcp`). If it is closed, the pages notice and take the
 files from port 8000, sandboxed, as before: nothing breaks. `files_origin = "off"` in `config.toml` turns it off.
 
+**Port 5353 UDP** (from 0.28.0): the server announces itself on the lab's network (Bonjour / mDNS), so that the MISTER
+PLIS app on a computer there finds it without typing its address. Allow it from the lab's network
+(`sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp`). In Docker the announcement reaches the network only
+with `network_mode: host`; without it, people type the address once. `announce = false` in `config.toml` turns it off.
+
 ## HTTPS
 
 Without it, everything people send — and, once there is a login, their passwords — crosses the network readable by

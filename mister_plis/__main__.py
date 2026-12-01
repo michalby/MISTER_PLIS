@@ -389,6 +389,8 @@ def main() -> None:
         from . import fileorigin
 
         fileorigin.serve(args.host, settings.files_port or args.port + 1)  # stored files from an origin of their own
+    if settings.role != "client" and settings.announce and args.host in ("0.0.0.0", "::"):
+        os.environ["MISTER_PLIS_ANNOUNCE_PORT"] = str(args.port)  # the app announces itself when it starts (lifespan)
     ip = _lan_ip()
     print(f"\n  MISTER PLIS  →  http://localhost:{args.port}")
     if ip and args.host in ("0.0.0.0", "::"):

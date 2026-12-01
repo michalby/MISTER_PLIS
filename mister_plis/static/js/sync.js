@@ -99,6 +99,34 @@
     show(await api("/api/client/unpair", { json: {} }));
   });
 
+  // the lab servers this computer finds on its network (Bonjour, mister_plis/discovery.py): one click fills the address
+  let looking = false;
+  async function discover() {
+    if (looking) return;
+    looking = true;
+    const box = $("#discover-list");
+    box.replaceChildren(MP.el("div", { class: "muted" }, MP.t("Looking for the lab's server on this network…")));
+    let d;
+    try { d = await api("/api/client/discover"); } catch (e) { d = { servers: [] }; }
+    looking = false;
+    if (!d.servers.length) {
+      box.replaceChildren(MP.el("div", { class: "muted" },
+        MP.t("No lab server found on this network. Type its address below (on another network, or over a VPN, it can't be found).")));
+      return;
+    }
+    const form = $("#pair-form");
+    box.replaceChildren(MP.el("div", { class: "field-label" }, MP.t("Found on this network")), ...d.servers.map((s) =>
+      MP.el("div", { class: "sync-job" },
+        MP.el("span", { class: "sync-job-name" }, s.lab_name || MP.t("The lab's server")),
+        MP.el("span", { class: "muted" }, s.host || s.address),
+        MP.el("button", { type: "button", class: "btn btn-small", onclick: () => {
+          form.elements.address.value = s.address;
+          form.elements.name.focus();
+        } }, MP.t("Use this one")))));
+    if (d.servers.length === 1 && !form.elements.address.value) form.elements.address.value = d.servers[0].address;
+  }
+  $("#discover-again").addEventListener("click", discover);
+
   $("#pair-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);
@@ -132,6 +160,6 @@
     });
   }
 
-  refresh().then((st) => { if (st.paired) { listJobs(); listConflicts(); } });
+  refresh().then((st) => { if (st.paired) { listJobs(); listConflicts(); } else { discover(); } });
   setInterval(refresh, 15000);
 })();

@@ -366,7 +366,9 @@ in its repository (setup, update and rollback against a local copy of the code).
   on the server, with *Bring here*.
 - Certificate pinning for `tls internal` isn't built: use a certificate the clients trust (Tailscale's `serve`, or a
   name with a public certificate), or plain HTTP on the lab's own network.
-- Bonjour discovery isn't built: the person types the server's address once.
+- Bonjour discovery (from 0.28.0): the server announces `_mister-plis._tcp` with its instance id; the client's *Lab
+  server* page lists the servers that answer `hello` with that id (mister_plis/discovery.py). Elsewhere (a VPN,
+  Tailscale, another network) the person types the address once.
 - *Go back to the previous version* is automatic only (a new version that doesn't start); there is no menu item.
 - Labels from a client that can't reach the server are refused, not queued (a print an hour later would surprise).
 

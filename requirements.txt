@@ -20,3 +20,5 @@ xlrd>=2.0
 reportlab>=4.2
 # a client's sync with the lab's server (mister_plis/sync/client.py)
 httpx>=0.27
+# finding the lab's server on the local network (Bonjour / mDNS): the server announces itself, a client looks
+zeroconf>=0.130

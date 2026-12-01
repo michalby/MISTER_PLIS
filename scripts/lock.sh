@@ -12,5 +12,7 @@ UV=.venv/bin/uv
 # one file for every system and Python from 3.11 (requires-python in pyproject.toml): Linux, macOS, Windows
 "$UV" pip compile requirements.txt --universal --python-version 3.11 --generate-hashes --no-header --quiet \
   --output-file requirements.lock
-sed -i.bak '1i # Pinned with checksums by scripts/lock.sh from requirements.txt — do not edit by hand.' requirements.lock && rm -f requirements.lock.bak
+# the header line (with a temporary file: macOS's sed and GNU sed take "insert" differently)
+{ echo "# Pinned with checksums by scripts/lock.sh from requirements.txt — do not edit by hand."; cat requirements.lock; } \
+  > requirements.lock.tmp && mv requirements.lock.tmp requirements.lock
 echo "requirements.lock: $(grep -c '^[a-z]' requirements.lock) packages pinned"

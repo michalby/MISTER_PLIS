@@ -6,6 +6,8 @@
 #                             # server (docs/CLIENT.md); it then listens on 127.0.0.1 only and never runs git
 # host = "0.0.0.0"            # listen on the whole network ("127.0.0.1" = this computer only)
 # port = 8000
+# announce = false             # don't announce this server on the local network (Bonjour), where the MISTER PLIS app
+#                              # finds it by itself; announced only when it listens on the whole network
 # files_port = 8001            # stored files from an address of their own (default: port + 1)
 # files_origin = "off"         # "" = this host, files_port, http; "off" = none; or the address a proxy gives it
 # api_docs = 1                 # publish the API's reference at /api/docs (off by default)

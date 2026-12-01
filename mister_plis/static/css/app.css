@@ -1180,6 +1180,7 @@ details.setup-group > summary .muted { font-size: 13px; }
 .sync-line, .sync-error { margin: 0; }
 .sync-error { color: var(--bad-ink); }
 .sync-page .sync-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; padding: 0; }
+.sync-found { margin: 0 0 14px; }
 .sync-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 22px; align-items: end; }
 .sync-job { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 0;
             border-top: 1px solid var(--line); }

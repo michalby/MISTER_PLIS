@@ -37,6 +37,13 @@ sources (they come from the lab's server), never runs git (mister_plis/gitutil.r
 
 A request without the secret (another program, another user of the computer) gets 403.
 
+## Finding the server
+
+The server announces `_mister-plis._tcp` on its local network (mDNS), with `id` (its instance id) and `v` (its
+version) in the TXT record (mister_plis/discovery.py; `announce` in config.toml). On a client, `GET /api/client/discover`
+→ `{"servers": [{"address", "lab_name", "id", "version", "host"}]}`: only servers that answer `/api/sync/v1/hello` with the
+instance id they announced. The *Lab server* page shows them; pairing still needs the person's account.
+
 ## Which version runs
 
 While the client is paired, the app installs and runs **the commit the lab's server runs** (`server_commit`, remembered

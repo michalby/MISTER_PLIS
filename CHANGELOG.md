@@ -4,6 +4,15 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.28.0 — 2026-12-01
+
+- **The MISTER PLIS app finds the lab's server by itself** on the lab's network, as a phone finds a printer: the server
+  announces itself (Bonjour / mDNS), and the app's *Lab server* page lists it with its address filled in — only the
+  person's name and password are left. A server is offered only when it answers with the identity it announced. On
+  another network or over a VPN the address is typed, as before. Linux servers: allow UDP port 5353 from the lab's
+  network (DEPLOY_LINUX.md); `announce = false` in `config.toml` turns it off. New package: `zeroconf`.
+- `scripts/lock.sh` runs on a Mac too (its header line needed GNU sed).
+
 ## 0.27.1 — 2026-12-01
 
 - **A client no longer shows "Duplicate tool id"** for a lab tool that stands in for a bundled one (Molarity, say)
