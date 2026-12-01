@@ -41,7 +41,8 @@ A request without the secret (another program, another user of the computer) get
 
 Until a client is paired, every page (a GET outside `/api/`, `/static/`…) is redirected to `/sync`, which shows only
 the sign-in; after the first pairing the window goes to `/`. A server not set up yet refuses pairing (409), and its
-`hello` says `"set_up": false`.
+`hello` says `"set_up": false`. Once the lab has accounts, a device paired without one is refused (401); a client
+refused with 401 forgets its token (keeping the server's address) and is back at the sign-in.
 
 ## Finding the server
 

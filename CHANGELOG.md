@@ -4,6 +4,13 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.30.0 — 2026-12-01
+
+- **Once the lab has accounts, every computer syncs as an account.** A computer paired by a name alone, before the lab
+  had accounts, is refused until its person signs in again; the MISTER PLIS app then shows the sign-in with the reason
+  and the server's address filled in. Its jobs stay on it and are sent after signing in.
+- The app goes back to the sign-in whenever the server no longer takes the computer (removed from Settings → People).
+
 ## 0.29.2 — 2026-12-01
 
 - **The MISTER PLIS app connects only to a lab server that is set up.** Before, a server still waiting for its setup

@@ -115,6 +115,8 @@ def sync_access(request: Request) -> Person:
     dev = lookup_device(token) if token else None
     if dev is None:
         raise HTTPException(401, tr("This computer isn't paired with the lab's server (or was removed). Pair it again."))
+    if has_accounts() and not dev.get("account"):  # paired by a name alone, before the lab had accounts: sign in now
+        raise HTTPException(401, tr("This computer was connected before the lab had accounts. Sign in again with your account."))
     if dev.get("account") and has_accounts():
         acct = account_of(dev["account"])
         if acct is None:
