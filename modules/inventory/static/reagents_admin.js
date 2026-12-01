@@ -199,10 +199,34 @@
     sched.addEventListener("change", () => save({ schedule: sched.value }));
     const at = el("input", { type: "time", value: st.at, disabled: st.schedule === "off" || null });
     at.addEventListener("change", () => at.value && save({ at: at.value }));
+    const until = el("input", { type: "time", value: st.until || "", disabled: st.schedule === "off" || null });
+    until.addEventListener("change", () => save({ until: until.value }));
     const apply = el("select", {}, [["checks", MP.t("format and spelling fixes; the model's corrections wait for a person")],
       ["all", MP.t("everything, the model's corrections too")], ["none", MP.t("nothing — everything waits for a person")]].map(([v, t]) => el("option", { value: v }, t)));
     apply.value = st.apply;
     apply.addEventListener("change", () => save({ apply: apply.value }));
+    const toggle = (key, label) => {
+      const box = el("input", { type: "checkbox" });
+      box.checked = !!st[key];
+      box.addEventListener("change", () => save({ [key]: box.checked }));
+      return el("label", { class: "check wide" }, box, " ", label);
+    };
+    // the instructions of the two agents: the lab's own text, or the built-in one (empty)
+    const promptBox = (key, title, help) => {
+      const area = el("textarea", { rows: 14, class: "rg-tidy-prompt", spellcheck: "false" });
+      area.value = st[key] || d.defaults[key];
+      const own = !!st[key];
+      const saveBtn = el("button", { class: "btn btn-small btn-primary" }, MP.t("Save the instructions"));
+      saveBtn.addEventListener("click", () => save({ [key]: area.value }));
+      const reset = el("button", { class: "btn btn-small", disabled: !own || null }, MP.t("Reset to default"));
+      reset.addEventListener("click", () => confirm(MP.t("Go back to the built-in instructions?")) && save({ [key]: "" }));
+      return el("details", { class: "rg-tidy-more" },
+        el("summary", {}, title, " ", el("span", { class: "muted small" }, own ? MP.t("(changed)") : MP.t("(built-in)"))),
+        el("p", { class: "muted small" }, help),
+        area,
+        own && st.prompts_by ? el("p", { class: "muted small" }, MP.t("Last changed by {name}, {when}", { name: st.prompts_by, when: MP.datetime(st.prompts_at) })) : null,
+        el("div", { class: "sync-actions" }, reset, saveBtn));
+    };
     const runBtn = el("button", { class: "btn btn-primary", disabled: !!d.running || !d.ready || null }, MP.icon("sync", 16), MP.t("Run now"));
     runBtn.addEventListener("click", async () => {
       runBtn.disabled = true;
@@ -221,8 +245,10 @@
     ];
     const proposals = last ? last.proposals : [];
     const waiting = proposals.filter((p) => p.status === "waiting");
-    const KIND = { format: MP.t("format"), spelling: MP.t("spelling"), note: MP.t("note from the lab") };
+    const KIND = { format: MP.t("format"), spelling: MP.t("spelling"), note: MP.t("note from the lab"), pubchem: "PubChem",
+      review: MP.t("recent edit"), web: MP.t("from the web") };
     const STATUS = { applied: MP.t("applied"), rejected: MP.t("rejected"), failed: MP.t("failed"), waiting: MP.t("waiting") };
+    const WEB = { answered: MP.t("answered"), not_found: MP.t("not found"), unclear: MP.t("unclear") };
     const card = (p) => el("div", { class: `rg-tidy-card is-${p.status}` },
       el("div", { class: "rg-tidy-card-head" }, el("span", { class: `chip rg-tidy-kind-${p.kind}` }, KIND[p.kind] || p.kind), el("b", {}, p.title),
         el("span", { class: "grow" }), el("span", { class: "muted small" }, STATUS[p.status] || p.status, p.decided_by && p.status !== "waiting" ? ` · ${p.decided_by}` : "")),
@@ -230,7 +256,8 @@
       el("table", { class: "data rg-tidy-changes" }, el("tbody", {}, p.changes.map((c) => el("tr", {},
         el("td", {}, el("a", { href: `/reagents/${encodeURIComponent(c.label_no)}` }, `#${c.label_no}`), " ", c.name),
         el("td", {}, colName(c)), el("td", { class: "old" }, show(c.old)), el("td", {}, "→"), el("td", { class: "new" }, show(c.new)),
-        el("td", { class: "muted small" }, c.why || ""))))),
+        el("td", { class: "muted small" }, c.source ? el("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, c.why || c.source) : (c.why || "")))))),
+      p.kind === "web" ? el("p", { class: "muted small" }, MP.t("Found on the web by the web agent: check the sources before applying.")) : null,
       p.error ? el("div", { class: "alert alert-error" }, MP.icon("alert", 16), el("span", {}, p.error)) : null,
       p.status === "waiting" ? el("div", { class: "sync-actions" },
         el("button", { class: "btn btn-small", onclick: () => decide(`/api/reagents/tidy/${p.id}`, { action: "reject" }) }, MP.t("Reject")),
@@ -238,12 +265,31 @@
     const done = proposals.filter((p) => p.status !== "waiting");
     put(box,
       el("div", { class: "panel-head" }, el("h2", {}, MP.icon("flask", 18), MP.t("Reagents: tidy-up by a local model")), badge),
-      el("p", { class: "panel-text" }, MP.t("On a schedule, this server tidies the inventory: values in the wrong format (filler like “brak danych”, TRUE/FALSE or numbers stored as text, dates, lists), producers spelled several ways, and — with a model running on this machine (Ollama) — the notes in Info from the lab, turned into corrections. Every change is checked like an edit and saved as a commit, so it syncs with GitHub like the lab's own edits. A note the model finds unclear gets its question and waits for a person.")),
+      el("p", { class: "panel-text" }, MP.t("On a schedule, this server tidies the inventory: values in the wrong format (filler like “brak danych”, TRUE/FALSE or numbers stored as text, dates, lists), producers spelled several ways, things that don't add up (a wrong CAS number, the same reagent twice, a molar mass that doesn't fit the formula, hazards without their pictogram) and, if turned on, empty cells from PubChem. With a model running on this machine (Ollama), it also checks recent edits for obvious mistakes and turns the notes in Info from the lab into corrections. What only the web can tell is written as tasks for a web agent. Every change is checked like an edit and saved as a commit, so it syncs with GitHub like the lab's own edits. A note the model finds unclear gets its question and waits for a person.")),
       ol.enabled && !ol.ok && ol.error ? el("div", { class: "alert alert-warning" }, MP.icon("alert", 16), el("span", {}, ol.error)) : null,
       el("div", { class: "rg-tidy-opts" },
         el("label", {}, el("span", { class: "field-label" }, MP.t("Model")), el("div", { class: "control" }, model)),
         el("label", {}, el("span", { class: "field-label" }, MP.t("When it runs")), el("div", { class: "rg-tidy-when" }, el("div", { class: "control" }, sched), el("div", { class: "control" }, at))),
-        el("label", { class: "wide" }, el("span", { class: "field-label" }, MP.t("Applied by itself")), el("div", { class: "control" }, apply))),
+        el("label", {}, el("span", { class: "field-label" }, MP.t("Stop by")), el("div", { class: "control" }, until),
+          el("span", { class: "muted small" }, MP.t("A scheduled run stops asking the model at this time, so it never runs into the working day. Empty: no end time."))),
+        el("label", { class: "wide" }, el("span", { class: "field-label" }, MP.t("Applied by itself")), el("div", { class: "control" }, apply)),
+        toggle("think", MP.t("Let the model think before answering (more thorough, but several times slower and heavier on the computer)")),
+        toggle("pubchem", MP.t("Look reagents up in PubChem (empty CID, names, formula and molar mass; needs internet)")),
+        toggle("web_tasks", MP.t("Write tasks for a web agent into the repository (agent-tasks/); its answers always wait for a person"))),
+      promptBox("prompt_a", MP.t("Instructions for the local model (A)"),
+        MP.t("What the local model is told before each note or recent edit. The answer format and every check stay in the code, so a change here can't turn a check off. The part of the inventory's AGENTS.md about notes from the lab is added after it.")),
+      promptBox("prompt_b", MP.t("Instructions for the web agent (B)"),
+        MP.t("The top of every task file in agent-tasks/. The web agent starts each session from that file alone; the task list and how to answer are added after it.")),
+      st.web_tasks || (d.web && d.web.open) ? el("div", { class: "rg-tidy-web" },
+        el("h3", {}, MP.t("Web agent (B)")),
+        el("dl", { class: "kv" },
+          el("dt", {}, MP.t("Open tasks")), el("dd", {}, String(d.web.open)),
+          el("dt", {}, MP.t("Task file")), el("dd", {}, d.web.file ? el("code", {}, d.web.file) : el("span", { class: "muted" }, MP.t("none — nothing to ask"))),
+          el("dt", {}, MP.t("Answered")), el("dd", {}, String(d.web.answered))),
+        d.web.tasks.length ? el("details", { class: "rg-tidy-more" }, el("summary", {}, MP.tn(d.web.tasks.length, "{n} open task", "{n} open tasks")),
+          el("table", { class: "data rg-tidy-changes" }, el("tbody", {}, d.web.tasks.map((t) => el("tr", {},
+            el("td", {}, el("code", {}, t.id)), el("td", {}, el("a", { href: `/reagents/${encodeURIComponent(t.label_no)}` }, `#${t.label_no}`), " ", t.name),
+            el("td", { class: "muted small" }, t.ask)))))) : null) : null,
       el("dl", { class: "kv" }, kv.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
       d.running ? el("div", { class: "alert" }, el("span", { class: "spinner" }), el("span", {}, MP.t("Running: {step}", { step: d.running.step }))) : null,
       el("div", { class: "sync-actions" },
@@ -255,6 +301,12 @@
         last.unclear.length ? el("details", { class: "rg-tidy-more", open: true }, el("summary", {}, MP.tn(last.unclear.length, "{n} note unclear to the model", "{n} notes unclear to the model")),
           last.unclear.map((u) => el("div", { class: "rg-tidy-card" }, el("blockquote", { class: "rg-tidy-note" }, el("small", { class: "muted" }, u.user || ""), " ", u.text),
             el("div", { class: "rg-agent-note" }, MP.icon("info", 14), u.question)))) : null,
+        last.web && (last.web.settled.length || last.web.errors.length) ? el("details", { class: "rg-tidy-more", open: true },
+          el("summary", {}, MP.tn(last.web.settled.length, "{n} task answered by the web agent", "{n} tasks answered by the web agent")),
+          el("table", { class: "data rg-tidy-changes" }, el("tbody", {}, last.web.settled.map((x) => el("tr", {},
+            el("td", {}, el("code", {}, x.task)), el("td", {}, el("a", { href: `/reagents/${encodeURIComponent(x.label_no)}` }, `#${x.label_no}`), " ", x.name),
+            el("td", {}, WEB[x.status] || x.status), el("td", { class: "muted small" }, x.note || ""))))),
+          last.web.errors.length ? el("pre", { class: "sync-log" }, last.web.errors.join("\n")) : null) : null,
         last.problems.length ? el("details", { class: "rg-tidy-more" }, el("summary", {}, MP.tn(last.problems.length, "{n} value for a person to fix", "{n} values for a person to fix")),
           el("table", { class: "data rg-tidy-changes" }, el("tbody", {}, last.problems.map((x) => el("tr", {},
             el("td", {}, el("a", { href: `/reagents/${encodeURIComponent(x.label_no)}` }, `#${x.label_no}`), " ", x.name), el("td", {}, colName(x)),

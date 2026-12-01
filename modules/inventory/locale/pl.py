@@ -193,7 +193,7 @@ PL: dict[str, str] = {
     'Ollama answers': 'Ollama odpowiada',
     "Ollama isn't answering at {url} ({why}). Is it running?": 'Ollama nie odpowiada pod adresem {url} ({why}). Czy jest uruchomiona?',
     'Ollama not answering': 'Ollama nie odpowiada',
-    "On a schedule, this server tidies the inventory: values in the wrong format (filler like “brak danych”, TRUE/FALSE or numbers stored as text, dates, lists), producers spelled several ways, and — with a model running on this machine (Ollama) — the notes in Info from the lab, turned into corrections. Every change is checked like an edit and saved as a commit, so it syncs with GitHub like the lab's own edits. A note the model finds unclear gets its question and waits for a person.": 'Według harmonogramu ten serwer porządkuje spis: wartości w złym formacie (zapychacze w rodzaju „brak danych”, TRUE/FALSE lub liczby zapisane jako tekst, daty, listy), producentów zapisanych na kilka sposobów oraz — z modelem działającym na tym komputerze (Ollama) — informacje z laboratorium, zamieniane na poprawki. Każda zmiana jest sprawdzana jak edycja i zapisywana jako commit, więc synchronizuje się z GitHubem jak zmiany wprowadzane w laboratorium. Informacja niejasna dla modelu dostaje jego pytanie i czeka na człowieka.',
+    "On a schedule, this server tidies the inventory: values in the wrong format (filler like “brak danych”, TRUE/FALSE or numbers stored as text, dates, lists), producers spelled several ways, things that don't add up (a wrong CAS number, the same reagent twice, a molar mass that doesn't fit the formula, hazards without their pictogram) and, if turned on, empty cells from PubChem. With a model running on this machine (Ollama), it also checks recent edits for obvious mistakes and turns the notes in Info from the lab into corrections. What only the web can tell is written as tasks for a web agent. Every change is checked like an edit and saved as a commit, so it syncs with GitHub like the lab's own edits. A note the model finds unclear gets its question and waits for a person.": 'Według harmonogramu ten serwer porządkuje inwentarz: wartości w złym formacie (wypełniacze w rodzaju „brak danych”, TRUE/FALSE lub liczby zapisane jako tekst, daty, listy), producentów zapisanych na kilka sposobów, rzeczy, które się nie zgadzają (błędny numer CAS, ten sam odczynnik dwa razy, masa molowa niepasująca do wzoru, zagrożenia bez piktogramu) oraz, jeśli to włączone, puste komórki z PubChem. Z modelem działającym na tym komputerze (Ollama) sprawdza też ostatnie zmiany pod kątem oczywistych błędów i zamienia uwagi z Informacji z laboratorium na poprawki. To, co wie tylko internet, zapisuje jako zadania dla agenta z dostępem do sieci. Każda zmiana jest sprawdzana jak edycja i zapisywana jako commit, więc synchronizuje się z GitHubem jak zmiany samego laboratorium. Uwaga niejasna dla modelu dostaje pytanie i czeka na człowieka.',
     'on schedule': 'według harmonogramu',
     'on the list': 'na liście',
     'On the order list': 'Dodano do listy zamówień',
@@ -447,8 +447,8 @@ PL: dict[str, str] = {
     'Where the inventory is kept': 'Gdzie jest inwentarz',
     'Reagent pages': 'Strony odczynników',
     'Tidy-up by a local model': 'Porządkowanie przez lokalny model',
-    'A scheduled check of the inventory: format and spelling, and the notes people leave, read by a model running on this computer (Ollama).':
-        'Zaplanowane sprawdzanie inwentarza: format i pisownia oraz uwagi zostawiane przez ludzi, czytane przez model działający na tym komputerze (Ollama).',
+    'A scheduled check of the inventory: format, spelling and consistency, recent edits and the notes people leave, read by a model running on this computer (Ollama), and tasks for a web agent.':
+        'Zaplanowane sprawdzanie inwentarza: format, pisownia i spójność, ostatnie zmiany i uwagi zostawiane przez ludzi, czytane przez model działający na tym komputerze (Ollama), oraz zadania dla agenta sieciowego.',
     "The inventory's git repository: on GitHub, or a folder on this computer with git in it. Empty: the inventory stays on this server only.":
         'Repozytorium git inwentarza: na GitHubie albo folder na tym komputerze z gitem. Puste: inwentarz zostaje tylko na tym serwerze.',
     'Each change made here goes to the repository about 20 seconds later.': 'Każda zmiana zrobiona tutaj trafia do repozytorium po około 20 sekundach.',
@@ -464,4 +464,81 @@ PL: dict[str, str] = {
     # a client's copy (sync.py)
     "On this computer, only the reagents and consumables themselves are edited: change this on the lab's server.":
         "Na tym komputerze edytuje się tylko same odczynniki i materiały: zmień to na serwerze laboratorium.",
+    # the consistency checks, PubChem, recent edits and the web agent (checks.py, pubchem.py, webtasks.py; docs/TIDY_AGENTS.md)
+    'consistency checks: {n} thing(s) for a person to look at': 'sprawdzenie spójności: do obejrzenia przez człowieka: {n}',
+    "the CAS number's check digit is wrong": 'cyfra kontrolna numeru CAS jest błędna',
+    'maybe the same reagent as label_no {others}': 'może ten sam odczynnik co label_no {others}',
+    'the formula {formula} gives {calc} g/mol': 'wzór {formula} daje {calc} g/mol',
+    "the H statements call for GHS{p}, which isn't ticked": 'zwroty H wymagają GHS{p}, który nie jest zaznaczony',
+    'PubChem: the workbook has none of its columns': 'PubChem: arkusz nie ma żadnej z jego kolumn',
+    'PubChem: {a} reagent(s) looked up, {b} to fill, {c} unknown to PubChem': 'PubChem: sprawdzone odczynniki: {a}, do uzupełnienia: {b}, nieznane w PubChem: {c}',
+    'PubChem (CID {cid}) gives {formula}': 'PubChem (CID {cid}) podaje {formula}',
+    'label_no {rid} {name}: {n} cell(s) from PubChem': 'label_no {rid} {name}: komórki z PubChem: {n}',
+    'PubChem CID {cid}': 'PubChem CID {cid}',
+    'PubChem: enough questions for one run; the rest waits for the next run.': 'PubChem: dość pytań jak na jedno uruchomienie; reszta czeka na następne.',
+    'PubChem answered with an error ({code}).': 'PubChem odpowiedział błędem ({code}).',
+    "PubChem isn't answering ({reason}).": 'PubChem nie odpowiada ({reason}).',
+    "PubChem's answer wasn't JSON.": 'Odpowiedź PubChem nie była w formacie JSON.',
+    'recent edits: nothing changed since the last run': 'ostatnie zmiany: nic się nie zmieniło od poprzedniego uruchomienia',
+    "recent edits: {n} reagent(s) changed — the model isn't available": 'ostatnie zmiany: zmienione odczynniki: {n} — model jest niedostępny',
+    'recent edits: {n} reagent(s) checked by {model}, {m} look wrong': 'ostatnie zmiany: sprawdzone przez {model}: {n}, wyglądające na błędne: {m}',
+    'recent edits: {n} reagent(s) checked by {model}, {m} look wrong, {r} left unchecked': 'ostatnie zmiany: sprawdzone przez {model}: {n}, wyglądające na błędne: {m}, niesprawdzone: {r}',
+    'label_no {rid}: the model failed': 'label_no {rid}: model zawiódł',
+    'checking edit {a} of {b}': 'sprawdzanie zmiany {a} z {b}',
+    'a mistake in a recent edit': 'błąd w ostatniej zmianie',
+    'answers from the web agent: {a} file(s), {b} to check, {c} refused': 'odpowiedzi agenta sieciowego: pliki: {a}, do sprawdzenia: {b}, odrzucone: {c}',
+    'tasks for the web agent: {a} new, {b} open': 'zadania dla agenta sieciowego: nowe: {a}, otwarte: {b}',
+    'tasks for the web agent: {a} new, {b} open in {file}': 'zadania dla agenta sieciowego: nowe: {a}, otwarte: {b} w {file}',
+    'tasks for the web agent': 'zadania dla agenta sieciowego',
+    'found on the web': 'znalezione w internecie',
+    'Turn it on or off.': 'Włącz albo wyłącz.',
+    'The instructions are too long (at most {n} characters).': 'Instrukcje są za długie (najwyżej {n} znaków).',
+    'Save the instructions': 'Zapisz instrukcje',
+    'Reset to default': 'Przywróć domyślne',
+    'Go back to the built-in instructions?': 'Wrócić do wbudowanych instrukcji?',
+    '(changed)': '(zmienione)',
+    '(built-in)': '(wbudowane)',
+    'Last changed by {name}, {when}': 'Ostatnio zmienione przez: {name}, {when}',
+    'recent edit': 'ostatnia zmiana',
+    'from the web': 'z internetu',
+    'Found on the web by the web agent: check the sources before applying.': 'Znalezione w internecie przez agenta sieciowego: sprawdź źródła przed wprowadzeniem.',
+    'Look reagents up in PubChem (empty CID, names, formula and molar mass; needs internet)':
+        'Sprawdzaj odczynniki w PubChem (puste CID, nazwy, wzór i masa molowa; potrzebny internet)',
+    'Write tasks for a web agent into the repository (agent-tasks/); its answers always wait for a person':
+        'Zapisuj zadania dla agenta sieciowego w repozytorium (agent-tasks/); jego odpowiedzi zawsze czekają na człowieka',
+    'Instructions for the local model (A)': 'Instrukcje dla lokalnego modelu (A)',
+    "What the local model is told before each note or recent edit. The answer format and every check stay in the code, so a change here can't turn a check off. The part of the inventory's AGENTS.md about notes from the lab is added after it.":
+        'To, co lokalny model dostaje przed każdą uwagą lub ostatnią zmianą. Format odpowiedzi i wszystkie sprawdzenia zostają w kodzie, więc zmiana tutaj nie wyłączy żadnego sprawdzenia. Po nich dodawana jest część AGENTS.md inwentarza o uwagach z laboratorium.',
+    'Instructions for the web agent (B)': 'Instrukcje dla agenta sieciowego (B)',
+    'The top of every task file in agent-tasks/. The web agent starts each session from that file alone; the task list and how to answer are added after it.':
+        'Początek każdego pliku zadań w agent-tasks/. Agent sieciowy zaczyna każdą sesję tylko od tego pliku; lista zadań i sposób odpowiedzi są dodawane po nim.',
+    'Web agent (B)': 'Agent sieciowy (B)',
+    'Open tasks': 'Otwarte zadania',
+    'Task file': 'Plik zadań',
+    'none — nothing to ask': 'brak — nie ma o co pytać',
+    'Answered': 'Z odpowiedzią',
+    '{n} open task|{n} open tasks': '{n} otwarte zadanie|{n} otwarte zadania|{n} otwartych zadań',
+    '{n} task answered by the web agent|{n} tasks answered by the web agent':
+        '{n} zadanie z odpowiedzią agenta sieciowego|{n} zadania z odpowiedzią agenta sieciowego|{n} zadań z odpowiedzią agenta sieciowego',
+    'answered': 'z odpowiedzią',
+    'not found': 'nie znaleziono',
+    'unclear': 'niejasne',
+    'Look reagents up in PubChem': 'Sprawdzaj odczynniki w PubChem',
+    'Empty identity cells (CID, names, formula, molar mass) filled from PubChem; the server needs internet access.':
+        'Puste komórki tożsamości (CID, nazwy, wzór, masa molowa) uzupełniane z PubChem; serwer potrzebuje dostępu do internetu.',
+    'Tasks for a web agent': 'Zadania dla agenta sieciowego',
+    "What only the web can tell (hazards from the SDS, product pages, storage) is written as tasks for an agent with web access into the repository's agent-tasks/ folder; its answers wait for a person.":
+        'To, co wie tylko internet (zagrożenia z karty charakterystyki, strony produktów, przechowywanie), jest zapisywane jako zadania dla agenta z dostępem do sieci w folderze agent-tasks/ repozytorium; jego odpowiedzi czekają na człowieka.',
+    'Stop by': 'Zakończ do',
+    'A scheduled run stops asking the model at this time, so it never runs into the working day. Empty: no end time.':
+        'Zaplanowane uruchomienie przestaje pytać model o tej godzinie, żeby nie wchodzić w dzień pracy. Puste: bez godziny końca.',
+    'A scheduled run stops asking the model at this time (e.g. 06:30), so it never runs into the working day; the rest waits for the next run. Empty: no end time.':
+        'Zaplanowane uruchomienie przestaje pytać model o tej godzinie (np. 06:30), żeby nie wchodzić w dzień pracy; reszta czeka na następne. Puste: bez godziny końca.',
+    'Let the model think before answering (more thorough, but several times slower and heavier on the computer)':
+        'Pozwól modelowi pomyśleć przed odpowiedzią (dokładniej, ale kilka razy wolniej i ciężej dla komputera)',
+    'Let the model think': 'Pozwól modelowi myśleć',
+    'A reasoning model (e.g. qwen3) thinks before answering: more thorough, but several times slower and heavier on the computer.':
+        'Model rozumujący (np. qwen3) myśli przed odpowiedzią: dokładniej, ale kilka razy wolniej i ciężej dla komputera.',
+    'Write the time as hh:mm, e.g. 06:30 — or leave it empty.': 'Wpisz godzinę jako gg:mm, np. 06:30 — albo zostaw puste.',
+    'the end time has come: the rest waits for the next run': 'nadeszła godzina końca: reszta czeka na następne uruchomienie',
 }

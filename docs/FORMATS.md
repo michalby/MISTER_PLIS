@@ -199,12 +199,31 @@ reagents/
                                             "size": normal|large}
         mister_plis_consumables.json       the same for the consumables
         info/<YYYYmmdd-HHMMSS>-<4 hex>.json  a note from the lab (below)
+        agent-tasks/<YYYY-MM-DD>.md        tasks for a web agent, written by the tidy-up (below; only the newest is kept)
+        agent-results/<YYYY-MM-DD-HHMM>.json  a web agent's answers (below; removed by the tidy-up once read)
         AGENTS.md                          the repository's own rules (not written by MISTER PLIS)
     tidy/
-        settings.json       {"model", "schedule": off|daily|weekdays, "at": "HH:MM", "apply": none|checks|all}
-        last_run.json       the newest tidy-up run with its proposals and problems
+        settings.json       {"model", "schedule": off|daily|weekdays, "at": "HH:MM", "apply": none|checks|all,
+                             "until": "HH:MM"|"", "pubchem": bool, "web_tasks": bool, "think": bool, "prompt_a": str,
+                             "prompt_b": str ("" = built-in), "prompts_by", "prompts_at", "last_scheduled"}; every key
+                             optional (0.33.0 added until, pubchem, web_tasks, think, prompt_a, prompt_b, prompts_by/at)
+        last_run.json       the newest tidy-up run: its proposals (kind format|spelling|pubchem|review|note|web), problems
+                            (with "kind" for the consistency checks), unclear notes, "web" {read, settled, errors, file}
+                            and "head" (the commit the next run compares the workbook with)
         runs.json           summaries of the last 60 runs
+        web_tasks.json      {"version": 1, "tasks": [...], "read": [results files read], "file", "written_at"}: the tasks
+                            for the web agent; a task {id "T<YYYYmmdd>-<nn>", kind hazards|identity|product_page|storage|note,
+                            label_no, name, ask, columns, known, note, note_text, status open|answered|not_found|unclear|
+                            applied|rejected|expired|gone, created, updated, b_note, answered_at, answer_file}
+        pubchem.json        a cache of PubChem's answers: {"cid:<n>" | "cas:<CAS>": {"at": epoch, "v": record or null}}
 ```
+
+- **Tasks for a web agent (`agent-tasks/<date>.md`, from 0.33.0)**: Markdown for an agent to read, ending with a JSON
+  block `{"format": "mister-plis-agent-tasks", "version": 1, "day", "tasks": [{"id", "label_no", "kind", "columns"}]}`.
+  The prose above it (the lab's instructions, each kind of task, the tasks, how to answer) may change between versions.
+- **A web agent's answers (`agent-results/*.json`, from 0.33.0)**: `{"format": "mister-plis-agent-results", "version": 1,
+  "tasks_file", "results": [{"task", "label_no", "status": done|not_found|unclear, "note", "changes": [{"column",
+  "value", "source", "quote"}]}]}`. A file of a newer version is refused, not misread. See docs/TIDY_AGENTS.md.
 
 - **A note from the lab (`info/*.json`)** has the fields `id`, `text`, `user`, `created`, `reagent`,
   `reagent_name`, `page` and `status` (`new` / `done`). It may also have:
@@ -214,7 +233,7 @@ reagents/
 
   From commit `64e1771` on, `created` keeps microseconds (a float); before that it was whole seconds.
 - **Commits:** every change is one commit by the person (email `reagents@mister-plis.local`), with trailers
-  `Reagent: <label_no>` or `Consumable: <item_no>`, `Info: <id>` and `Action: <add|edit|fields|info|tidy|…>` (`tidy`: changes made by the tidy-up). Merges from
+  `Reagent: <label_no>` or `Consumable: <item_no>`, `Info: <id>` and `Action: <add|edit|fields|info|tidy|agent-tasks|…>` (`tidy`: changes made by the tidy-up; `agent-tasks`: the task file written, answer files removed). A web agent's answer, applied, adds `Agent-task: <id>` and `Source: <address>`. Merges from
   GitHub are committed as "Merge changes from GitHub".
 
 ## 6. Lab notebook — `notes/` (v0)

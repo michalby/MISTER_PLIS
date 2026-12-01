@@ -244,16 +244,16 @@ def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = N
     def api_reagent_history(limit: int = 200):
         return {"commits": inv.history(limit=limit)}
 
-    # ---- the tidy-up by a local model (mister_plis/tidy.py) ---------------------------------
+    # ---- the tidy-up by a local model (tidy.py) and a web agent (webtasks.py) ----------------
     if tidy is not None:
         @app.get("/api/reagents/tidy")
         async def api_tidy_status():
             return _tidy_tr(await asyncio.to_thread(tidy.status))
 
         @app.post("/api/reagents/tidy/settings", dependencies=SETTINGS)
-        def api_tidy_settings(body: dict = Body(default={})):
-            changes = {k: body[k] for k in ("model", "schedule", "at", "apply") if k in body}
-            return _call(lambda: (tidy.save_settings(**changes), _tidy_tr(tidy.status(check_model=False)))[1])
+        def api_tidy_settings(request: Request, body: dict = Body(default={})):
+            changes = {k: body[k] for k in ("model", "schedule", "at", "until", "apply", "pubchem", "web_tasks", "think", "prompt_a", "prompt_b") if k in body}
+            return _call(lambda: (tidy.save_settings(_who(request), **changes), _tidy_tr(tidy.status(check_model=False)))[1])
 
         @app.post("/api/reagents/tidy/run", dependencies=SETTINGS)
         def api_tidy_run(request: Request):

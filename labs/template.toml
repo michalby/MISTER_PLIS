@@ -44,8 +44,12 @@ format = 1
 # ollama_url = "http://127.0.0.1:11434"   # a local model (Ollama) for the scheduled tidy-up ("" = checks only)
 # tidy_schedule = "off"       # the tidy-up: "off" (only by hand), "daily" or "weekdays"
 # tidy_at = "02:30"           # at what time
+# tidy_until = "06:30"        # a scheduled run stops asking the model at this time ("" = no end time)
+# tidy_think = false          # let a reasoning model think first (more thorough, much slower and heavier)
 # tidy_model = ""             # which of the local model's models
 # tidy_apply = "checks"       # what it may change by itself: "none", "checks" (format and spelling) or "all"
+# tidy_pubchem = false        # fill empty identity cells (CID, names, formula, molar mass) from PubChem (needs internet)
+# tidy_web_tasks = false      # write tasks for a web agent into the repository's agent-tasks/ (docs/TIDY_AGENTS.md)
 
 # The lab notebook: chosen folders of an Obsidian vault in a git repository, read-only.
 # [module.notebook]
