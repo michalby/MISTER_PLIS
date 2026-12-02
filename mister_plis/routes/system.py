@@ -196,6 +196,19 @@ def api_auto_update(body: dict = Body(default={})):
         return JSONResponse({"error": tr("Unknown choice.")}, status_code=422)
 
 
+@router.post("/api/system/go-back", dependencies=SETTINGS)
+def api_go_back():
+    """Back to the code from before the last update (a snapshot of the settings first; the new code is checked to
+    start), then a restart. docs/AUDIT_2026-12.md B1."""
+    try:
+        r = svc.channel().go_back("")
+    except ToolError as e:
+        return JSONResponse({"error": tr(str(e))}, status_code=422)
+    if r.get("ok"):
+        r["restarting"] = updater.schedule_restart()
+    return r
+
+
 @router.post("/api/system/restart", dependencies=SETTINGS)
 def api_restart():
     return {"restarting": updater.schedule_restart()}

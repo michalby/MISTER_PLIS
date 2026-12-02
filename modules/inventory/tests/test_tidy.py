@@ -174,6 +174,21 @@ def test_a_note_about_reagents_and_consumables_with_counts_to_add(inv, tidy):  #
     assert "has several producers" in tidy.ollama.calls[-1][-1]["content"]
 
 
+def test_a_note_that_came_through_git_waits_for_a_person(inv, tidy):  # noqa: F811
+    """A note written into info/ by someone's push (or the web agent) is read, but never applied by itself (S6)."""
+    (inv.repo / "info").mkdir(exist_ok=True)
+    note = {"id": "20261202-120000-abcd", "text": "aceton wyrzucony", "user": "?", "created": time.time(), "reagent": "",
+            "status": "new"}
+    (inv.repo / "info" / f"{note['id']}.json").write_text(json.dumps(note), encoding="utf-8")
+    inv.commit("a note from elsewhere", "someone")
+    tidy.save_settings(model="m", apply="all")
+    tidy.ollama.answers = [{"summary": "aceton wyrzucony", "changes": [
+        {"item": "R1", "column": "is_disposed", "op": "set", "value": "true"}], "web_tasks": [], "question": ""}]
+    rec = tidy.run()
+    (p,) = _by_kind(rec, "note")
+    assert p["status"] == "waiting" and "came through git" in p["why"] and inv.get("1")["is_disposed"] is False
+
+
 def test_unclear_notes_and_a_second_try(inv, tidy):  # noqa: F811
     a = inv.add_info("coś jest nie tak z tą butelką", "Ola")
     b = inv.add_info("fenol do szafy G", "Ola")

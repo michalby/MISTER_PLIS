@@ -441,6 +441,9 @@ class Tidy:
         applied = failed = 0
         for p in rec["proposals"]:
             if p["kind"] in auto and p["status"] == "waiting":
+                if p.get("note") and not self._made_here(p["note"]):  # a note that came through git waits for a person (S6)
+                    p["why"] = (p.get("why") or "") + " — the note came through git, not from this server: a person applies it"
+                    continue
                 self._apply(p, self.author(rec["model"]))
                 applied += p["status"] == "applied"
                 failed += p["status"] == "failed"
@@ -451,6 +454,10 @@ class Tidy:
             self._step(rec, f"{applied} applied, {waiting} waiting for a person")
         rec["head"] = inv.git("rev-parse", "HEAD")[1].strip() if inv.has_commits() else ""
         rec["ok"] = True
+
+    def _made_here(self, note_id: str) -> bool:
+        made = getattr(self.inv, "made_here", None)
+        return True if made is None else bool(made(note_id))
 
     @staticmethod
     def author(model: str) -> str:

@@ -268,6 +268,11 @@ class ProcessRunner(LocalRunner):
         so none is left running without a server. Their jobs count as interrupted at the next start."""
         self.stopping = True
         super().shutdown(wait=wait)
+        self.stop_processes(grace)
+
+    def stop_processes(self, grace: float = 5) -> None:
+        """Every job's process stopped (asked, then killed), the pools left as they are: the app's own shutdown (its
+        lifespan), after which the server process ends."""
         procs = list(self.procs.values())
         for p in procs:
             self._stop(p)

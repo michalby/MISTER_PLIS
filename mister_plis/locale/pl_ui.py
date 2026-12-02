@@ -1419,4 +1419,10 @@ UI: dict[str, str] = {
     "This job is no longer there — it was deleted.": "Tego zadania już nie ma — zostało usunięte.",
     "These files of the earlier run are no longer kept — upload them again: {files}":
         "Te pliki z wcześniejszego uruchomienia nie są już przechowywane — wgraj je ponownie: {files}",
+    # ---- 0.37: integration
+    "Go back to the version before the last update": "Wróć do wersji sprzed ostatniej aktualizacji",
+    "Go back to the version before the last update? The server restarts.": "Wrócić do wersji sprzed ostatniej aktualizacji? Serwer uruchomi się ponownie.",
+    "Going back — the server restarts": "Powrót do poprzedniej wersji — serwer uruchamia się ponownie",
+    "Couldn't go back": "Nie udało się wrócić",
+    "Restart the server to load the new tools of: {names}": "Uruchom serwer ponownie, aby wczytać nowe narzędzia z: {names}",
 }

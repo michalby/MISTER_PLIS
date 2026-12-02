@@ -72,6 +72,9 @@ class TimeMachineBackup:
         dest = self.folder()
         if dest is None or not dest.parent.is_dir():
             return self._failed(NO_FOLDER)
+        problem = getattr(self.ctx.backups, "folder_problem", lambda root=None: "")(dest.parent)
+        if problem:  # not this server's backup folder (an empty mount point where the NAS should be): nothing copied
+            return self._failed(problem)
         if not self.tm.history.available:
             return self._failed(NO_HISTORY)
         try:

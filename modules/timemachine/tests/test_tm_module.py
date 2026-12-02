@@ -65,7 +65,9 @@ def test_time_machine_backs_itself_up_and_comes_back(client, tmp_path):
         r = client.post("/api/tm/backup")
         assert r.status_code == 422 and "no backup folder" in r.json()["error"]
         assert "no backup folder" in client.get("/api/tm/backup").json()["state"]["last_error"]
-        folder.mkdir()
+        folder.mkdir()  # an empty folder where the disk was (an unmounted NAS): not ours, nothing copied
+        assert client.post("/api/tm/backup").status_code == 422
+        backups.update(str(folder), 1)  # chosen again: ours
         r = client.post("/api/tm/backup").json()
         assert r["ok"] and r["entries"] >= 1 and not client.get("/api/tm/backup").json()["state"]["last_error"]
         dest = folder / "Time Machine"

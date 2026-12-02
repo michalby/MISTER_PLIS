@@ -54,6 +54,9 @@ async def lifespan(app: FastAPI):
         threading.Thread(target=discovery.announce, daemon=True, name="announce",
                          args=(int(os.environ["MISTER_PLIS_ANNOUNCE_PORT"]), instance_id, __version__)).start()
     yield
+    stop = getattr(svc.jobs.runner, "stop_processes", None)
+    if stop is not None:  # the jobs' own processes stop with the server (they end as interrupted)
+        await asyncio.to_thread(stop)
     if announce:
         from . import discovery
 

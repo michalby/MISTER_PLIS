@@ -67,7 +67,8 @@
   <div class="panel-head"><h2>{{ icon("clock", 18) }} {{ _("Snapshots of the lab's settings") }} {{ scope(true) }}</h2></div>
   <p class="panel-text">{{ _("Before every update the server copies the lab's settings — name, tool sources, modules' settings, printer, people — into a snapshot (the newest five are kept). Restoring one brings those settings back and restarts the server; jobs, Time Machine and the inventory's data stay as they are.") }}</p>
   <ul class="cred-list" id="snapshot-list"></ul>
-  <div class="sync-actions"><button type="button" class="btn" id="snapshot-now">{{ _("Make a snapshot now") }}</button></div>
+  <div class="sync-actions"><button type="button" class="btn" id="snapshot-now">{{ _("Make a snapshot now") }}</button>
+    <button type="button" class="btn" id="go-back" hidden>{{ _("Go back to the version before the last update") }}</button></div>
 </section>
 
 <div class="sys-grid">

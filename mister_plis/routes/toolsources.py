@@ -92,7 +92,7 @@ async def api_sources(request: Request):
         sources, errors = [_for_member(s) for s in sources], {k: "" for k in errors}
         startup["error"] = ""
     return {"sources": sources, "loaded": {t.id: t.source for t in svc.registry.tools.values()}, "errors": errors,
-            "startup": startup}
+            "startup": startup, "stale": svc.registry.stale_sources()}
 
 
 @router.post("/api/tools/sources", dependencies=SETTINGS)

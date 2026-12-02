@@ -668,7 +668,10 @@
           ? el("div", { class: "alert alert-warning" }, MP.t("Fetching the tool sources after the start had a problem: {why}", { why: st.error || "?" }))
           : null;
       if (st.state === "running") setTimeout(load, 5000);
-      list.replaceChildren(...(startup ? [startup] : []),
+      const stale = (d.stale || []).length  // updated on disk since they were loaded: the jobs would run the new code
+        ? el("div", { class: "alert alert-warning" }, MP.t("Restart the server to load the new tools of: {names}", { names: d.stale.map((x) => x.name).join(", ") }))
+        : null;
+      list.replaceChildren(...[startup, stale].filter(Boolean),
         ...(d.sources.length ? d.sources.map((s) => row(s, d.loaded)) : [el("div", { class: "muted pad" }, MP.t("No tool sources."))]));
     } catch (e) { list.replaceChildren(el("div", { class: "muted pad" }, e.message)); }
   }
@@ -801,6 +804,8 @@
     try { show((await api("/api/system/snapshots")).snapshots); } catch (e) { /* the panel stays empty */ }
     try {
       const u = await api("/api/system/updates");
+      const back = $("#go-back");
+      if (back) back.hidden = !u.can_go_back;
       const newest = (u.available || [])[0];
       const dl = $("#git-info");
       if (newest && dl) {
@@ -816,6 +821,15 @@
     try { show((await api("/api/system/snapshots", { method: "POST" })).snapshots); MP.toast(MP.t("Saved for the whole lab")); }
     catch (err) { MP.toast(err.message, 5000); }
     finally { btn.disabled = false; }
+  });
+  const back = $("#go-back");
+  if (back) back.addEventListener("click", async () => {
+    if (!confirm(MP.t("Go back to the version before the last update? The server restarts."))) return;
+    back.disabled = true;
+    try {
+      const r = await api("/api/system/go-back", { method: "POST" });
+      MP.toast(r.ok ? MP.t("Going back — the server restarts") : MP.t("Couldn't go back"), 6000);
+    } catch (err) { MP.toast(err.message, 6000); back.disabled = false; }
   });
   MP.whenShown(list, load);
 })();
