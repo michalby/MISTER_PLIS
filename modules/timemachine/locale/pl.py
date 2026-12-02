@@ -242,4 +242,14 @@ PL: dict[str, str] = {
     'New project:': 'Nowy projekt:',
     'made at the next sync': 'powstanie przy następnej synchronizacji',
     "It waits in the sync queue and goes to Time Machine when this computer reaches the lab's server.": 'Poczeka w kolejce synchronizacji i trafi do Time Machine, gdy ten komputer połączy się z serwerem laboratorium.',
+    # the backup said as it is, removing only what the history has (December 2026 audit, M12/M15)
+    'There is no backup folder: choose one above, then back up again.': 'Nie ma folderu kopii zapasowej: wybierz go powyżej i zrób kopię ponownie.',
+    "Time Machine has no history on this server (git isn't installed), so there is nothing to copy.":
+        'Time Machine nie ma historii na tym serwerze (git nie jest zainstalowany), więc nie ma czego skopiować.',
+    'Last attempt': 'Ostatnia próba',
+    'Nothing was copied.': 'Nic nie skopiowano.',
+    'Time Machine copied to the backup folder, but not every result: {error}': 'Time Machine skopiowano do folderu kopii, ale nie każdy wynik: {error}',
+    "Remove job {id} from Time Machine? There is no history on this server (git isn't installed), so it can't be brought back.":
+        'Usunąć zadanie {id} z Time Machine? Na tym serwerze nie ma historii (git nie jest zainstalowany), więc nie da się go przywrócić.',
+    "Its files couldn't be saved in the history, so it wasn't removed. Try again.": 'Nie udało się zapisać jego plików w historii, więc go nie usunięto. Spróbuj ponownie.',
 }

@@ -428,3 +428,25 @@ def test_add_into_a_project_or_a_new_one(client, tmp_path):
             timemachine.remove(jid, "t")
         for pid in made:
             timemachine.delete_project(pid, "t")
+
+
+def test_a_result_is_removed_only_once_it_is_in_the_history(client, tmp_path, monkeypatch):
+    from mister_plis.app import modules
+    timemachine = modules.get("timemachine")
+
+    jid = _run(client, tmp_path)["id"]
+    assert client.post(f"/api/jobs/{jid}/timemachine", json={}).status_code == 200
+    try:
+        (timemachine.root / jid / "note.txt").write_text("written by hand, not in the history yet", encoding="utf-8")
+        monkeypatch.setattr(timemachine.history, "commit", lambda *a, **k: None)  # git can't commit (a full disk…)
+        r = client.delete(f"/api/tm/{jid}")
+        assert r.status_code == 422 and timemachine.has(jid) and (timemachine.root / jid / "note.txt").is_file()
+        monkeypatch.undo()
+        assert client.delete(f"/api/tm/{jid}").status_code == 200 and not timemachine.has(jid)
+        gone = next(c for c in timemachine.log() if c["action"] == "remove" and jid in c["jobs"])
+        assert timemachine.history.get(gone["id"][:7])["id"] == gone["id"]  # found by its short id, at any age
+        assert client.post("/api/tm/restore", json={"commit": gone["id"][:7]}).status_code == 200
+        assert (timemachine.root / jid / "note.txt").is_file()
+    finally:
+        if timemachine.has(jid):
+            timemachine.remove(jid, "t")
