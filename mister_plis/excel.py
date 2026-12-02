@@ -12,6 +12,44 @@ from pathlib import Path
 from typing import Any, Iterable
 
 HEADER_FILL = "1D1F22"
+# Excel's limits: a table beyond them can't be a workbook (it is kept or offered as .csv instead)
+XLSX_ROWS, XLSX_COLS, XLSX_CELL = 1_048_576, 16_384, 32_767
+_ILLEGAL = re.compile(r"[\000-\010]|[\013-\014]|[\016-\037]")  # what openpyxl refuses in a cell (ILLEGAL_CHARACTERS_RE)
+
+
+def _text_columns(df) -> list[int]:
+    """The positions of the columns that may hold text (object, or pandas' own text type)."""
+    import pandas as pd
+
+    return [i for i in range(len(df.columns))
+            if df.dtypes.iloc[i] == object or pd.api.types.is_string_dtype(df.dtypes.iloc[i])]
+
+
+def long_text(df) -> bool:
+    """Is there a cell with more text than Excel holds?"""
+    return any(df.iloc[:, i].map(lambda v: isinstance(v, str) and len(v) > XLSX_CELL).any() for i in _text_columns(df))
+
+
+def fits_excel(df) -> bool:
+    """Does the table fit in one sheet of a workbook (rows with the header, columns, text in one cell)?"""
+    return len(df) + 1 <= XLSX_ROWS and len(df.columns) <= XLSX_COLS and not long_text(df)
+
+
+def _legal(v: Any) -> Any:
+    return _ILLEGAL.sub("", v) if isinstance(v, str) else v
+
+
+def _clean(df):
+    """``df`` without the control characters a workbook can't hold (one in a cell would fail the whole file); a tab, a
+    line break and every printable character stay. A copy only when there is one."""
+    bad = [i for i in _text_columns(df) if df.iloc[:, i].map(lambda v: isinstance(v, str) and bool(_ILLEGAL.search(v))).any()]
+    if not bad and not any(isinstance(c, str) and _ILLEGAL.search(c) for c in df.columns):
+        return df
+    df = df.copy()
+    for i in bad:
+        df.isetitem(i, df.iloc[:, i].map(_legal))
+    df.columns = [_legal(c) for c in df.columns]
+    return df
 _NUMBER_TEXT = re.compile(r"^-?\d+([.,]\d+)?(e[-+]?\d+)?$")
 
 
@@ -99,6 +137,8 @@ def _write_workbook(path: str | Path, sheets: dict, notes: Iterable[tuple] | Non
 
     from .prefs import pref
 
+    sheets = {k: _clean(v) for k, v in sheets.items()}
+    notes = [tuple(_legal(x) for x in r) for r in notes] if notes else notes
     if pref("xlsx_numbers") in ("dot", "comma"):
         mark = "," if pref("xlsx_numbers") == "comma" else "."
         sheets = {k: _numbers_to_text(v, mark) for k, v in sheets.items()}
@@ -108,7 +148,7 @@ def _write_workbook(path: str | Path, sheets: dict, notes: Iterable[tuple] | Non
     used = set()
     with pd.ExcelWriter(path, engine="openpyxl") as xw:
         for name, df in sheets.items():
-            safe = "".join("_" if c in '[]:*?/\\' else c for c in str(name))[:31] or "Sheet"
+            safe = "".join("_" if c in '[]:*?/\\' else c for c in _legal(str(name)))[:31] or "Sheet"
             n = 2
             while safe in used:
                 safe = f"{safe[:28]}_{n}"

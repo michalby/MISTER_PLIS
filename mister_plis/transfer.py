@@ -43,6 +43,9 @@ MANIFEST = "manifest.json"
 SKIP_DATA = {"uploads", "live", "tool-sources", "tool-packages", "storage.json", "git_branch.json", "jobs", "tool-data", "logs"}
 SET_ASIDE = re.compile(r"\.(moved|migrated|before|replaced|partial|restoring|tmp)(-|$)|\.before-import-|^\.DS_Store$|~\$")
 CHUNK = 1 << 20
+# in the jobs folder: made again from the job folders when the server starts (and rewritten whenever a job is saved, so
+# a copy of it would rarely match)
+REBUILT = {"index.json"}
 
 
 def _sha256(path: Path) -> str:
@@ -90,6 +93,8 @@ def _plan(data: Path, storage: Path, module_storage: list[str]) -> list[tuple[st
     for part in storage_parts:
         root = storage / part
         for rel in _files(root):
+            if part == "jobs" and rel.as_posix() in REBUILT:
+                continue
             items.append((f"storage/{part}/{rel.as_posix()}", root / rel))
     skip_paths = set(module_storage) if same else set()
     for rel in _files(data, skip_top=SKIP_DATA, skip_paths=skip_paths):
@@ -153,13 +158,19 @@ def export(dest_folder: str, data: Path, storage: Path, module_storage: list[str
         for arc, src in items:
             dest = part / arc
             dest.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                shutil.copy2(src, dest)
-            except FileNotFoundError:  # gone meanwhile (a temporary file, say)
+            for attempt in (1, 2):  # a file written to just then (a job's record saved) is copied once more
+                try:
+                    shutil.copy2(src, dest)
+                except FileNotFoundError:  # gone meanwhile (a temporary file, say)
+                    digest = None
+                    break
+                digest = _sha256(src)
+                if _sha256(dest) == digest:
+                    break
+                if attempt == 2:
+                    raise ToolError(f"The copy of {src} doesn't match the original — nothing was finished; try again.")
+            if digest is None:
                 continue
-            digest = _sha256(src)
-            if _sha256(dest) != digest:
-                raise ToolError(f"The copy of {src} doesn't match the original — nothing was finished; try again.")
             size = dest.stat().st_size
             files[arc] = {"size": size, "sha256": digest}
             total += size

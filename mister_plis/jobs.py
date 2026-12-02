@@ -70,7 +70,7 @@ MAX_LOADED = 200  # finished jobs whose results stay loaded in memory
 # What a finished job reads from its job.json when first needed (the rest comes from its index row).
 HEAVY = ("params", "files", "outputs", "saved_logs", "phrases", "inputs", "prefs", "provenance")
 # Excel's limits: a table beyond them is kept as .csv instead
-XLSX_ROWS, XLSX_COLS, XLSX_CELL = 1_048_576, 16_384, 32_767
+XLSX_ROWS, XLSX_COLS = 1_048_576, 16_384
 
 
 def _json_safe(v: Any) -> Any:
@@ -887,7 +887,7 @@ def _keep_table(o: TableOutput, workdir: Path, index: int) -> str:
     (never both). Returns the path inside the job folder."""
     import pandas as pd
 
-    from .excel import csv_safe, write_table_workbook as write_workbook
+    from .excel import csv_safe, long_text, write_table_workbook as write_workbook
 
     df = o.df if isinstance(o.df, pd.DataFrame) else pd.DataFrame(o.df)
     shown = df.reset_index() if o.index else df
@@ -895,8 +895,7 @@ def _keep_table(o: TableOutput, workdir: Path, index: int) -> str:
     folder = workdir / "tables"
     folder.mkdir(parents=True, exist_ok=True)
     stem = f"{index + 1:02d}_{name_part(safe_filename(title))[:80] or 'Table'}"
-    too_big = len(shown) + 1 > XLSX_ROWS or len(shown.columns) > XLSX_COLS or any(
-        shown[c].map(lambda v: isinstance(v, str) and len(v) > XLSX_CELL).any() for c in shown.columns if shown[c].dtype == object)
+    too_big = len(shown) + 1 > XLSX_ROWS or len(shown.columns) > XLSX_COLS or long_text(shown)
     if too_big:
         path = folder / f"{stem}.csv"
         csv_safe(shown).to_csv(path, index=False)

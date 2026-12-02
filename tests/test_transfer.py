@@ -65,6 +65,7 @@ def test_a_server_moves_to_a_new_one(tmp_path, separate_storage):
     assert f"storage/jobs/{job_id}/job.json" in names and "storage/modules/timemachine/projects.json" in names
     assert "data/modules/inventory/repo/.git/HEAD" in names and "data/tool-settings/toy-table.json" in names
     assert not [n for n in names if any(s in n for s in ("uploads", "live/", "tool-sources", "storage.json", "git_branch", ".moved-"))]
+    assert "storage/jobs/index.json" not in names  # made again from the job folders
     assert not any(n.startswith("data/modules/timemachine") for n in names) or separate_storage  # never twice
     assert Path(r["path"]).name.startswith("MISTER PLIS Smith Lab ") and not list(out.glob("*.partial"))
 
@@ -89,6 +90,24 @@ def test_a_server_moves_to_a_new_one(tmp_path, separate_storage):
 
     with pytest.raises(ToolError, match="jobs already"):  # never merged into a server that has jobs
         transfer.bring_in(r["path"], new, new)
+
+
+def test_a_file_that_changes_while_it_is_copied_is_copied_again(tmp_path, monkeypatch):
+    data, storage, _ = _server(tmp_path / "old", False)
+    out = tmp_path / "usb"
+    out.mkdir()
+    real, tries = transfer.shutil.copy2, []
+
+    def copy2(src, dest):  # people.json is saved again just as it is copied, the first time
+        real(src, dest)
+        if Path(src).name == "people.json":
+            tries.append(1)
+            if len(tries) == 1:
+                Path(dest).write_text("half written", encoding="utf-8")
+
+    monkeypatch.setattr(transfer.shutil, "copy2", copy2)
+    r = transfer.export(str(out), data, storage, ["modules/timemachine"])
+    assert len(tries) == 2 and transfer.summary(r["path"])["checked"]
 
 
 def test_a_damaged_copy_changes_nothing(tmp_path):
