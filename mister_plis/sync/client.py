@@ -732,10 +732,10 @@ class SyncClient:
         import sys
 
         from ..pins import write_constraints
-        from ..toolsources import read_manifest
+        from ..toolsources import read_manifest, requirements_file
 
         folder = self.tools_dir / name
-        req = folder / str(read_manifest(folder).get("requirements") or "requirements.txt")
+        req = requirements_file(folder, read_manifest(folder))
         if not req.is_file():
             return
         dest = self.packages_dir / name

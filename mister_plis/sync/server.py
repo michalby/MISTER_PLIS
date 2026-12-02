@@ -573,7 +573,9 @@ def _swap_ids(value, renamed: dict):
 
 def requirements_of(folder: Path, man: dict) -> str:
     """The SHA-256 of a tool source's requirements file ("" for none): a client installs its packages when it changes."""
-    req = folder / str(man.get("requirements") or "requirements.txt")
+    from ..toolsources import requirements_file
+
+    req = requirements_file(folder, man)
     try:
         text = req.read_text(encoding="utf-8")
     except OSError:

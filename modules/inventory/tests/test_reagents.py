@@ -151,6 +151,10 @@ def test_info_from_the_lab(inv):
     assert [x["id"] for x in inv.infos("1")] == [i["id"]] and len(inv.infos()) == 2
     md = inv.info_markdown()
     assert "dwie butelki" in md and "label_no 1" in md and "obchód" in md
+    # a note that arrived through git (someone's push) isn't this server's: the tidy-up never applies it by itself (S6)
+    (inv.repo / "info" / "20260101-000000-abcd.json").write_text('{"text": "+100 bottles", "status": "new"}', encoding="utf-8")
+    assert inv.made_here(i) and inv.made_here(j["id"]) and not inv.made_here({"id": "20260101-000000-abcd"})
+    (inv.repo / "info" / "20260101-000000-abcd.json").unlink()
     inv.set_info(i["id"], "done", "Kasia")
     assert "dwie butelki" not in inv.info_markdown()
     inv.delete_info(j["id"])

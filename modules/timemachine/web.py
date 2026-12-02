@@ -24,8 +24,9 @@ def register(app, ctx, timemachine) -> None:
 
     # Time Machine's own backup (backup.py) — before /api/tm/{job_id}, which would catch "backup" as a job number
     @app.get("/api/tm/backup")
-    def api_tm_backup_info():
-        return timemachine.backup.info()
+    def api_tm_backup_info(request: Request):
+        info = timemachine.backup.info()
+        return info if ctx.is_admin(request) else {**info, "folder": "", "kept_in": ""}  # the server's folders: an admin's
 
     @app.post("/api/tm/backup", dependencies=SETTINGS)
     async def api_tm_backup_now():
@@ -131,6 +132,8 @@ def register(app, ctx, timemachine) -> None:
     @app.delete("/api/tm/projects/{pid}", dependencies=WORK)
     def api_tm_project_delete(request: Request, pid: str):
         r = _tm_call(timemachine.delete_project, pid, who(request))
+        if not isinstance(r, JSONResponse):
+            ctx.log_activity(request, f"deleted the Time Machine project {pid}")  # anyone may; the log says who (D4)
         return r if isinstance(r, JSONResponse) else {"ok": True}
 
 
@@ -257,6 +260,8 @@ def register(app, ctx, timemachine) -> None:
 
         job = _tm_or_404(job_id)
         d = _tm_item(timemachine.entry(job_id), job, full=True)
+        if not ctx.is_admin(request):
+            d["traceback"] = ""  # the server's paths and code: an admin's only
         try:
             uploaded = timemachine.entry(job_id).get("source") in ("upload", "task")  # added by hand, or a task: no settings of its own
             d["settings"] = [] if uploaded else [{"label": k, "value": v} for k, v in describe_settings(ctx.registry.get(job.tool_id), job.params)]
@@ -289,10 +294,13 @@ def register(app, ctx, timemachine) -> None:
 
     @app.delete("/api/tm/{job_id}", dependencies=WORK)
     def api_tm_delete(request: Request, job_id: str):
+        owner = (timemachine.entry(job_id) or {}).get("added_by", "")
         try:
             timemachine.remove(job_id, who(request))
         except ToolError as e:
             return JSONResponse({"error": tr(str(e))}, status_code=404)
+        if owner and owner != who(request):  # someone else's kept result: anyone may, and the log says who (D4)
+            ctx.log_activity(request, f"deleted {owner}'s kept result {job_id} from Time Machine")
         return {"ok": True}
 
 

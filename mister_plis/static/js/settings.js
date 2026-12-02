@@ -660,7 +660,16 @@
   async function load() {
     try {
       const d = await api("/api/tools/sources");
-      list.replaceChildren(...(d.sources.length ? d.sources.map((s) => row(s, d.loaded)) : [el("div", { class: "muted pad" }, MP.t("No tool sources."))]));
+      // fetched in the background after the server started (mister_plis/background.py): still going, or what went wrong
+      const st = d.startup || {};
+      const startup = st.state === "running"
+        ? el("div", { class: "alert" }, MP.t("Fetching the tool sources after the start… The tools appear when it is done."))
+        : st.state === "failed"
+          ? el("div", { class: "alert alert-warning" }, MP.t("Fetching the tool sources after the start had a problem: {why}", { why: st.error || "?" }))
+          : null;
+      if (st.state === "running") setTimeout(load, 5000);
+      list.replaceChildren(...(startup ? [startup] : []),
+        ...(d.sources.length ? d.sources.map((s) => row(s, d.loaded)) : [el("div", { class: "muted pad" }, MP.t("No tool sources."))]));
     } catch (e) { list.replaceChildren(el("div", { class: "muted pad" }, e.message)); }
   }
 

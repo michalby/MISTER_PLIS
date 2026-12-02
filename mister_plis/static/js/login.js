@@ -2,6 +2,14 @@
 // one's own password after an admin's reset, or, on a server without an account yet, make the first one (an admin).
 (function () {
   const data = JSON.parse(document.getElementById("login-data").textContent);
+  // where to go after signing in: a page of this server only (the server checks too: routes/accounts.py next_page)
+  data.next = (function (next) {
+    try {
+      if (typeof next !== "string" || !next.startsWith("/") || /[\u0000-\u0020\u007f\\]/.test(next)) return "/";
+      const u = new URL(next, location.origin);
+      return u.origin === location.origin ? u.pathname + u.search + u.hash : "/";
+    } catch (_) { return "/"; }
+  })(data.next);
   const error = document.getElementById("error");
   const show = (text) => { error.textContent = text; error.hidden = !text; };
 

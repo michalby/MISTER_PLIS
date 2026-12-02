@@ -96,6 +96,11 @@ class Services:
     client_settings_access = staticmethod(access.client_settings_access)
     work_access = staticmethod(access.work_access)
 
+    @staticmethod
+    def is_admin(request: Request) -> bool:
+        """Whether the person behind ``request`` may change the lab's settings (and see the server's paths, tracebacks)."""
+        return access.current(request).role == "admin"
+
     def log_activity(self, request: Request, text: str) -> None:
         """A line in the activity log (Settings → People → Activity), by the person behind ``request`` — e.g. someone
         deleting a colleague's kept result (docs/AUDIT_2026-12.md S12: logged, not refused)."""

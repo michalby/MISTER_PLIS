@@ -146,6 +146,19 @@ def test_a_public_source_is_reviewed_before_it_runs(tmp_path, ts):
     assert (ts.folder("other") / "gamma.py").is_file()
 
 
+def test_a_requirements_file_outside_the_source_counts_as_none(tmp_path):
+    """S16: a manifest naming "../…" or an absolute path for its requirements reads nothing outside its folder."""
+    from mister_plis.toolsources import requirements_file
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (tmp_path / "secret.txt").write_text("token", encoding="utf-8")
+    assert requirements_file(src, {}) == (src / "requirements.txt").resolve()
+    assert requirements_file(src, {"requirements": "deps/req.txt"}) == (src / "deps" / "req.txt").resolve()
+    for name in ("../secret.txt", str(tmp_path / "secret.txt"), "."):
+        assert not requirements_file(src, {"requirements": name}).is_file(), name
+
+
 def test_a_public_source_never_gets_the_token(tmp_path, ts, monkeypatch):
     from mister_plis import gitutil
 

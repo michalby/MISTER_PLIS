@@ -53,6 +53,8 @@ def test_the_sign_in_page_leads_back_only_to_this_server(client, accounts_on):
     assert "evil.example" not in page and "Sign in" in page
     admin = accounts_on("Ada Admin")
     assert admin.get("/login?next=//evil.example", follow_redirects=False).headers["location"] == "/"
+    for sneaky in ("/%09/evil.example", "/%0a/evil.example", "/ /evil.example", "/\\evil.example"):  # S8
+        assert admin.get(f"/login?next={sneaky}", follow_redirects=False).headers["location"] == "/", sneaky
     assert admin.get("/login?next=/jobs", follow_redirects=False).headers["location"] == "/jobs"
 
 
@@ -95,12 +97,35 @@ def test_the_throttle_counts_before_checking_and_a_name_only_slows():
 
 # ---- who may do what ---------------------------------------------------------------------------------------------------
 
+def test_changing_someone_elses_job_is_written_to_the_activity_log(accounts_on):
+    """D4 / S12: anyone may rename or cancel a colleague's job; the activity log says who did it to whose."""
+    from test_backup import CSV
+
+    admin, member = accounts_on("Ada Admin"), accounts_on("Mo Member")
+    up = admin.post("/api/uploads", files={"file": ("run1.csv", CSV.encode(), "text/csv")}).json()
+    rows = admin.post("/api/tools/toy-table/suggest/samples", json={"files": [up["id"]]}).json()["result"]
+    job = admin.post("/api/tools/toy-table/run", json={"params": {"files": [up["id"]], "samples": rows}}).json()
+    assert admin.post(f"/api/jobs/{job['id']}/title", json={"title": "mine"}).status_code == 200
+    assert member.post(f"/api/jobs/{job['id']}/title", json={"title": "Mo's now"}).status_code == 200
+    assert member.post(f"/api/jobs/{job['id']}/cancel").status_code == 200
+    log = [e for e in admin.get("/api/activity").json()["entries"] if job["id"] in e["what"]]
+    assert [(e["who"], e["what"].split(" the job")[0]) for e in log] == [
+        ("Mo Member", "cancelled"), ("Mo Member", "renamed ('mine' → \"Mo's now\")")]
+    assert all("of Ada Admin" in e["what"] for e in log)
+
+
 def test_a_member_sees_no_server_internals(accounts_on):
     member, admin = accounts_on("Mo Member"), accounts_on("Ada Admin")
     for url in ("/api/system", "/api/system/credentials", "/api/setup/export", "/api/system/snapshots",
-                "/api/accounts", "/api/activity"):
+                "/api/accounts", "/api/activity", "/api/setup"):
         assert member.get(url).status_code == 403, url
         assert admin.get(url).status_code == 200, url
+    # the server's folders only for an admin (S10)
+    assert member.get("/api/system/storage").json()["path"] == "" and admin.get("/api/system/storage").json()["path"]
+    assert member.get("/api/tm/backup").json()["kept_in"] == "" and admin.get("/api/tm/backup").json()["kept_in"]
+    sources = member.get("/api/tools/sources").json()["sources"]
+    assert sources and all(not s["url"] for s in sources if s.get("local") or s.get("bundled"))
+    assert any(s["url"] for s in admin.get("/api/tools/sources").json()["sources"] if s.get("local"))
     assert 'id="tab-server"' not in member.get("/settings").text and 'id="tab-server"' in admin.get("/settings").text
 
 

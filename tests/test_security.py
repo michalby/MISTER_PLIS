@@ -363,3 +363,22 @@ def test_no_template_has_an_inline_script_or_handler():
                 bad.append(f"{t.relative_to(root)}: <script{m.group(1)}>")
         bad += [f"{t.relative_to(root)}: {m.group(0)}" for m in re.finditer(r"\son[a-z]+\s*=\s*[\"']", text)]
     assert not bad, bad
+
+
+def test_only_the_jobs_folders_are_made_group_writable(tmp_path):
+    """S7: with job_user, the job's own folder and the tools' data are shared with its group — not the server's state
+    (no umask for the whole server)."""
+    import os
+    import stat
+
+    from mister_plis.services import group_writable
+
+    job = tmp_path / "jobs" / "j1"
+    (job / "out").mkdir(parents=True)
+    (job / "out" / "x.csv").write_text("x", encoding="utf-8")
+    secret = tmp_path / "secrets"
+    secret.mkdir()
+    os.chmod(secret, 0o700)
+    group_writable(job)
+    assert all(p.stat().st_mode & stat.S_IWGRP for p in (job, job / "out", job / "out" / "x.csv"))
+    assert not secret.stat().st_mode & stat.S_IWGRP

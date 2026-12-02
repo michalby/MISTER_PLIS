@@ -414,7 +414,7 @@ class ToolSources:
             if not s.get("enabled") or not self.cloned(s["name"]):
                 continue
             folder = self.folder(s["name"])
-            req = folder / str(read_manifest(folder).get("requirements") or "requirements.txt")
+            req = requirements_file(folder, read_manifest(folder))
             built = self.packages_folder(s["name"]) / MARKER
             stale = built.is_file() and not self._marker_fits(s["name"], req)
             if not stale and not missing(req, [self.packages_path(s["name"])]):
@@ -428,7 +428,7 @@ class ToolSources:
         can run that package's code, so the page says which (``packages``) and which lines a source that isn't trusted
         may not have (``refused``: never installed)."""
         man = read_manifest(folder)
-        req = folder / str(man.get("requirements") or "requirements.txt")
+        req = requirements_file(folder, man)
         files = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and ".git" not in p.parts)
         text = req.read_text(encoding="utf-8") if req.is_file() else ""
         return {"manifest": man, "requirements": text, "files": files[:500], "n_files": len(files), **requirements_review(text)}
@@ -540,7 +540,7 @@ class ToolSources:
         log = self.git(s, "log", "--format=%h%x1f%an%x1f%cI%x1f%s", f"HEAD..{target}", "-n", "50")[1]
         files = self.git(s, "diff", "--name-status", f"HEAD...{target}")[1]
         man = read_manifest(self.folder(name))
-        req_name = str(man.get("requirements") or "requirements.txt")
+        req_name = requirements_file(self.folder(name), man).relative_to(self.folder(name).resolve()).as_posix()
         changed = [x.split("\t")[-1] for x in files.splitlines() if x]
         extra = {}
         if req_name in changed:  # the update changes what it installs: shown, as for a new source
@@ -646,10 +646,10 @@ class ToolSources:
 
         folder = self.folder(s["name"])
         man = read_manifest(folder)
-        req = folder / str(man.get("requirements") or "requirements.txt")
+        req = requirements_file(folder, man)
         if not req.is_file() or not [x for x in req.read_text(encoding="utf-8").splitlines() if x.strip() and not x.strip().startswith("#")]:
             return {"ok": True, "installed": False}
-        if old and req.relative_to(folder).as_posix() not in self.git(s, "diff", "--name-only", old, "HEAD")[1].splitlines():
+        if old and req.relative_to(folder.resolve()).as_posix() not in self.git(s, "diff", "--name-only", old, "HEAD")[1].splitlines():
             return {"ok": True, "installed": False}
         if not s.get("trusted"):  # someone else's: only packages by name, ready made (building one runs its code)
             problems = untrusted_requirement_problems(req.read_text(encoding="utf-8"))
@@ -688,6 +688,20 @@ class ToolSources:
         if old_dir is not None:
             shutil.rmtree(old_dir, ignore_errors=True)  # Windows: a package in use stays until the next start
         return {"ok": True, "installed": True, "output": (r.stdout + r.stderr)[-3000:]}
+
+
+def requirements_file(folder: Path, man: dict) -> Path:
+    """A tool source's requirements file, as its manifest names it, inside its folder: a name that leads out of it
+    ("../../secrets/x", an absolute path, a link elsewhere) counts as none (docs/AUDIT_2026-12.md S16)."""
+    root = Path(folder).resolve()
+    name = str(man.get("requirements") or "requirements.txt")
+    try:
+        req = (root / name).resolve()
+    except (OSError, RuntimeError):
+        return root / ".no-requirements"
+    if req == root or root not in req.parents:
+        return root / ".no-requirements"  # never there
+    return req
 
 
 def requirements_review(text: str) -> dict:

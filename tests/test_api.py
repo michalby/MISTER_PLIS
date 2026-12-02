@@ -136,3 +136,11 @@ def test_protocol_pdf(client):
         assert s in t, s
     assert client.post("/api/protocol.pdf", data={"data": "{}"}).status_code == 422
     assert client.post("/api/protocol.pdf", data={"data": "not json"}).status_code == 422
+
+
+def test_every_problem_is_answered_with_an_error(client):
+    """One error contract (mister_plis/web/errors.py): {"error": a sentence}, also for FastAPI's own 404 and 422."""
+    r = client.get("/api/jobs/20990101-000000-nothere")
+    assert r.status_code == 404 and "Job not found" in r.json()["error"]
+    r = client.get("/api/jobs", params={"limit": "many"})
+    assert r.status_code == 422 and "limit" in r.json()["error"] and isinstance(r.json()["detail"], list)

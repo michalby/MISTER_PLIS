@@ -112,8 +112,8 @@ def helper(argv: list[str], stdin=sys.stdin, stdout=sys.stdout) -> int:
         if "=" in line:
             k, v = line.split("=", 1)
             asked[k.strip()] = v.strip()
-    if action != "get" or asked.get("protocol") not in ("https", "http") or not asked.get("host"):
-        return 0
+    if action != "get" or asked.get("protocol") != "https" or not asked.get("host"):
+        return 0  # a token never travels unencrypted (http://): docs/AUDIT_2026-12.md S15
     if store:
         token = token_from(store, asked["host"], asked.get("path", ""), repo_only)
     else:
