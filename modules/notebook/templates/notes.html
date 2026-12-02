@@ -18,7 +18,7 @@
         {% endfor %}
       </details>
       {% else %}
-      <p class="notes-empty">{% if synced %}{{ _("No notes in the chosen folders.") }}{% else %}{{ _("The notebook hasn't been downloaded yet. Go to") }} <a href="/settings#notebook">{{ _("Settings") }} → {{ _("Lab notebook") }}</a> → <b>{{ _("Sync notes") }}</b>.{% endif %}</p>
+      <p class="notes-empty">{% if synced %}{{ _("No notes in the chosen folders.") }}{% elif client_role %}{{ _("The notebook hasn't been downloaded yet.") }} {{ _("It comes from the lab's server at the next sync.") }} <a href="/sync">{{ _("Lab server") }}</a>{% else %}{{ _("The notebook hasn't been downloaded yet. Go to") }} <a href="/settings#notebook">{{ _("Settings") }} → {{ _("Lab notebook") }}</a> → <b>{{ _("Sync notes") }}</b>.{% endif %}</p>
       {% endfor %}
     </div>
   </nav>

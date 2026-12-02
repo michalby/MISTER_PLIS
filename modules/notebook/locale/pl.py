@@ -105,4 +105,10 @@ PL: dict[str, str] = {
     # a client's copy (sync.py)
     "On this computer the notebook comes from the lab's server: Lab server → Sync now.":
         "Na tym komputerze notatnik pochodzi z serwera laboratorium: Serwer laboratorium → Synchronizuj teraz.",
+    # words of our own inside a rendered note, and what a sync says went wrong (December 2026 audit, M11/M14)
+    'Not shown in MISTER PLIS': 'Niewidoczne w MISTER PLIS',
+    'image': 'obraz',
+    'read the notes': 'odczytanie notatek',
+    "Couldn't read the notes: {error}": 'Nie udało się odczytać notatek: {error}',
+    "It comes from the lab's server at the next sync.": 'Przyjdzie z serwera laboratorium przy następnej synchronizacji.',
 }

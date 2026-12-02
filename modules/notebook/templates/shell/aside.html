@@ -1,4 +1,4 @@
-  <aside class="notes-panel" id="notes-panel" aria-label="{{ _('Lab notebook') }}">
+  <aside class="notes-panel" id="notes-panel" aria-label="{{ _('Lab notebook') }}" data-client="{{ 1 if client_role else '' }}">
     <div class="notes-resize" id="notes-resize" role="separator" aria-orientation="vertical" aria-label="{{ _('Resize the notes') }}" tabindex="0"></div>
     <div class="notes-head">
       <span class="notes-head-icon">{{ icon("book", 18) }}</span>

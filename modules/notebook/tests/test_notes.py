@@ -46,8 +46,28 @@ def test_unsafe_content_is_neutralised():
     h = _renderer().render(src, "A").html
     assert "<script" not in h and "&lt;script&gt;" in h and "<img src=x" not in h
     assert "javascript:" not in h and 'href="https://example.org" rel="noopener noreferrer" target="_blank"' in h
-    assert "file:" not in h and "[image: not available]" in h and 'src="https://example.org/a.png"' in h
+    assert "file:" not in h and "[image: —]" in h and 'src="https://example.org/a.png"' in h
     assert "[[TBS]] &lt;b&gt;" in h  # code stays code
+    # the characters that mark our own snippets, typed in a note, are dropped (they used to empty the notebook)
+    h = _renderer().render("a 0 b [[Hidden]] ![[gone.jpg]]", "A").html
+    assert "" not in h and "a 0 b" in h
+    from mister_plis.i18n import tr
+    from modules.notebook.obsidian import localize
+
+    pl = localize(h, lambda s: tr(s, "pl"))
+    assert 'title="Niewidoczne w MISTER PLIS"' in pl and "[obraz: gone.jpg]" in pl
+
+
+def test_a_note_that_cant_be_rendered_doesnt_empty_the_notebook(monkeypatch):
+    from modules.notebook import service as nb_service
+    from modules.notebook.service import Index, Note
+
+    notes = {i: Note(id=i, path=f"{i}.md", title=i, folder="", text=f"# {i}") for i in ("good", "bad")}
+    real = nb_service.Renderer.render
+    monkeypatch.setattr(nb_service.Renderer, "render", lambda self, text, nid, depth=0: 1 / 0 if nid == "bad" else real(self, text, nid, depth))
+    idx = Index(notes, [f"{i}.md" for i in notes], [""], None)
+    idx.render_all()
+    assert "<h1" in notes["good"].html and notes["bad"].html.startswith('<pre class="note-raw">')
 
 
 def test_list_right_after_text():
@@ -247,3 +267,11 @@ def test_the_settings_tab_stays_when_it_is_off(client, tmp_path, monkeypatch):
     page = client.get("/settings").text  # where it is switched on again
     assert 'data-tab="notebook"' in page and "/m/notebook/static/notes_admin.js" in page
     assert 'href="/notes"' not in page
+
+
+def test_a_sync_that_fails_after_the_fetch_is_recorded(vault, monkeypatch):
+    nb, _, _ = vault
+    assert nb.sync()["ok"] and nb.last_error == ""
+    monkeypatch.setattr(nb, "_apply_sparse", lambda folders, files: (1, "sparse-checkout: out of disk space"))
+    r = nb.sync()
+    assert not r["ok"] and "out of disk space" in nb.status()["last_error"]
