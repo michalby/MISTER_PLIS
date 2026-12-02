@@ -161,7 +161,7 @@ class Book:
     @staticmethod
     def _column(h: str, m: dict) -> dict:
         typ = TYPE_MAP.get(str(m.get("type") or "text"), "text")
-        if typ == "text" and (h.endswith(("_notes", "_findings", "_note")) or h in ("supplier_storage_source",)):
+        if typ == "text" and (h.endswith(("_notes", "_findings", "_note", "_log")) or h in ("supplier_storage_source",)):
             typ = "longtext"
         if typ == "text" and h.endswith("_url"):
             typ = "url"

@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.38.2 — 2026-12-02
+
+- **Reagents & consumables: a column whose name ends in `_log`** (e.g. `agent_log`, where an agent working on the
+  inventory repository writes what it changed and why) is shown and edited as several lines of text, like the notes.
+
 ## 0.38.1 — 2026-12-02
 
 - **A server updated with git follows the lab's release channel:** with `[updates] channel = "beta"` (the lab file or

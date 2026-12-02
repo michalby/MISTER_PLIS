@@ -31,7 +31,7 @@ COLS = ([("label_no", "integer", "", "Nr etykiety", "Label no.", "identification
          ("ghs07_harmful_irritant", "boolean", "", "GHS07 drażniące", "GHS07 harmful / irritant", "hazards")]
         + [(f"producer_{i}_{k}", t, "mg;g;L" if k == "container_unit" else "", f"{k} {i}", f"{k} {i}", "producers") for i in (1, 2) for k, t in SLOT]
         + [("order_note", "text", "", "Uwaga", "Order note", "ordering"), ("order_requested_by", "text", "", "Kto", "Requested by", "ordering"),
-           ("order_requested_date", "date", "", "Kiedy", "Requested on", "ordering")])
+           ("order_requested_date", "date", "", "Kiedy", "Requested on", "ordering"), ("agent_log", "text", "", "Dziennik agenta", "Agent log", "notes")])
 HDR = [c[0] for c in COLS]
 
 
@@ -91,6 +91,7 @@ def test_reads_the_workbook(inv):
     assert f["storage_category_primary"]["type"] == "choice" and f["storage_category_primary"]["options"] == ["A", "C", "G"]
     assert f["storage_categories"]["type"] == "multi" and f["is_disposed"]["type"] == "bool" and f["producer_1_containers_count"]["integer"]
     assert f["producer_2_name"]["slot"] == 2 and f["producer_2_name"]["slot_key"] == "name" and f["order_note"]["type"] == "longtext"
+    assert f["agent_log"]["type"] == "longtext"  # several lines, like the notes
     assert f["_producers"]["virtual"] and f["_producers"]["options"] == ["Carl Roth", "Duchefa", "POCH (Avantor)", "Sigma-Aldrich"]
     assert [c["code"] for c in inv.categories()] == ["A", "C", "G"]
 
