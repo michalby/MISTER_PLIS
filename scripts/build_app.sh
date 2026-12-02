@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build "dist/MISTER PLIS Server.app" — the double-click server app for the lab Mac Studio — and a .zip of it.
+# Build "dist/MISTER PLIS Server.app" — the double-click server app for the lab Mac Studio — and a .dmg and a .zip of it.
 # Needs Apple's Command Line Tools (xcode-select --install) and an internet connection the first
 # time (to download Python). The app has Python inside; on first launch it downloads the code
 # from this repository's GitHub remote and installs the packages. See docs/DEPLOY_MAC_STUDIO.md.
@@ -40,6 +40,7 @@ fi
 REPO_URL="${REPO_URL:-https://github.com/michalby/mister-plis.git}"
 REPO_URL="$(printf %s "$REPO_URL" | sed -E 's#://[^/@]+@#://#')"   # never bake a token into the app
 VERSION="$(sed -nE 's/^__version__ = "(.*)"/\1/p' mister_plis/__init__.py)"
+DMG="$ROOT/dist/MISTER PLIS Server_${VERSION}_aarch64.dmg"   # Apple Silicon only (the bundled Python, the launcher)
 LAB_FILE="${MISTER_PLIS_LAB_FILE:-}"
 case "$LAB_FILE" in *://*@*) echo "MISTER_PLIS_LAB_FILE must not hold a user name or token."; exit 1 ;; esac
 xml() { printf %s "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
@@ -59,7 +60,7 @@ fi
 
 # 2. Launcher and icon
 echo "Compiling the launcher…"
-rm -rf "$APP" "$ZIP"
+rm -rf "$APP" "$ZIP" "$ROOT"/dist/MISTER\ PLIS\ Server*.dmg
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -swift-version 5 -target arm64-apple-macos13.0 \
   -framework AppKit -framework ServiceManagement -framework SystemConfiguration \
@@ -101,8 +102,18 @@ PLIST
 codesign --force --sign - "$APP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 
+# 4. A disk image to hand out, as the client app's: open it, drag the app onto Applications.
+STAGE="$BUILD/dmg"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+ditto "$APP" "$STAGE/MISTER PLIS Server.app"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -quiet -volname "MISTER PLIS Server" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG"
+rm -rf "$STAGE"
+
 echo
-echo "Built: dist/MISTER PLIS Server.app  ($(du -sh "$APP" | cut -f1); zip $(du -sh "$ZIP" | cut -f1))"
+echo "Built: dist/MISTER PLIS Server.app  ($(du -sh "$APP" | cut -f1); zip $(du -sh "$ZIP" | cut -f1); dmg $(du -sh "$DMG" | cut -f1))"
+echo "  to hand out: dist/$(basename "$DMG")"
 echo "  repository: $REPO_URL"
 [ -n "$LAB_FILE" ] && echo "  lab file:   $LAB_FILE (applied when a new Mac first starts the server)"
 echo "Copy it into /Applications on the Mac Studio and open it — see docs/DEPLOY_MAC_STUDIO.md."

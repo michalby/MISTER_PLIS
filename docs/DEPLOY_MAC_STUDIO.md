@@ -62,7 +62,8 @@ it, the browser opens on the setup page (step 4 below). Either way it holds no t
 
 It needs Apple's Command Line Tools (you have them if you use git) and, the first time, internet to
 download Python (≈ 24 MB, checked against its published checksum). It makes `dist/MISTER PLIS Server.app`
-and `dist/MISTER PLIS Server.zip` (≈ 26 MB). The app remembers this repository's GitHub address — never a
+and, to hand out, `dist/MISTER PLIS Server_<version>_aarch64.dmg` (≈ 28 MB: open it and drag the app onto
+Applications, as the client app's) and `dist/MISTER PLIS Server.zip`. Apple Silicon Macs only. The app remembers this repository's GitHub address — never a
 password or token.
 
 ## 2. Make a GitHub token
