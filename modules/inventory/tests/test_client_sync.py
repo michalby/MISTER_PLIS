@@ -149,3 +149,63 @@ def test_a_change_made_during_a_sync_stays_in_sight(pair):
     assert len(inv_sync.pending_ops(SimpleNamespace(inventory=computer))) == 1  # once, not twice
     assert sc.sync_once()["ok"]
     assert pair.server.get("2", "pl")["storage_exact_location"] == "edited during the sync"
+
+
+def test_an_edit_of_a_row_added_on_the_computer_reaches_that_row(pair):
+    """A row added on the computer and edited before the server numbered it: the edit lands on it, never on the row the
+    server has under the computer's number — in one batch, and when made while the sync runs."""
+    from modules.inventory import sync as inv_sync
+
+    sc, server, computer = pair.sc, pair.server, pair.computer
+    sc.sync_once()
+    new = computer.save({"name_pl": "glicerol"}, "Ola")
+    computer.save({"cas_no": "56-81-5"}, "Ola", new["id"])
+    server.save({"name_pl": "etanol"}, "Ada")  # meanwhile the server gave that number to another row
+    assert new["id"] == "4" and server.get("4", "pl")["_title"] == "etanol"
+    real = inv_sync.ops_done
+
+    def meanwhile(svc, results):  # edited after the server answered, before the new copy came
+        real(svc, results)
+        computer.save({"storage_exact_location": "szafa G"}, "Ola", "4")
+
+    inv_sync.SYNC.ops_done = meanwhile
+    try:
+        assert sc.sync_once()["ok"]
+    finally:
+        inv_sync.SYNC.ops_done = real
+    assert sc.sync_once()["ok"]
+    gl = next(i for i in server.items("pl") if i["_title"] == "glicerol")
+    assert gl["id"] == "5" and gl["cas_no"] == "56-81-5" and gl["storage_exact_location"] == "szafa G"
+    assert server.get("4", "pl")["cas_no"] is None and server.get("4", "pl")["storage_exact_location"] is None
+    assert sc.conflicts() == [] and computer.get("5", "pl")["_title"] == "glicerol"
+
+
+def test_the_server_maps_a_new_row_across_batches_and_refuses_a_number_the_client_made(pair):
+    from modules.inventory.sync import apply_ops
+
+    svc = SimpleNamespace(inventory=pair.server, consumables=None)
+    who = SimpleNamespace(name="Ola")
+    pair.server.save({"name_pl": "etanol"}, "Ada")  # the server's 4
+    add = {"id": "a", "book": "reagents", "kind": "save", "rid": "", "local_rid": "4", "origin": "o1", "values": {"name_pl": "glicerol"}}
+    assert apply_ops(svc, [add], who)[0]["rid"] == "5"
+    edit = {"id": "b", "book": "reagents", "kind": "save", "rid": "new:4", "origin": "o1", "values": {"cas_no": "56-81-5"}, "base": {}}
+    r = apply_ops(svc, [edit], who)[0]
+    assert r["status"] == "applied" and r["rid"] == "5" and pair.server.get("5")["cas_no"] == "56-81-5"
+    assert apply_ops(svc, [add], who)[0] == {"id": "a", "status": "applied", "again": True, "rid": "5"}
+    assert apply_ops(svc, [{**edit, "id": "c", "origin": "o2"}], who)[0]["status"] == "refused"  # another computer's 4
+    # an older client (no origin) naming the row it added in this batch by its own number: refused, not misplaced
+    old_add = {"id": "d", "book": "reagents", "kind": "save", "rid": "", "local_rid": "5", "values": {"name_pl": "kwas"}}
+    old_edit = {"id": "e", "book": "reagents", "kind": "save", "rid": "5", "values": {"cas_no": "x"}, "base": {}}
+    rs = apply_ops(svc, [old_add, old_edit], who)
+    assert rs[0]["rid"] == "6" and rs[1]["status"] == "refused" and pair.server.get("5")["cas_no"] == "56-81-5"
+
+
+def test_the_copy_holds_only_the_inventory(pair):
+    (pair.server.repo / "data").mkdir()
+    (pair.server.repo / "data" / "scan.pdf").write_bytes(b"%PDF big")
+    pair.server.add_info("a note", "Ada")
+    pair.server.commit("data", "t")
+    assert pair.sc.sync_once()["ok"]
+    have = {p.relative_to(pair.computer.repo).as_posix() for p in pair.computer.repo.rglob("*") if p.is_file()}
+    assert "data/scan.pdf" not in have and "AGENTS.md" not in have
+    assert "wykaz_odczynnikow_kompletny.xlsx" in have and any(h.startswith("info/") for h in have)
