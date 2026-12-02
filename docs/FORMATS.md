@@ -721,7 +721,13 @@ The server's tool sources are unpacked in `<data>/sync/tools/<source>/` (their p
 server, kept for the person to remove). The inventory's copy is
 `<data>/modules/inventory/repo/` without `.git`; the changes made on the client wait in
 `<data>/modules/inventory/client-outbox.json` (`{"format": 1, "ops": [{"id", "kind": "save"|"info", "book":
-"reagents"|"consumables", "rid", "local_rid", "values", "base", "user", "title", "at"}]}`), and the ones the server
+"reagents"|"consumables", "rid", "local_rid", "values", "base", "user", "title", "at", "origin"?}]}`), and the ones the server
 didn't take in `client-conflicts.json` (`{"format": 1, "items": [{"id", "op", "cells": {"<column>": {"yours", "theirs",
 "base"}}, "title", "why"?}]}`). On the server, `<data>/modules/inventory/client-ops-applied.json` (`{"format": 1, "ids":
-[…]}`, the newest 5 000) makes an operation sent twice count once.
+[…]}`, the newest 5 000) makes an operation sent twice count once. From the December 2026 fixes (optional fields; an
+older client's ops still read): a save names a row the client added before the server numbered it `"rid": "new:<its first
+local number>"`, with the client's `"origin"`; the client keeps `client-new-rows.json` (`{"origin", "aliases": {"<book>":
+{"<number shown>": "<first local number>"}}, "known": {"<book>": {"<first local number>": "<the server's number>"}}}`,
+emptied with each new copy) and the server `client-new-rows-given.json` (`{"format": 1, "given": {"<origin>": {"<book>":
+{"<first local number>": "<number given>"}}}}`, the newest 500 per client and workbook). The copy holds only the
+workbooks, their CSVs, `mister_plis*.json` and `info/`.

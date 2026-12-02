@@ -39,5 +39,18 @@ The lab's reagent and consumables inventories:
 - **Labels:** the portion labels use the base's label printer (`mister_plis/labels.py`). Its layout options (a
   category letter in a square, a large number on the right, GHS pictograms) are generic, so the renderer stayed in
   the base; this module only fills them in.
+- **The sync's merge** (`_sync`, `_resolve`, `_merge_workbook`): the network (fetch, push of the merge's commit) runs
+  outside the inventory's lock, one sync at a time. A merge that fails half-way is aborted, never left for the next
+  save to conclude; nothing is saved while `.git/MERGE_HEAD` exists, and a sync undoes a stale one first. Workbooks
+  are merged cell by cell; a row added on both sides under one number: the one added here gets the next free number,
+  its notes follow it and a note tells the lab (a label may be printed); a row deleted on GitHub and changed here, or a
+  cell of a column GitHub removed, is a clash. `info/*.json` are merged by status ("done" wins, both remarks kept),
+  `mister_plis*.json` key by key (GitHub's, with the settings changed here put back); any other file in conflict
+  stops the sync with its own message. Merged cells are unmerged where a value is written; a blank header cell is
+  left out without moving the other columns. A failing sync, or changes waiting unsent over 30 minutes, show as a
+  banner on the inventory pages (`status()["last_error"]`, `["waiting_since"]`).
+- **Edits:** the edit form sends only the cells changed, each with what it was when the form opened (`base`); only a
+  cell someone else changed meanwhile is refused. On a client, a row added there and edited before the server
+  numbered it is named `new:<first local number>` (sync.py; docs/FORMATS.md).
 - **Code:** `service.py` (Inventory, Consumables, the cell-by-cell merge), `web.py`, `tidy.py`, `templates/`,
   `static/` (pages, admin, CSS, the GHS pictograms for the screen), `locale/pl.py`, `tests/`.

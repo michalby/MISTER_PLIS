@@ -8,7 +8,10 @@ repository, so **See history** shows who changed what, and a removed result can 
   folder kept as `timemachine.migrated-<date>`). Format: docs/FORMATS.md §4.
 - **In the backup folder:** `<backup>/Time Machine/` (`timemachine.bundle`, `projects.md`, `index.json`, each kept result
   in readable form), written when it changed, checked every 10 minutes. **Settings → Jobs & backup → Time Machine: its own
-  backup** to copy now or restore.
+  backup** to copy now or restore. A readable copy is written again when its entry, title, tool or person changes and
+  removed when the result leaves Time Machine; a failed copy is kept (`last_error`, `last_attempt` in
+  `<data>/modules/timemachine/backup.json`) and shown there. A result is removed only once its files are in the
+  history (else the removal is refused).
 - **On the base's pages:**
   - "Add to Time Machine" above every result (`static/tm-button.js`): a dialog asks for a project — the lab's, a new
     one, or none — or an open task;
