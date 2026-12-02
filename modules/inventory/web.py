@@ -19,7 +19,6 @@ from mister_plis.prefs import from_cookies
 from mister_plis.toolkit import safe_filename
 
 from .service import N_SLOTS, Inventory
-from .tidy import Tidy
 
 
 _people: dict[str, Callable] = {}  # "who": the base's ctx.who, set by register
@@ -175,28 +174,6 @@ def _frame_response(df, name: str, fmt: str) -> Response:
                     headers={"Content-Disposition": f'attachment; filename="{stamp}_{name}.xlsx"'})
 
 
-def _tidy_tr(d: dict) -> dict:
-    """A tidy-up status or run in the viewer's language (it is kept in English)."""
-    runs = [d.get("last")] if "last" in d else [d]
-    for r in runs:
-        if not r:
-            continue
-        for s in r.get("steps", []):
-            s["name"] = tr(s["name"])
-        for p in r.get("proposals", []):
-            p["title"], p["why"] = tr(p["title"]), "; ".join(tr(w) for w in str(p["why"] or "").split("; "))
-            p["error"] = tr(p["error"]) if p.get("error") else ""
-            for c in p.get("changes", []):
-                c["why"] = tr(c["why"]) if c.get("why") else ""
-        for x in r.get("problems", []):
-            x["problem"] = tr(x["problem"])
-    if d.get("running"):
-        d["running"]["step"] = tr(d["running"]["step"])
-    if d.get("ollama", {}).get("error"):
-        d["ollama"]["error"] = tr(d["ollama"]["error"])
-    return d
-
-
 SPACES = {
     "reagents": {"kind": "reagents", "base": "/reagents", "api": "/api/reagents", "icon": "flask"},
     "consumables": {"kind": "consumables", "base": "/consumables", "api": "/api/consumables", "icon": "box"},
@@ -210,11 +187,11 @@ def _marks(access) -> tuple[list, list]:
     return [Depends(access[0])], [Depends(access[1])]
 
 
-def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = None, consumables: Inventory | None = None,
+def register(app: FastAPI, page: Callable, inv: Inventory, consumables: Inventory | None = None,
              table_pdf: Callable | None = None, calculator=None, access: tuple[Callable, Callable] | None = None,
              who: Callable | None = None, log_activity: Callable | None = None) -> None:
     """The Reagents space and, next to it, the Consumables space: the same pages on another workbook of the same
-    repository. The sync, the history, the tidy-up and the info from the lab are shared (under /api/reagents).
+    repository. The sync, the history and the info from the lab are shared (under /api/reagents).
     ``access``: the base's (settings_access, work_access): every route that changes something says which it is."""
     SETTINGS, WORK = _marks(access)
     if who is not None:
@@ -259,44 +236,6 @@ def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = N
     @app.get("/api/reagents/history")
     def api_reagent_history(limit: int = 200):
         return {"commits": inv.history(limit=limit)}
-
-    # ---- the tidy-up by a local model (tidy.py) and a web agent (webtasks.py) ----------------
-    if tidy is not None:
-        @app.get("/api/reagents/tidy")
-        async def api_tidy_status():
-            return _tidy_tr(await asyncio.to_thread(tidy.status))
-
-        @app.get("/api/reagents/tidy/model-log")
-        async def api_tidy_model_log():
-            """What the model answered in the newest run, and its reasoning (tidy.model_log)."""
-            return await asyncio.to_thread(tidy.model_log)
-
-        @app.post("/api/reagents/tidy/settings", dependencies=SETTINGS)
-        def api_tidy_settings(request: Request, body: dict = Body(default={})):
-            changes = {k: body[k] for k in ("model", "schedule", "at", "until", "apply", "pubchem", "web_tasks", "think", "prompt_a", "prompt_b") if k in body}
-            return _call(lambda: (tidy.save_settings(_who(request), **changes), _tidy_tr(tidy.status(check_model=False)))[1])
-
-        @app.post("/api/reagents/tidy/run", dependencies=SETTINGS)
-        def api_tidy_run(request: Request):
-            if not tidy.start(_who(request)):
-                return JSONResponse({"error": tr("A tidy-up is already running.")}, status_code=409)
-            return _tidy_tr(tidy.status(check_model=False))
-
-        @app.post("/api/reagents/tidy/apply-all", dependencies=SETTINGS)
-        async def api_tidy_apply_all(request: Request):
-            try:
-                await asyncio.to_thread(tidy.apply_all, _who(request))
-            except ToolError as e:
-                return JSONResponse({"error": tr(str(e))}, status_code=422)
-            return _tidy_tr(tidy.status(check_model=False))
-
-        @app.post("/api/reagents/tidy/{pid}", dependencies=SETTINGS)
-        async def api_tidy_decide(request: Request, pid: str, body: dict = Body(default={})):
-            try:
-                await asyncio.to_thread(tidy.decide, pid, str(body.get("action") or ""), _who(request))
-            except ToolError as e:
-                return JSONResponse({"error": tr(str(e))}, status_code=422)
-            return _tidy_tr(tidy.status(check_model=False))
 
     # ---- info from the lab: one list for reagents and consumables ------------------------------
     @app.get("/api/reagents/info")

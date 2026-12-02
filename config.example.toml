@@ -49,7 +49,6 @@
 # repo = ""                  # "" = no sync: the inventory stays on this machine
 # repo = "~/Lab/inventory"   # or a folder on this computer with git initialised in it (its files are kept up to date)
 # branch = "main"
-# ollama_url = "http://127.0.0.1:11434"   # the local model for the scheduled tidy-up ("" = no model)
 # calculator = "molarity"   # the tool a reagent's "Make a solution" button opens ("" = no button)
 
 # [module.notebook]

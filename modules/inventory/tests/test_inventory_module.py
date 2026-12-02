@@ -47,7 +47,7 @@ def test_settings_from_its_table_or_the_defaults(monkeypatch):
 def test_it_plugs_into_the_base(client):
     page = client.get("/").text
     assert 'href="/reagents"' in page and 'href="/consumables"' in page and "/m/inventory/static/reagents.css" in page
-    page = client.get("/settings").text  # its own tab on Settings: sync, history, tidy-up and columns together
+    page = client.get("/settings").text  # its own tab on Settings: sync, history and columns together
     assert 'data-tab="inventory"' in page and 'id="rg-sync"' in page and "/m/inventory/static/reagents_admin.js" in page
     assert 'id="rg-fields"' in client.get("/settings").text
     assert client.get("/m/inventory/static/ghs/GHS02.svg").status_code == 200

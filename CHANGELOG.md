@@ -9,12 +9,10 @@ each version writes are in `mister_plis/formats.py`; every format is described i
 The December audit's fixes (docs/AUDIT_2026-12.md). **To act on:** if Settings → Jobs & backup says the backup folder
 "doesn't look like ours", check the disk is connected and choose the folder again.
 
-- **The tidy-up's model is useful now.** It is shown only the few reagents and consumables a note is about (found
-  without the model), says "add 2" instead of doing sums, and asks when a note fits several items or producers. On a
-  test of 16 notes with qwen3:8b on a laptop: 16 right in under 3 minutes (before: 3, in 17 minutes). **Consumables**
-  are tidied too, notes about them included. "Two more bottles" of something never counted sets the count to 2.
-  Obvious edit mistakes (a brand typed as a place, a 2500 L bottle) are caught without the model. A note that came
-  through git, not from this server, is never applied by itself. `scripts/bench_tidy.py` measures a model.
+- **The reagents' tidy-up by a local model is gone** (with its PubChem lookups and tasks for a web agent): it wasn't
+  reliable enough. **Notes from the lab stay** — left on any reagent's or consumable's page, kept in the inventory
+  repository and synced with GitHub, marked dealt with by a person. A lab file that still names `ollama_url` or
+  `tidy_*` is accepted and those settings are ignored; the old `tidy/` folder is left as it was.
 - **The app on a computer is clearly not the server.** The lab's settings, sign-in, setup and feedback don't exist
   there; it shows the lab's name, uses its language and only its modules; texts that sent people to server settings
   say the lab's server instead; Settings → You shows who it signed in as. *Stop syncing* says what still waits, and

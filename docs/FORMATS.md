@@ -181,7 +181,8 @@ Each change is one commit:
 From reorg P5 on, the same folder is `<data>/modules/inventory/` (moved once, the old one kept as
 `reagents.migrated-<date>`).
 
-Written by `mister_plis/reagents.py` and `tidy.py`.
+Written by `mister_plis/reagents.py` (and, 0.33–0.36, `tidy.py`: the tidy-up by a local model, removed in 0.37.0; what it
+wrote is listed below so old folders can be read, and is no longer written).
 
 ```
 reagents/
@@ -199,10 +200,10 @@ reagents/
                                             "size": normal|large}
         mister_plis_consumables.json       the same for the consumables
         info/<YYYYmmdd-HHMMSS>-<4 hex>.json  a note from the lab (below)
-        agent-tasks/<YYYY-MM-DD>.md        tasks for a web agent, written by the tidy-up (below; only the newest is kept)
-        agent-results/<YYYY-MM-DD-HHMM>.json  a web agent's answers (below; removed by the tidy-up once read)
+        agent-tasks/<YYYY-MM-DD>.md        (0.33–0.36) tasks for a web agent, written by the tidy-up (below)
+        agent-results/<YYYY-MM-DD-HHMM>.json  (0.33–0.36) a web agent's answers (below)
         AGENTS.md                          the repository's own rules (not written by MISTER PLIS)
-    tidy/
+    tidy/                   (0.33–0.36; left on disk from 0.37.0, never read)
         settings.json       {"model", "schedule": off|daily|weekdays, "at": "HH:MM", "apply": none|checks|all,
                              "until": "HH:MM"|"", "pubchem": bool, "web_tasks": bool, "think": bool, "prompt_a": str,
                              "prompt_b": str ("" = built-in), "prompts_by", "prompts_at", "last_scheduled"}; every key
@@ -227,17 +228,18 @@ reagents/
   The prose above it (the lab's instructions, each kind of task, the tasks, how to answer) may change between versions.
 - **A web agent's answers (`agent-results/*.json`, from 0.33.0)**: `{"format": "mister-plis-agent-results", "version": 1,
   "tasks_file", "results": [{"task", "label_no", "status": done|not_found|unclear, "note", "changes": [{"column",
-  "value", "source", "quote"}]}]}`. A file of a newer version is refused, not misread. See docs/TIDY_AGENTS.md.
+  "value", "source", "quote"}]}]}`. Neither is written nor read from 0.37.0.
 
 - **A note from the lab (`info/*.json`)** has the fields `id`, `text`, `user`, `created`, `reagent`,
   `reagent_name`, `page` and `status` (`new` / `done`). It may also have:
   - `consumable`, `consumable_name`;
   - `done_by`, `done_at`;
-  - `agent_note`: the tidy-up's question or remark.
+  - `agent_note`: an agent's question or remark (the tidy-up's, 0.33–0.36; an agent working on the repository,
+    as its AGENTS.md asks); shown under the note.
 
   From commit `64e1771` on, `created` keeps microseconds (a float); before that it was whole seconds.
 - **Commits:** every change is one commit by the person (email `reagents@mister-plis.local`), with trailers
-  `Reagent: <label_no>` or `Consumable: <item_no>`, `Info: <id>` and `Action: <add|edit|fields|info|tidy|agent-tasks|…>` (`tidy`: changes made by the tidy-up; `agent-tasks`: the task file written, answer files removed). A web agent's answer, applied, adds `Agent-task: <id>` and `Source: <address>`. Merges from
+  `Reagent: <label_no>` or `Consumable: <item_no>`, `Info: <id>` and `Action: <add|edit|fields|info|tidy|agent-tasks|…>` (`tidy` and `agent-tasks`: the tidy-up's, 0.33–0.36). A web agent's answer, applied, adds `Agent-task: <id>` and `Source: <address>`. Merges from
   GitHub are committed as "Merge changes from GitHub".
 
 ## 6. Lab notebook — `notes/` (v0)

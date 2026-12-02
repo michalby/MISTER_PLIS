@@ -309,38 +309,6 @@ table.data.rg-table th.drop-after { box-shadow: inset -3px 0 0 var(--rg); }
 .rg-label-form [hidden] { display: none; }
 .rg-label-dlg .label-preview img { height: 84px; }
 
-/* System & updates → Reagents: tidy-up by a local model */
-.rg-tidy { margin-top: 18px; }
-.rg-tidy .panel-text, .rg-tidy .kv, .rg-tidy-opts, .rg-tidy-last, .rg-tidy > .alert { margin-left: 20px; margin-right: 20px; }
-.rg-tidy-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px 16px; margin-bottom: 12px; }
-.rg-tidy-opts label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
-.rg-tidy-opts .control, .rg-tidy-opts select { min-width: 0; max-width: 100%; }
-.rg-tidy-opts select { width: 100%; text-overflow: ellipsis; }
-.rg-tidy-opts .wide { grid-column: 1 / -1; }
-.rg-tidy-when { display: flex; gap: 8px; }
-.rg-tidy-when .control:last-child { max-width: 120px; }
-.rg-tidy-last { padding-bottom: 18px; display: grid; gap: 10px; }
-.rg-tidy-last h3 { margin: 8px 0 0; font-size: 15px; }
-.rg-tidy-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
-.rg-tidy-card.is-applied, .rg-tidy-card.is-rejected { opacity: .75; }
-.rg-tidy-card-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.rg-tidy-card-head .grow { flex: 1; }
-.rg-tidy-card .sync-actions { padding: 0; margin: 0; }
-.rg-tidy-kind-note { background: var(--rg-soft, var(--surface-3)); }
-.rg-tidy-note { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); white-space: pre-wrap; font-size: 13.5px; max-height: 12em; overflow: auto; }
-.rg-tidy-changes { width: 100%; font-size: 13px; display: block; overflow-x: auto; }
-.rg-tidy-changes td { vertical-align: top; }
-.rg-tidy-changes .old { text-decoration: line-through; color: var(--ink-3, var(--ink-2)); }
-.rg-tidy-changes .new { font-weight: 600; }
-.rg-tidy-more summary { cursor: pointer; font-weight: 600; font-size: 14px; margin: 4px 0 8px; }
-.rg-tidy-more > .rg-tidy-card + .rg-tidy-card { margin-top: 8px; }
-.rg-tidy > .rg-tidy-more, .rg-tidy-web { margin: 0 20px 10px; min-width: 0; }
-.rg-tidy-opts label.check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
-.rg-tidy-opts label.check input { margin-top: 3px; flex: none; }
-.rg-tidy-prompt { width: 100%; box-sizing: border-box; font: 12.5px/1.45 var(--mono, ui-monospace, monospace); resize: vertical; }
-.rg-tidy-web h3 { margin: 8px 0 4px; font-size: 15px; }
-.rg-tidy-web .kv { margin: 0 0 8px; }
-.rg-tidy-kind-web { background: var(--warn-soft, var(--surface-3)); }
 
 /* ---- Consumables: the same space on another workbook; a switch between the two inventories ---- */
 .rg-spaces { display: inline-flex; gap: 2px; margin-top: 8px; padding: 3px; border-radius: 999px; background: var(--surface-2, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); }

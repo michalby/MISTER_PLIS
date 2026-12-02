@@ -54,8 +54,8 @@ def test_what_the_page_starts_from(client):
     assert forms["inventory"]["fields"][0]["kind"] == "repository" and forms["timemachine"]["fields"] == []
     # grouped under headings, each module saying what it is for; the calculator is chosen from the loaded tools
     inv = forms["inventory"]
-    assert [g["id"] for g in inv["groups"]] == ["", "pages", "tidy"] and [g["folded"] for g in inv["groups"]] == [False, False, True]
-    assert {f["group"] for f in inv["fields"]} == {"", "pages", "tidy"} and inv["intro"] and forms["timemachine"]["intro"]
+    assert [g["id"] for g in inv["groups"]] == ["", "pages"] and [g["folded"] for g in inv["groups"]] == [False, False]
+    assert {f["group"] for f in inv["fields"]} == {"", "pages"} and inv["intro"] and forms["timemachine"]["intro"]
     calc = next(f for f in inv["fields"] if f["key"] == "calculator")
     assert calc["kind"] == "tool" and calc["label"] == "Solution calculator" and "Make a solution" in calc["help"]
     assert {"id": "toy-calc", "name": "Toy solution"} in d["tools"]

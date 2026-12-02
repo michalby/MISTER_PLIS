@@ -15,7 +15,7 @@ no Python of its own — only Apple's Command Line Tools (for git).
 5. [Keep it always on](#5-keep-it-always-on)
 6. [Checking on it](#6-checking-on-it), [troubleshooting](#7-troubleshooting), [security](#8-security)
 7. [Working from several places](#9-working-from-several-places): code from Claude Code and other computers, notes from
-   Obsidian, and the reagents' tidy-up by a local model (Ollama)
+   Obsidian
 
 The Mac Studio needs macOS 13 or newer. You need an administrator password for the energy and
 firewall steps.
@@ -352,7 +352,6 @@ another computer ───────┼─ push ─► mister-plis ───�
 Obsidian + Git plugin ──┴─ push ─► notebook ─── sync every 15 min ──────► Mac Studio: Lab notebook
                                    inventory ◄── cell-by-cell sync ──► Mac Studio: Reagents
                                                            ▲
-                                     Ollama on the Mac Studio: the scheduled tidy-up, inside the server
 ```
 
 ### The code: Claude Code on the web, or another computer
@@ -383,55 +382,6 @@ macOS account would use it. Either run the server under its own account ("lab"),
    turn on *Pull on startup*, so the computers don't drift apart.
 2. On the Mac Studio: **Settings → Lab notebook → Sync by itself → every 15 min**. New and edited notes
    then show up by themselves. A notes sync never restarts the server.
-
-### The reagents' tidy-up by a local model (Ollama) and a web agent
-
-The server tidies the inventory on a schedule, from inside MISTER PLIS. Its corrections go the same way as an edit
-in the lab: checked against the workbook's `columns` sheet, committed, and sent to `inventory` with the
-usual cell-by-cell sync. That's why it can't clash with the lab's edits, and why it needs no git setup of its own.
-What one run does, and how the local model (agent A) and a web agent (agent B) share the work, is in
-[TIDY_AGENTS.md](TIDY_AGENTS.md): format and spelling fixes, consistency checks (CAS numbers, duplicates, molar
-masses, pictograms), PubChem, recent edits and notes from the lab read by the model, and tasks for the web agent.
-
-**Set up the local model on the Mac Studio:**
-
-1. Install Ollama: download it from [ollama.com](https://ollama.com/download) and move it to Applications. Open it
-   once; it adds itself to the login items and listens on `http://127.0.0.1:11434`. In its Settings, turn **Cloud**
-   and **Expose Ollama to the network** off: MISTER PLIS runs on the same Mac, and Ollama has no login. No Ollama
-   account is needed (`ollama signout`).
-2. Download a model in Terminal, for example `ollama pull qwen3:32b`. Pick one that `ollama list` shows and that
-   fits the Mac's memory. Bigger models understand Polish notes better; a 30B-class model fits easily in a Mac
-   Studio with 64 GB.
-3. **Settings → Reagents & consumables → Reagents: tidy-up by a local model**: choose the **model** and **when** it
-   runs (every day or on weekdays, at e.g. 02:30), and **Stop by** (e.g. 06:30), so a long run never reaches the
-   working day. Then choose what is **applied by itself**:
-   - *format and spelling fixes; the model's corrections wait for a person* (the default, recommended at first),
-   - *everything, the model's corrections too* (never the web agent's answers),
-   - *nothing — everything waits for a person*.
-
-   Waiting proposals are listed on the same page with the note, each cell's old and new value, and **Apply** /
-   **Reject** (or **Apply all**). A person who applies one is its author, with `Proposed-by: Tidy-up (model)` in
-   the commit. A rejected note keeps a remark, so the model doesn't propose the same thing again.
-4. Tick **Look reagents up in PubChem** if the Mac Studio may reach pubchem.ncbi.nlm.nih.gov.
-5. Press **Run now** once and look at what it proposes.
-
-**Set up the web agent (optional):**
-
-1. Tick **Write tasks for a web agent**. The next run writes `agent-tasks/<date>.md` into the inventory repository.
-2. Create a scheduled agent with web access and write access to the inventory repository, e.g. a Claude Code
-   routine (`/schedule` in Claude Code, daily or weekly) on `your-lab/inventory`, with this prompt:
-
-   > Clone the repository (branch main). Open the file in `agent-tasks/` and do exactly what it says. If that
-   > folder is empty or missing, stop.
-
-   Everything else B needs is in the task file, so this prompt never changes.
-3. B's answers come back with the next sync and wait on the Settings page, each with its source links. Tune both
-   agents' instructions on the same page (**Instructions for the local model (A)** / **for the web agent (B)**).
-
-Ollama on another machine of the lab network works too: set `ollama_url = "http://that-mac.local:11434"` under
-`[module.inventory]` in `config.toml` (and start Ollama there with `OLLAMA_HOST=0.0.0.0`). `ollama_url = ""` turns
-the model off; the checks still run. The tidy-up keeps its settings and its last run in
-`data/modules/inventory/tidy/`. Everything it changed is in the inventory's history, author `Tidy-up (model)`.
 
 ---
 

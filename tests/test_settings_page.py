@@ -24,7 +24,7 @@ def test_one_page_with_every_tab(client):
     # what used to be on two pages, each in its place
     for tab, ids in {"you": ["pref-name", "forget-btn"], "exports": ["printer-panel"], "tools": ["tool-sources", "tool-settings"],
                      "jobs": ["storage", "lab-panel", "history-panel", "tm-backup"], "people": ["people-list"],
-                     "server": ["lab-name", "git-info", "server-info"], "inventory": ["rg-sync", "rg-tidy", "rg-fields", "cs-fields"]}.items():
+                     "server": ["lab-name", "git-info", "server-info"], "inventory": ["rg-sync", "rg-fields", "cs-fields"]}.items():
         panel = page[page.index(f'id="tab-{tab}"'):]
         panel = panel[:panel.index('role="tabpanel"', 20)] if 'role="tabpanel"' in panel[20:] else panel
         for i in ids:

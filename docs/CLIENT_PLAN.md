@@ -17,7 +17,7 @@ which keeps this much simpler than the workers that 0.19.0 removed (FORMATS.md �
  ┌──────────────────┐  │  ├─ every account, settings, tool sources, the lab's history │
  │ MISTER PLIS app  │  │  ├─ Blender (and any tool marked "on the server")            │
  │ ├─ most tools,   │◄─┼─►├─ jobs: the last 6 months                                   │
- │ │  run here      │  │  ├─ Time Machine, the local model (Ollama), tidy-up          │
+ │ │  run here      │  │  ├─ Time Machine                                             │
  │ ├─ last 100 jobs │  │  ├─ the notebook and the inventory (GitHub, as today)        │
  │ ├─ notebook copy │  │  └─ NAS: the permanent backup of every job                   │
  │ └─ reagents copy │  └───────────────────────────────────────────────────────────────┘
@@ -39,7 +39,7 @@ which keeps this much simpler than the workers that 0.19.0 removed (FORMATS.md �
 - A small status line says what is left to send ("3 jobs and 2 reagent changes to send · server last reached 10:42").
 
 **What stays only on the server:** accounts and the lab's settings, Time Machine (it can be opened from the client
-while the server is reachable), the local model and the tidy-up, the backups, the GitHub tokens, and tools that need
+while the server is reachable), the backups, the GitHub tokens, and tools that need
 the server (Blender, a GPU).
 
 ### Where each thing lives, and for how long

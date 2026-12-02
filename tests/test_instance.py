@@ -78,15 +78,3 @@ def test_old_lab_settings_with_services_are_still_read(tmp_path):
     assert d["services"] == {"model": "http://gpu:11434"} and d["server_names"] == ["old.example"]
 
 
-def test_the_inventory_takes_the_labs_old_model_address_over_once(tmp_path):
-    from modules.inventory import DEFAULTS, _migrate, _setting
-    from modules.inventory.service import Inventory
-
-    inv = Inventory(tmp_path, root=tmp_path / "inventory")
-    _migrate(inv, {}, "http://gpu:11434")
-    assert inv.stored()["ollama_url"] == "http://gpu:11434"
-    _migrate(inv, {}, "http://other:11434")  # once: its own address, from then on, wins
-    assert inv.stored()["ollama_url"] == "http://gpu:11434"
-    fresh = Inventory(tmp_path, root=tmp_path / "fresh")
-    _migrate(fresh, {}, "")
-    assert _setting(SimpleNamespace(settings={}), "ollama_url", fresh.stored()) == DEFAULTS["ollama_url"]

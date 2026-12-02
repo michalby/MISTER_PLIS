@@ -9,7 +9,6 @@ from mister_plis.errors import ToolError
 from modules.inventory import _migrate, _setting, configure, lab_settings
 from modules.inventory.calculator import Calculator
 from modules.inventory.service import Consumables, Inventory
-from modules.inventory.tidy import Tidy
 
 from test_reagents import _git, make_workbook
 
@@ -68,26 +67,26 @@ def test_addresses_are_checked(tmp_path):
 
 def _svc(tmp_path, url=""):
     inv = Inventory(tmp_path / "data", url, "main")
-    return SimpleNamespace(inventory=inv, consumables=Consumables(inv), tidy=Tidy(inv, "http://127.0.0.1:11434"),
-                           calculator=Calculator(None, "molarity"))
+    return SimpleNamespace(inventory=inv, consumables=Consumables(inv), calculator=Calculator(None, "molarity"))
 
 
 def test_its_questions_from_a_lab_file(tmp_path):
     remote = _remote(tmp_path, "lab")
     svc, ctx = _svc(tmp_path), SimpleNamespace(settings={})
-    values = {"repo": remote.as_uri(), "push": False, "auto_sync_minutes": 60, "calculator": "", "tidy_schedule": "daily",
-              "tidy_at": "03:15", "ollama_url": ""}
+    values = {"repo": remote.as_uri(), "push": False, "auto_sync_minutes": 60, "calculator": "",
+              "tidy_schedule": "daily", "ollama_url": ""}  # the tidy-up's, from before 0.37.0: ignored, said so
     rows = {r["key"]: r for r in configure(ctx, svc, values, False)}
-    assert rows["repo"]["old"] == "" and rows["repo"]["status"] == "change" and rows["tidy_at"]["old"] == "02:30"
+    assert rows["repo"]["old"] == "" and rows["repo"]["status"] == "change"
+    assert rows["tidy_schedule"]["status"] == rows["ollama_url"]["status"] == "skip" and "removed" in rows["tidy_schedule"]["note"]
     assert svc.inventory.url == "" and svc.calculator.tool_id == "molarity"  # only checked
     rows = configure(ctx, svc, values, True)
-    assert all(r["status"] == "done" for r in rows), rows
-    assert svc.inventory.url == remote.as_uri() and svc.calculator.tool_id == "" and not svc.tidy.ollama.enabled
-    assert svc.inventory.settings()["auto_minutes"] == 60 and svc.tidy.settings()["schedule"] == "daily"
-    assert svc.inventory.stored() == {"repo": remote.as_uri(), "branch": "main", "calculator": "", "ollama_url": ""}
-    assert lab_settings(ctx, svc)["tidy_at"] == "03:15"
-    bad = {r["key"]: r["status"] for r in configure(ctx, svc, {"repo": "nope", "tidy_at": "25:00", "auto_sync_minutes": 7}, False)}
-    assert bad == {"repo": "error", "tidy_at": "error", "auto_sync_minutes": "error"}
+    assert all(r["status"] in ("done", "skip") for r in rows), rows
+    assert svc.inventory.url == remote.as_uri() and svc.calculator.tool_id == ""
+    assert svc.inventory.settings()["auto_minutes"] == 60
+    assert svc.inventory.stored() == {"repo": remote.as_uri(), "branch": "main", "calculator": ""}
+    assert "tidy_schedule" not in lab_settings(ctx, svc)
+    bad = {r["key"]: r["status"] for r in configure(ctx, svc, {"repo": "nope", "auto_sync_minutes": 7}, False)}
+    assert bad == {"repo": "error", "auto_sync_minutes": "error"}
     # config.toml on this machine wins: left alone, and said so
     row = configure(SimpleNamespace(settings={"repo": ""}), svc, {"repo": "https://github.com/x/y.git"}, True)[0]
     assert row["status"] == "skip" and "config.toml" in row["note"]

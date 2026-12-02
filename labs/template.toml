@@ -41,15 +41,6 @@ format = 1
 # push = true                 # send each change to the repository about 20 s after it is made
 # auto_sync_minutes = 15      # bring in others' changes every 0 (only by hand), 15, 60 or 240 minutes
 # calculator = "molarity"     # the tool a reagent's "Make a solution" button opens ("" = no button)
-# ollama_url = "http://127.0.0.1:11434"   # a local model (Ollama) for the scheduled tidy-up ("" = checks only)
-# tidy_schedule = "off"       # the tidy-up: "off" (only by hand), "daily" or "weekdays"
-# tidy_at = "02:30"           # at what time
-# tidy_until = "06:30"        # a scheduled run stops asking the model at this time ("" = no end time)
-# tidy_think = false          # let a reasoning model think first (more thorough, much slower and heavier)
-# tidy_model = ""             # which of the local model's models
-# tidy_apply = "checks"       # what it may change by itself: "none", "checks" (format and spelling) or "all"
-# tidy_pubchem = false        # fill empty identity cells (CID, names, formula, molar mass) from PubChem (needs internet)
-# tidy_web_tasks = false      # write tasks for a web agent into the repository's agent-tasks/ (docs/TIDY_AGENTS.md)
 
 # The lab notebook: chosen folders of an Obsidian vault in a git repository, read-only.
 # [module.notebook]

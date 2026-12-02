@@ -98,7 +98,7 @@ name is counted as the kept one, so the old name doesn't come back. Merges are r
 | **Exports & printing** | numbers in Excel/CSV downloads, the PNG resolution of plots; the label printer (whole lab) |
 | **Tools** | the tool sources, the settings a tool needs on this server (e.g. where Blender is), tools that didn't load |
 | **Jobs & backup** | where jobs are kept and how long, the backup folder, clearing the job history, Time Machine's own backup |
-| **Reagents & consumables**, **Lab notebook** | each module's own tab (sync, history, tidy-up, columns, shown folders) |
+| **Reagents & consumables**, **Lab notebook** | each module's own tab (sync, history, columns, shown folders) |
 | **People** | everyone who added anything, merging two names |
 | **Server & updates** | the lab's name, how people reach the server, the running version, Sync with git, another branch, updating by itself, the server, Restart |
 
@@ -185,16 +185,11 @@ buy another brand next time"). The order list is grouped by supplier. Its data i
 repository, `consumables.xlsx` (sheet `consumables`, key `item_no`, its own `columns` sheet; shown as set in
 `mister_plis_consumables.json`), made empty by the server the first time the repository is here. So the sync, the
 history and **Info from the lab** are shared: one list of notes for both, since one message often is about both (a note
-sent from a consumable's page names it). The tidy-up changes only the reagents; notes about consumables wait for a person.
+sent from a consumable's page names it). A note is a file in the repository's `info/` folder, committed under its
+author's name and sent to GitHub with the usual sync, so the lab's notes are kept with the inventory; someone marks it
+**Dealt with** once the inventory says what it asked.
 Its fields are in **Settings → Reagents & consumables → Consumables: fields**.
 
-**Tidy-up by a local model.** On a schedule (Settings → Reagents & consumables → *Reagents: tidy-up by a local model*), the server
-tidies the inventory: values in the wrong format (filler such as "brak danych", TRUE/FALSE or numbers stored as text,
-dates, lists), producers spelled several ways, and, with a model running on the Mac Studio (Ollama, `ollama_url` under `[module.inventory]`),
-the notes in Info from the lab turned into corrections. Every change is checked like an edit and committed, so it
-syncs like the lab's own edits. What it may apply by itself is a lab-wide choice; the rest waits on the page with
-**Apply** / **Reject**. A note the model finds unclear gets its question and waits for a person. Setup:
-[docs/DEPLOY_MAC_STUDIO.md](docs/DEPLOY_MAC_STUDIO.md#9-working-from-several-places).
 
 Every change made here edits the workbook in place (formatting, drop-down lists and the other sheets kept), rewrites the
 CSV copy next to it, and is one commit by whoever made it, sent to GitHub about 20 s later. **Sync** (Settings → Reagents & consumables; by hand or every
@@ -376,7 +371,7 @@ mister_plis/            the base: a complete app on its own
   app.py                FastAPI routes; templates/ and static/ hold the UI
 modules/                large modules, one folder each (see docs/MODULES.md)
   timemachine/          results worth keeping (projects, versions, tasks, history; copied into the backup folder)
-  inventory/            Reagents and Consumables (two workbooks in a GitHub repository), tidy-up
+  inventory/            Reagents and Consumables (two workbooks in a GitHub repository), notes from the lab
   notebook/             the lab's Obsidian notes, read-only, beside every page
 labs/                   lab files: ours (smith-lab.toml) and template.toml with every setting
 docs/                   ARCHITECTURE, MODULES, ADDING_TOOLS, FORMATS, DEPLOY_MAC_STUDIO, reorg/ (the reorganisation)

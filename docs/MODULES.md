@@ -84,7 +84,7 @@ win over what the module stores), and the base's services:
   someone deletes a colleague's work;
 - `services_address(name)` — an address the lab once set for the whole lab in `[services]` (`"model"`: a local model),
   `""` if none. No longer set since 0.19.0 (each module keeps its own address); read only so a module can take an old
-  one over once, as the inventory does with its `ollama_url`.
+  one over once.
 
 **No inline scripts** (from 0.17.0): the pages allow only scripts from the server's own files (Content-Security-Policy,
 `mister_plis/serving.py`), so a module's templates load their code from `static/` (`<script src="/m/<id>/static/…">`),

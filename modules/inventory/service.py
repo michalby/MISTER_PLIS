@@ -41,7 +41,7 @@ MAX_INFO = 60000
 N_SLOTS = 5
 RESTOCK = ("", "needed", "ordered")
 CONFIG_FILE = "mister_plis.json"
-STORED = ("repo", "branch", "calculator", "ollama_url")  # lab-wide choices kept in settings.json (config.toml wins)
+STORED = ("repo", "branch", "calculator")  # lab-wide choices kept in settings.json (config.toml wins)
 DEFAULT_CONFIG = {
     "workbook": "wykaz_odczynnikow_kompletny.xlsx", "sheet": "reagents", "csv": "wykaz_odczynnikow_kompletny.csv",
     "key": "label_no", "title": {"pl": "name_pl", "en": "name_en"},
@@ -333,7 +333,7 @@ class Inventory:
 
     def stored(self) -> dict:
         """The lab-wide choices kept with the settings (set on the Settings tab or by a lab file): repo, branch,
-        calculator, ollama_url. config.toml wins over them (the module's __init__.py)."""
+        calculator. config.toml wins over them (the module's __init__.py)."""
         d = _read_json(self.settings_file)
         return {k: d[k] for k in STORED if isinstance(d, dict) and isinstance(d.get(k), str)}
 
@@ -836,8 +836,6 @@ class Inventory:
             self._no_merge()
             self.ensure()
             _write_json(self._info_dir() / f"{iid}.json", item)
-            if not self.on_client:
-                self._made_here_add(iid)
             if self.on_client:
                 from .sync import record
 
@@ -847,25 +845,6 @@ class Inventory:
             self.commit(f"Info from the lab{about}: {_line(text, 60)}", user,
                         [f"Info: {iid}"] + ([f"{cat.TRAILER}: {rid}"] if rid else []) + ["Action: info"])
         return item
-
-    # Notes this server made (here, or from a client's operation) — outside the repository, which anyone with push
-    # access can write to: a note that arrived through git is never applied by the tidy-up on its own (AUDIT S6)
-    def _made_here_file(self) -> Path:
-        return self.main.root / "notes-made-here.json"
-
-    def _made_here_add(self, iid: str) -> None:
-        f = self._made_here_file()
-        ids = _read_json(f)
-        ids = [i for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
-        _write_json(f, (ids + [iid])[-20000:])
-
-    def made_here(self, note) -> bool:
-        """Whether a note (its id, or the dict ``infos()`` gives) was made on this server — sent from its pages or a
-        client's sync — rather than arriving through git (someone's push, another tool writing ``info/``). The
-        tidy-up applies changes from these notes only; the others wait for a person."""
-        iid = note.get("id") if isinstance(note, dict) else note
-        ids = _read_json(self._made_here_file())
-        return isinstance(ids, list) and str(iid or "") in ids
 
     def set_info(self, iid: str, status: str, user: str = "") -> dict:
         self._server_only()
@@ -885,8 +864,8 @@ class Inventory:
 
     def update_info(self, iid: str, user: str = "", status: str | None = None, agent_note: str | None = None,
                     commit: bool = True) -> dict:
-        """For the tidy-up (mister_plis/tidy.py): mark a note done and/or leave a remark on it (``agent_note``, as
-        AGENTS.md asks of agents). With ``commit=False`` the caller, holding ``self.lock``, commits it together
+        """Mark a note done and/or leave a remark on it (``agent_note``: what the inventory's AGENTS.md asks of agents
+        that work on the repository; shown under the note). With ``commit=False`` the caller, holding ``self.lock``, commits it together
         with the corrections."""
         if status not in (None, "new", "done") or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}", iid or ""):
             raise ToolError("Unknown status.")

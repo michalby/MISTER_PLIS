@@ -94,7 +94,7 @@ none of them (`modules = "none"`; `tests/test_modules.py` checks this, and that 
 | Module | Data | Joins the base's pages through |
 |---|---|---|
 | `timemachine` | `<storage>/modules/timemachine/` (+ its copy in `<backup>/Time Machine/`) | the Add to Time Machine button, the job-list mark and filter, People counts, `in_tm` on jobs, a panel on Settings → Jobs & backup |
-| `inventory` | `<data>/modules/inventory/` (a clone of the lab's inventory repository) | two sidebar links, its own Settings tab, background sync and tidy-up |
+| `inventory` | `<data>/modules/inventory/` (a clone of the lab's inventory repository) | two sidebar links, its own Settings tab, background sync |
 | `notebook` | `<data>/modules/notebook/` (a sparse clone of the lab's Obsidian vault) | the side panel on every page (shell parts), a sidebar link, its own Settings tab, background sync |
 
 ## Tools
