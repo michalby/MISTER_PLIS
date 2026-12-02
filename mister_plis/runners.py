@@ -225,7 +225,8 @@ class ProcessRunner(LocalRunner):
                     uid = str(e.get("id") or "")
                     if uid and uid not in uploads:
                         up = events.upload(uid)
-                        uploads[uid] = {"name": up.name, "path": str(up.path), "size": up.size}
+                        uploads[uid] = {"name": up.name, "path": str(up.path), "size": up.size,
+                                        "display_name": getattr(up, "display_name", up.name)}
         except ToolError as e:
             return None, str(e), "", "failed"
         payload = {"spec": spec.to_dict(), "workdir": str(ctx.workdir), "uploads": uploads, "env": self.env(),

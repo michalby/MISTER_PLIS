@@ -22,7 +22,7 @@ def _text_columns(df) -> list[int]:
     import pandas as pd
 
     return [i for i in range(len(df.columns))
-            if df.dtypes.iloc[i] == object or pd.api.types.is_string_dtype(df.dtypes.iloc[i])]
+            if pd.api.types.is_object_dtype(df.dtypes.iloc[i]) or pd.api.types.is_string_dtype(df.dtypes.iloc[i])]
 
 
 def long_text(df) -> bool:

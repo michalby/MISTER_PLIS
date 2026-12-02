@@ -126,7 +126,8 @@ def main() -> int:
                 del self.outbox[:-5000]
 
     ctx = Context(spec.job_id, workdir, tool_id=spec.tool_id)
-    uploads = {uid: UploadedFile(uid, u["name"], Path(u["path"]), int(u.get("size") or 0)) for uid, u in (job.get("uploads") or {}).items()}
+    uploads = {uid: UploadedFile(uid, u["name"], Path(u["path"]), int(u.get("size") or 0),
+                                 str(u.get("display_name") or "")) for uid, u in (job.get("uploads") or {}).items()}
 
     def upload(uid: str):
         if uid not in uploads:

@@ -130,7 +130,10 @@ class Status:
 
 def job_folder(job: Job, root: Path) -> Path:
     person = safe_filename(job.user) if job.user else "No name"
-    return root / person / safe_filename(f"{job.file_prefix()} {job.tool_name} ({job.id})")
+    # the "(<job id>)" at the end is how the catalogue finds it: a long name is shortened before it (the same name as
+    # always when it fits in a folder name's 255 bytes)
+    tail = f" ({job.id})"
+    return root / person / (safe_filename(f"{job.file_prefix()} {job.tool_name}", max_bytes=255 - len(tail)) + tail)
 
 
 def copy_job(job: Job, root: Path, lab: str = "") -> Path:

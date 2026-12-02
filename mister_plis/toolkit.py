@@ -57,7 +57,11 @@ TOOLKIT_API = 1
 # "1.2" adds Tool(needs=(...)): what a computer must have to run the tool ("gpu", "program:blender").
 # "1.3" adds inputs.ImageSpots: circles people place and name on a picture the tool shows (e.g. areas of an image to
 # measure), suggested by @tool.suggest like a PlateLayout.
-TOOLKIT_VERSION = "1.3"
+# "1.4" adds ctx.out(name, unique=True), UploadedFile.display_name (the name as uploaded), safe_filename(max_bytes=…)
+# and tool_data_json(name) (a lab-saved list, written whole and safely). Also, without a new name: safe_filename
+# normalises (NFC: a decomposed "ę" stays "ę") and caps a name at 150 bytes keeping its extension; zip_files numbers
+# two files of the same name; Number inputs and number columns refuse nan / inf / 1e400.
+TOOLKIT_VERSION = "1.4"
 
 __all__ = [
     "TOOLKIT_API", "TOOLKIT_VERSION",
@@ -70,7 +74,7 @@ __all__ = [
     "read_table", "excel_sheets", "write_workbook", "zip_files", "safe_filename", "human_size", "figure_to_png", "data_url",
     "TABLE_SUFFIXES", "PALETTE", "SEQUENTIAL", "DIVERGING",
     # the server around the tool
-    "tool_data_dir", "tool_data_file", "find_program", "which", "tool_setting",
+    "tool_data_dir", "tool_data_file", "tool_data_json", "find_program", "which", "tool_setting",
 ]
 
 _PLAIN_DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
@@ -283,6 +287,7 @@ class RunContext:
         self.logs: list[str] = []
         self._cancel = threading.Event()
         self._procs: list[subprocess.Popen] = []
+        self._given: set[Path] = set()  # what ctx.out(unique=True) handed out
         self._on_update = on_update or (lambda: None)
 
     # --- feedback -------------------------------------------------------
@@ -313,9 +318,17 @@ class RunContext:
         d.mkdir(parents=True, exist_ok=True)
         return d
 
-    def out(self, filename: str) -> Path:
-        """Path for an output file. Pass it to outputs.File / outputs.Image to offer a download."""
+    def out(self, filename: str, unique: bool = False) -> Path:
+        """Path for an output file. Pass it to outputs.File / outputs.Image to offer a download. ``unique`` (toolkit
+        1.4): never a path given before or already there — two names that differ only in characters a file name can't
+        hold ("a:b.png", "a?b.png") become "a_b.png" and "a_b-2.png", instead of one overwriting the other."""
         p = self.outdir / safe_filename(filename)
+        if unique:
+            stem, suffix, n = p.stem, p.suffix, 2
+            while p in self._given or p.exists():
+                p = self.outdir / safe_filename(f"{stem}-{n}{suffix}")
+                n += 1
+            self._given.add(p)
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
 
@@ -386,14 +399,26 @@ TABLE_SUFFIXES = (".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".xls", ".json")
 _RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 
 
-def safe_filename(name: str) -> str:
-    """A name any system can use for a file or folder: letters, digits and ``._- ()[]`` only (the rest become ``_``),
-    no leading or trailing dot or space, and never a name Windows keeps for itself ("con.csv" → "con_.csv")."""
+def safe_filename(name: str, max_bytes: int = 150) -> str:
+    """A name any system can use for a file or folder: letters (of any language), digits and ``._- ()[]`` only (the
+    rest become ``_``), no leading or trailing dot or space, never a name Windows keeps for itself ("con.csv" →
+    "con_.csv"), and at most ``max_bytes`` bytes in UTF-8 (a longer one is shortened, its extension kept). Letters
+    are normalised (NFC): a name from a Mac, where "ę" may be "e" and a separate mark, keeps its "ę"."""
+    import unicodedata
+
+    name = unicodedata.normalize("NFC", str(name))
     keep = "".join(c if c.isalnum() or c in "._- ()[]" else "_" for c in Path(name).name)
     keep = keep.strip(" .") or "file"
     stem, dot, rest = keep.partition(".")
     if stem.rstrip(" ").lower() in _RESERVED:
         keep = f"{stem.rstrip(' ')}_{dot}{rest}"
+    if len(keep.encode("utf-8")) > max_bytes:
+        base, ext = (keep[:keep.rindex(".")], keep[keep.rindex("."):]) if "." in keep else (keep, "")
+        if len(ext.encode("utf-8")) > min(20, max_bytes // 3):  # not an extension: a long name with a dot in it
+            base, ext = keep, ""
+        room = max_bytes - len(ext.encode("utf-8"))
+        base = base.encode("utf-8")[:room].decode("utf-8", "ignore").rstrip(" .") or "file"
+        keep = base + ext
     return keep
 
 
@@ -433,9 +458,21 @@ def excel_sheets(path: str | Path) -> list[str]:
 
 
 def zip_files(paths: Iterable[Path], dest: Path, base: Path | None = None) -> Path:
+    """A .zip of ``paths`` (named relative to ``base``, else by their names). Two files that would have the same name
+    in it get "-2", "-3"… (a zip with two entries of one name loses one when it is unpacked)."""
+    used: set[str] = set()
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
         for p in paths:
-            zf.write(p, arcname=str(p.relative_to(base)) if base else p.name)
+            arc = Path(p).relative_to(base).as_posix() if base else Path(p).name
+            stem, n = arc, 2
+            while arc.casefold() in used:
+                folder, _, leaf = stem.rpartition("/")
+                dot = leaf.rfind(".")
+                leaf = f"{leaf[:dot]}-{n}{leaf[dot:]}" if dot > 0 else f"{leaf}-{n}"
+                arc = f"{folder}/{leaf}" if folder else leaf
+                n += 1
+            used.add(arc.casefold())
+            zf.write(p, arcname=arc)
     return dest
 
 
@@ -508,6 +545,81 @@ def tool_data_file(name: str, filename: str, legacy: str = "") -> Path:
                 tmp.replace(path)
                 break
     return path
+
+
+class ToolData:
+    """One JSON file of what the lab saves with a tool (a list of compounds, methods…): read whole, written whole —
+    to a temporary file first, then put in place, so a reader never sees half a file and a crash never leaves one.
+    Writes, and :meth:`update`, hold a lock: two people saving at once (two jobs, each in its own process) never lose
+    one another's change."""
+
+    _locks: dict[str, threading.Lock] = {}
+    _locks_lock = threading.Lock()
+
+    def __init__(self, path: Path, default: Any = None):
+        self.path = Path(path)
+        self.default = default
+        with ToolData._locks_lock:
+            self._lock = ToolData._locks.setdefault(str(self.path), threading.Lock())
+
+    def load(self) -> Any:
+        """What is saved; a copy of ``default`` when nothing is (or the file can't be read)."""
+        import copy
+        import json
+
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return copy.deepcopy(self.default)
+
+    def save(self, data: Any) -> None:
+        with self._locked():
+            self._write(data)
+
+    def update(self, change: Callable[[Any], Any]) -> Any:
+        """Read, change and write back in one go, under the lock: ``change(data)`` returns the new data (or changes it in
+        place and returns None). Returns what was saved."""
+        with self._locked():
+            data = self.load()
+            new = change(data)
+            data = data if new is None else new
+            self._write(data)
+            return data
+
+    def _write(self, data: Any) -> None:
+        import json
+        import os
+
+        tmp = self.path.with_name(f".{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def _locked(self):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def held():
+            with self._lock:
+                lock_file = self.path.with_name(f".{self.path.name}.lock")
+                f = open(lock_file, "a+b")
+                try:
+                    try:
+                        import fcntl  # between processes too (a job runs in a process of its own); POSIX only
+
+                        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+                    except ImportError:  # pragma: no cover - Windows: this process's lock only
+                        pass
+                    yield
+                finally:
+                    f.close()
+
+        return held()
+
+
+def tool_data_json(name: str, filename: str = "data.json", default: Any = None, legacy: str = "") -> ToolData:
+    """What the lab saves with a tool, as one JSON file (toolkit 1.4): ``tool_data_json("molarity", "compounds.json",
+    default={}).load()`` / ``.save(data)`` / ``.update(fn)``. It lives in :func:`tool_data_file` (``legacy`` as there)."""
+    return ToolData(tool_data_file(name, filename, legacy), default)
 
 
 def find_program(name: str, candidates: Iterable[str] = (), configured: str = "") -> str | None:

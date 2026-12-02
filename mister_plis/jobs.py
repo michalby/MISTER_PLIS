@@ -115,6 +115,17 @@ def name_part(s: str) -> str:
 # --- uploads -----------------------------------------------------------------
 
 
+ORIGINAL_NAME = ".name"  # in an upload's folder: the file's name as it was uploaded, when the stored name differs
+
+
+def _shown_name(filename: str) -> str:
+    """The name to show for an uploaded file: as it was, letters normalised, without folders or control characters."""
+    import unicodedata
+
+    name = unicodedata.normalize("NFC", str(filename or "")).replace("\\", "/").rsplit("/", 1)[-1]
+    return "".join(c for c in name if c.isprintable()).strip()[:255] or "upload"
+
+
 class TooLarge(ToolError):
     """An upload larger than the lab allows (``limit``: bytes)."""
 
@@ -146,19 +157,30 @@ class UploadStore:
         if limit is not None and size > limit:
             shutil.rmtree(d, ignore_errors=True)
             raise TooLarge(limit)
-        return UploadedFile(uid, dest.name, dest, dest.stat().st_size)
+        shown = _shown_name(filename)
+        if shown != dest.name:  # the name as uploaded ("pomiar 3+4: 5 µl.csv"), for UploadedFile.display_name
+            (d / ORIGINAL_NAME).write_text(shown, encoding="utf-8")
+        return UploadedFile(uid, dest.name, dest, dest.stat().st_size, shown)
 
     def get(self, uid: str) -> UploadedFile:
         if not _valid_id(uid):
             raise ToolError("invalid upload id")
         d = self.root / uid
-        files = [p for p in d.iterdir() if p.is_file()] if d.is_dir() else []
-        if not files and self.restore and self.restore(uid):  # expired, but a job kept a copy (re-running it)
-            files = [p for p in d.iterdir() if p.is_file()] if d.is_dir() else []
-        if not files:
+
+        def files():  # (a name starting with "." is ours: the name as uploaded, a file being put back)
+            return [p for p in d.iterdir() if p.is_file() and not p.name.startswith(".")] if d.is_dir() else []
+
+        found = files()
+        if not found and self.restore and self.restore(uid):  # expired, but a job kept a copy (re-running it)
+            found = files()
+        if not found:
             raise ToolError("uploaded file has expired — please upload it again")
-        p = files[0]
-        return UploadedFile(uid, p.name, p, p.stat().st_size)
+        p = found[0]
+        try:
+            shown = (d / ORIGINAL_NAME).read_text(encoding="utf-8").strip()[:300]
+        except OSError:
+            shown = ""
+        return UploadedFile(uid, p.name, p, p.stat().st_size, shown)
 
     def cleanup(self, max_age_s: float) -> None:
         cutoff = time.time() - max_age_s
@@ -383,9 +405,9 @@ class Job:
         return "_".join(p for p in (day, name_part(self.user), name_part(self.keyword)) if p)
 
     def file_name(self, name: str) -> str:
-        """``name`` with the prefix in front (once)."""
+        """``name`` with the prefix in front (once), at most 240 bytes (its extension kept)."""
         name, prefix = safe_filename(name), self.file_prefix()
-        return name if name.startswith(prefix + "_") else f"{prefix}_{name}"
+        return name if name.startswith(prefix + "_") else safe_filename(f"{prefix}_{name}", max_bytes=240)
 
     def record_dict(self) -> dict:
         """The job's record as written to ``job.json`` (English, plain JSON)."""
