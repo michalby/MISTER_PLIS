@@ -337,3 +337,28 @@ table.data.rg-table th.drop-after { box-shadow: inset -3px 0 0 var(--rg); }
 .rg-repo-form[hidden] { display: none; }
 .rg-repo-form label { display: grid; gap: 4px; font-size: 13px; }
 .rg-repo-form input { width: 100%; }
+
+/* notes from the lab: files, the conversation with the agent, its questions, replies */
+.rg-foot-actions { display: inline-flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.rg-chosen { display: flex; flex-wrap: wrap; gap: 6px; }
+.rg-chip-file { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); font-size: 12px; overflow-wrap: anywhere; }
+.rg-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: flex-start; }
+.rg-file-img img { display: block; max-height: 120px; max-width: 200px; border-radius: 8px; border: 1px solid var(--line); object-fit: cover; }
+.rg-file { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; max-width: 100%; overflow-wrap: anywhere; }
+a.rg-file:hover { border-color: var(--rg); }
+.rg-thread { display: grid; gap: 8px; margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--line); }
+.rg-msg { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
+.rg-msg.is-agent { background: var(--rg-soft); }
+.rg-msg-meta { font-size: 12px; margin-bottom: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.rg-agent-name { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; color: var(--rg-ink); }
+.rg-msg .rg-pre { font-size: 14px; }
+.rg-ask { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.rg-ask .control { flex: 1 1 220px; min-width: 0; }
+.rg-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; font-size: 13px; color: var(--rg-ink); }
+.rg-chip-ask { background: var(--warn-soft); color: var(--warn-ink); border-color: transparent; }
+.rg-reply { margin-top: 10px; }
+.rg-reply-form { display: grid; gap: 8px; }
+.rg-reply-form textarea { width: 100%; resize: vertical; }
+.rg-reply-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

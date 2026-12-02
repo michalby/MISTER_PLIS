@@ -10,6 +10,7 @@ import time
 from typing import Callable
 
 from fastapi import Body, Depends, FastAPI, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from mister_plis.errors import ToolError
@@ -39,6 +40,25 @@ def _call(fn, *args, status: int = 422, **kw):
         return fn(*args, **kw)
     except ToolError as e:
         return JSONResponse({"error": tr(str(e))}, status_code=status)
+
+
+async def _body_and_files(request: Request) -> tuple[dict, list[tuple[str, bytes]]]:
+    """A request's fields, from JSON or from a form with files (``files``: the attached files, as (name, bytes))."""
+    if (request.headers.get("content-type") or "").startswith("multipart/form-data"):
+        form = await request.form()
+        body, files = {}, []
+        for k, v in form.multi_items():
+            if hasattr(v, "read"):
+                if v.filename:
+                    files.append((v.filename, await v.read()))
+            else:
+                body[k] = v
+        return body, files
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    return (body if isinstance(body, dict) else {}), []
 
 
 def _steps_tr(d: dict) -> dict:
@@ -249,9 +269,27 @@ def register(app: FastAPI, page: Callable, inv: Inventory, consumables: Inventor
         return PlainTextResponse(inv.info_markdown(), media_type="text/markdown; charset=utf-8")
 
     @app.post("/api/reagents/info", dependencies=WORK)
-    def api_reagent_info_add(request: Request, body: dict = Body(default={})):
-        return _call(inv.add_info, str(body.get("text") or ""), _who(request), str(body.get("reagent") or ""), str(body.get("page") or ""),
-                     str(body.get("consumable") or ""))
+    async def api_reagent_info_add(request: Request):
+        body, files = await _body_and_files(request)
+        return await run_in_threadpool(_call, inv.add_info, str(body.get("text") or ""), _who(request), str(body.get("reagent") or ""),
+                                       str(body.get("page") or ""), str(body.get("consumable") or ""), files=files)
+
+    @app.post("/api/reagents/info/{iid}/reply", dependencies=WORK)
+    async def api_reagent_info_reply(request: Request, iid: str):
+        """A person's reply in a note's conversation (text, files) and/or the answer to one of the agent's questions."""
+        body, files = await _body_and_files(request)
+        return await run_in_threadpool(_call, inv.reply_info, iid, _who(request), str(body.get("text") or ""), files=files,
+                                       answer_to=str(body.get("answer_to") or ""), answer=str(body.get("answer") or ""), status=404)
+
+    @app.get("/api/reagents/info/{iid}/files/{name}")
+    def api_reagent_info_file(iid: str, name: str):
+        try:
+            path, media = inv.info_file(iid, name)
+        except ToolError as e:
+            return JSONResponse({"error": tr(str(e))}, status_code=404)
+        inline = media.startswith("image/") and media != "image/heic" or media == "application/pdf"
+        return FileResponse(path, media_type=media, filename=path.name, content_disposition_type="inline" if inline else "attachment",
+                            headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"})
 
     @app.post("/api/reagents/info/{iid}", dependencies=WORK)
     def api_reagent_info_set(request: Request, iid: str, body: dict = Body(default={})):

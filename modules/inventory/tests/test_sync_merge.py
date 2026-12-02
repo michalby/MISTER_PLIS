@@ -126,6 +126,17 @@ def test_notes_and_display_settings_changed_on_both_sides(both):
     assert r["ok"], r
     note = next(x for x in inv.infos() if x["id"] == i["id"])
     assert note["status"] == "done" and note["done_by"] == "Kasia" and note["agent_note"] == "ordered two more"
+    # a conversation: the agent asks on GitHub while a person adds a reply here — both kept, the note open again
+    _git(other, "pull", "-q")
+    d = json.loads(p.read_text(encoding="utf-8"))
+    p.write_text(json.dumps({**d, "status": "question", "thread": [{"id": "q1", "from": "agent", "at": 10.0, "text": "Which bottle?",
+                                                                     "ask": {"kind": "yes_no"}}]}, indent=1), encoding="utf-8")
+    _git(other, "commit", "-qam", "the agent asks")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+    inv.reply_info(i["id"], "Ola", text="the new one, in the fridge")
+    assert inv.sync("Ola")["ok"]
+    note = next(x for x in inv.infos() if x["id"] == i["id"])
+    assert [m.get("from") for m in note["thread"]] == ["agent", "person"] and note["status"] == "new"
     cfg = inv.config()
     assert cfg["quick"] == ["is_borrowed"] and cfg["list"] == ["label_no", "_title"]
     # any other file changed on both sides: its own message, not "the same cells"

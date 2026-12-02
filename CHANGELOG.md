@@ -4,6 +4,16 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.39.0 — 2026-12-02
+
+- **Notes from the lab carry files, and an agent can talk back.** *Add info* has **Attach** (or paste or drop):
+  photos of labels, an SDS, a supplier's list — kept in the inventory repository next to the note, so an agent working
+  on it sees them (large photos are scaled down). Under each note is its conversation: the agent's replies and
+  questions — yes/no and choices answered with a button, a short answer typed in — and **Reply** for anything more,
+  with files. A reply or an answer opens the note again for the agent; a note waiting for you says *the agent asks
+  you*. Changes made here and by the agent on GitHub at the same time are merged, nothing lost. On a computer with the
+  MISTER PLIS app, notes are still sent there, files and answers only on the lab's server.
+
 ## 0.38.2 — 2026-12-02
 
 - **Reagents & consumables: a column whose name ends in `_log`** (e.g. `agent_log`, where an agent working on the

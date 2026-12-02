@@ -26,6 +26,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
 import unicodedata
@@ -38,6 +39,23 @@ from mister_plis.text import fold
 
 EMAIL = "reagents@mister-plis.local"
 MAX_INFO = 60000
+INFO_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}")
+# files attached to a note (photos of labels, an SDS, a supplier's list…): in the repository, so an agent working on it
+# sees them, at info/files/<note id>/<name>
+MAX_INFO_FILE = 20 * 1024 * 1024
+MAX_INFO_FILES = 10
+INFO_FILE_TYPES = {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp",
+    ".heic": "image/heic", ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown", ".csv": "text/csv",
+    ".json": "application/json", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xls": "application/vnd.ms-excel", ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".doc": "application/msword",
+    ".odt": "application/vnd.oasis.opendocument.text",
+}
+IMAGE_SIDE = 2400        # a larger photo is scaled down (the repository keeps every version of every file)
+IMAGE_KEEP = 1024 * 1024  # …and so is a smaller one over 1 MB, re-saved as JPEG
+ASK_KINDS = ("yes_no", "choice", "text")
+MAX_ANSWER = 2000
 N_SLOTS = 5
 RESTOCK = ("", "needed", "ordered")
 CONFIG_FILE = "mister_plis.json"
@@ -80,6 +98,40 @@ def _replace(tmp: Path, target: Path) -> None:
     except OSError:
         pass
     tmp.replace(target)
+
+
+def _check_files(files: list[tuple[str, bytes]]) -> None:
+    if len(files) > MAX_INFO_FILES:
+        raise ToolError(f"Attach at most {MAX_INFO_FILES} files at once.")
+    for name, data in files:
+        ext = Path(str(name)).suffix.lower()
+        if ext not in INFO_FILE_TYPES:
+            raise ToolError(f"“{_line(name, 80)}”: this kind of file can't be attached (photos, PDF, text, spreadsheets and documents can).")
+        if len(data) > MAX_INFO_FILE:
+            raise ToolError(f"“{_line(name, 80)}” is larger than {MAX_INFO_FILE // (1024 * 1024)} MB.")
+        if not data:
+            raise ToolError(f"“{_line(name, 80)}” is empty.")
+
+
+def _smaller_image(data: bytes, ext: str) -> tuple[bytes, str]:
+    """A photo as it is kept: scaled to IMAGE_SIDE and re-saved as JPEG when it is large (turned upright first, as the
+    camera meant it); any other file, or an image that can't be read, as it came."""
+    if ext not in (".jpg", ".jpeg", ".png", ".webp") or (len(data) <= IMAGE_KEEP):
+        return data, ext
+    try:
+        from PIL import Image, ImageOps
+
+        with Image.open(io.BytesIO(data)) as im:
+            if ext == ".png" and im.mode in ("RGBA", "LA", "P") and len(data) <= 4 * IMAGE_KEEP:
+                return data, ext  # a screenshot with transparency, not too large: kept as it is
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=85, optimize=True)
+    except Exception:  # not an image after all, or one Pillow can't read: kept as it came
+        return data, ext
+    out = buf.getvalue()
+    return (out, ".jpg") if len(out) < len(data) else (data, ext)
 
 
 def _read_json(path: Path):
@@ -814,12 +866,18 @@ class Inventory:
             items = [i for i in items if str(i.get(self.INFO_FIELD) or "") == str(rid)]
         return sorted(items, key=lambda i: (i.get("created") or 0, i["id"]), reverse=True)  # the id: a stable order for ties
 
-    def add_info(self, text: str, user: str = "", reagent: str = "", page: str = "", consumable: str = "") -> dict:
+    def add_info(self, text: str, user: str = "", reagent: str = "", page: str = "", consumable: str = "",
+                 files: list[tuple[str, bytes]] | None = None) -> dict:
         """A note from the lab. One list for the reagents and the consumables (a note often is about both); it may
-        name the reagent or the consumable whose page it was sent from."""
+        name the reagent or the consumable whose page it was sent from, and carry files (``files``: (name, bytes)
+        pairs — photos of labels, an SDS…), kept in the repository next to it."""
         text = _nfc(text).strip()[:MAX_INFO]
-        if not text:
+        files = list(files or [])
+        if not text and not files:
             raise ToolError("Write a few words first.")
+        if files:
+            self._server_only()
+            _check_files(files)
         cats = {c.INFO_FIELD: c for c in self.catalogues()}
         rid, cat = (str(reagent), cats["reagent"]) if reagent else (str(consumable), cats.get("consumable")) if consumable else ("", None)
         if rid and cat is None:
@@ -835,6 +893,8 @@ class Inventory:
         with self.lock:
             self._no_merge()
             self.ensure()
+            if files:
+                item["files"] = self._store_files(iid, files)
             _write_json(self._info_dir() / f"{iid}.json", item)
             if self.on_client:
                 from .sync import record
@@ -842,7 +902,7 @@ class Inventory:
                 record(self, {"kind": "info", "text": text, "reagent": str(reagent or ""), "consumable": str(consumable or ""),
                               "page": _line(page, 300), "user": _line(user, 60), "title": _line(text, 80)})
             about = f" about {cat.config()['key']} {rid} {_line(name, 50)}" if rid else ""
-            self.commit(f"Info from the lab{about}: {_line(text, 60)}", user,
+            self.commit(f"Info from the lab{about}: {_line(text or ', '.join(f['name'] for f in item['files']), 60)}", user,
                         [f"Info: {iid}"] + ([f"{cat.TRAILER}: {rid}"] if rid else []) + ["Action: info"])
         return item
 
@@ -885,6 +945,88 @@ class Inventory:
                 self.commit(f"Info {iid}: {_line(agent_note or status, 60)}", user, [f"Info: {iid}", "Action: info"])
         return i
 
+    def _store_files(self, iid: str, files: list[tuple[str, bytes]]) -> list[dict]:
+        """Write a note's files to info/files/<id>/ (names made safe and unique there); large photos scaled down."""
+        from mister_plis.toolkit import safe_filename
+
+        folder = self._info_dir() / "files" / iid
+        folder.mkdir(parents=True, exist_ok=True)
+        out = []
+        for name, data in files:
+            name = safe_filename(_nfc(name) or "file", 120)
+            ext = Path(name).suffix.lower()
+            data, ext2 = _smaller_image(data, ext)
+            if ext2 != ext:
+                name = Path(name).stem + ext2
+                ext = ext2
+            stem, n = Path(name).stem, 2
+            while (folder / name).exists():
+                name, n = f"{stem} ({n}){ext}", n + 1
+            (folder / name).write_bytes(data)
+            out.append({"name": name, "path": f"info/files/{iid}/{name}", "type": INFO_FILE_TYPES.get(ext, ""), "size": len(data)})
+        return out
+
+    def info_file(self, iid: str, name: str) -> tuple[Path, str]:
+        """A file attached to a note (or to a reply in it): its path and media type. Only the note's own files."""
+        note = _read_json(self._info_dir() / f"{iid}.json") if INFO_ID.fullmatch(iid or "") else None
+        if not isinstance(note, dict):
+            raise ToolError("That info is gone — someone may have deleted it.")
+        listed = [f for f in note.get("files") or [] if isinstance(f, dict)]
+        listed += [f for m in note.get("thread") or [] if isinstance(m, dict) for f in m.get("files") or [] if isinstance(f, dict)]
+        for f in listed:
+            if f.get("name") == name:
+                p = (self.repo / str(f.get("path") or "")).resolve()
+                folder = (self._info_dir() / "files" / iid).resolve()
+                if folder in p.parents and p.is_file():
+                    return p, INFO_FILE_TYPES.get(p.suffix.lower(), "application/octet-stream")
+        raise ToolError("That file isn't here (it may not have reached this computer).")
+
+    def reply_info(self, iid: str, user: str = "", text: str = "", files: list[tuple[str, bytes]] | None = None,
+                   answer_to: str = "", answer: str = "") -> dict:
+        """A person's reply in a note's conversation: more text and files, and/or the answer to one of the agent's
+        questions (``answer_to``: its message id). The note is open again (``new``), for the agent's next run."""
+        self._server_only()
+        text = _nfc(text).strip()[:MAX_INFO]
+        files = list(files or [])
+        answer = _nfc(answer).strip()[:MAX_ANSWER]
+        if not text and not files and not answer_to:
+            raise ToolError("Write a few words first.")
+        _check_files(files)
+        with self.lock:
+            self._no_merge()
+            p = self._info_dir() / f"{iid}.json"
+            i = _read_json(p) if INFO_ID.fullmatch(iid or "") else None
+            if not isinstance(i, dict):
+                raise ToolError("That info is gone — someone may have deleted it.")
+            thread = [m for m in i.get("thread") or [] if isinstance(m, dict)]
+            what = []
+            if answer_to:
+                q = next((m for m in thread if m.get("id") == answer_to and isinstance(m.get("ask"), dict)), None)
+                if q is None:
+                    raise ToolError("That question is gone — reload the page.")
+                ask = q["ask"]
+                if ask.get("kind") == "yes_no" and answer not in ("yes", "no"):
+                    raise ToolError("Answer yes or no.")
+                if ask.get("kind") == "choice" and answer not in [str(o) for o in ask.get("options") or []]:
+                    raise ToolError("Pick one of the answers given.")
+                if not answer:
+                    raise ToolError("Write the answer first.")
+                q["answer"] = {"value": answer, "user": _line(user, 60), "at": round(time.time(), 6)}
+                what.append(f"answer: {answer}")
+            if text or files:
+                mid = secrets.token_hex(4)
+                msg = {"id": mid, "from": "person", "user": _line(user, 60), "at": round(time.time(), 6), "text": text}
+                if files:
+                    msg["files"] = self._store_files(iid, files)
+                thread.append(msg)
+                what.append(text or ", ".join(f["name"] for f in msg.get("files", [])))
+            i["thread"] = thread
+            i["status"] = "new"
+            i["done_by"], i["done_at"] = "", None
+            _write_json(p, i)
+            self.commit(f"Reply to info {iid}: {_line('; '.join(what), 60)}", user, [f"Info: {iid}", "Action: info"])
+        return i
+
     def discard_changes(self) -> None:
         """Undo files changed but not committed (a set of changes that failed half-way)."""
         self._server_only()
@@ -901,6 +1043,9 @@ class Inventory:
             if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}", iid or "") or not p.is_file():
                 raise ToolError("That info is gone — someone may have deleted it.")
             p.unlink()
+            files = self._info_dir() / "files" / iid
+            if files.is_dir():
+                shutil.rmtree(files)
             self.commit("Delete info from the lab", user, [f"Info: {iid}", "Action: info"])
 
     def info_markdown(self) -> str:
@@ -914,6 +1059,15 @@ class Inventory:
                      else f" — about the consumable **{i.get('consumable_name') or ''}** (item_no {i['consumable']})" if i.get("consumable") else "")
             lines.append(f"- [{when}] {i.get('user') or 'someone'}{about} (info `{i['id']}`):")
             lines += ["  " + t for t in i.get("text", "").splitlines()]
+            lines += [f"  - file: `{f.get('path')}`" for f in i.get("files") or [] if isinstance(f, dict)]
+            for m in i.get("thread") or []:
+                if not isinstance(m, dict):
+                    continue
+                who = "agent" if m.get("from") == "agent" else (m.get("user") or "someone")
+                lines.append(f"  - {who}: " + " ".join(str(m.get("text") or "").split()))
+                lines += [f"    - file: `{f.get('path')}`" for f in m.get("files") or [] if isinstance(f, dict)]
+                if isinstance(m.get("answer"), dict):
+                    lines.append(f"    - answer ({m['answer'].get('user') or 'someone'}): {m['answer'].get('value')}")
         return "\n".join(lines) + "\n"
 
     # ---- GitHub ---------------------------------------------------------------------
@@ -1197,15 +1351,37 @@ class Inventory:
         return f"{path}: merged" + (f"; {where} kept for {', '.join(sorted(kept))}" if kept else "")
 
     def _merge_info_file(self, path: str) -> str:
-        """A note from the lab changed on both sides: both kept; "done" wins over "new"; both remarks kept."""
+        """A note from the lab changed on both sides (people here, an agent on GitHub): both kept. The conversation
+        (``thread``) and the files are joined, every answer kept; the status follows who spoke last — a person's reply
+        or answer after the agent's last message opens the note again (``new``), else "done" wins, then the agent's
+        ``question``; both remarks (``agent_note``) kept."""
         ours, theirs = self._stage_json(path, 2), self._stage_json(path, 3)
         if ours is None or theirs is None:  # deleted on one side: it stays deleted
             (self.repo / path).unlink(missing_ok=True)
             return f"{path}: deleted"
         out = {**ours, **theirs}
+        msgs: dict = {}
+        for side in (ours, theirs):
+            for m in side.get("thread") or []:
+                if not isinstance(m, dict) or not m.get("id"):
+                    continue
+                had = msgs.get(m["id"])
+                msgs[m["id"]] = {**m, **({"answer": had["answer"]} if had and had.get("answer") and not m.get("answer") else {})}
+        if msgs:
+            out["thread"] = sorted(msgs.values(), key=lambda m: float(m.get("at") or 0))
+        files = {f.get("name"): f for side in (ours, theirs) for f in side.get("files") or [] if isinstance(f, dict)}
+        if files:
+            out["files"] = list(files.values())
+        agent = max((float(m.get("at") or 0) for m in msgs.values() if m.get("from") == "agent"), default=0.0)
+        person = max([float(m.get("at") or 0) for m in msgs.values() if m.get("from") != "agent"]
+                     + [float(m["answer"].get("at") or 0) for m in msgs.values() if isinstance(m.get("answer"), dict)], default=0.0)
         done = theirs if theirs.get("status") == "done" else ours if ours.get("status") == "done" else None
-        if done is not None:
+        if person and person > max(agent, float((done or {}).get("done_at") or 0)):
+            out.update(status="new", done_by="", done_at=None)
+        elif done is not None:
             out.update(status="done", done_by=done.get("done_by", ""), done_at=done.get("done_at"))
+        elif "question" in (ours.get("status"), theirs.get("status")):
+            out["status"] = "question"
         notes = [n for n in dict.fromkeys(str(d.get("agent_note") or "").strip() for d in (theirs, ours)) if n]
         if notes:
             out["agent_note"] = "\n\n".join(notes)[:4000]

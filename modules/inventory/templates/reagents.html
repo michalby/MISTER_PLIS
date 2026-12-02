@@ -104,9 +104,14 @@
     <p class="rg-info-hint" id="rg-info-hint">{{ _("Instead of editing: “the Sigma acetone moved to cabinet 3”, “only two bottles left — order more”, or paste a transcript of a walk round the lab. The records are corrected from it later.") }}</p>
     {% endif %}
     <textarea id="rg-info-text" rows="7" maxlength="60000" required placeholder="{{ _('What changed? Long texts and transcripts are fine.') }}"></textarea>
+    <div class="rg-chosen" id="rg-info-chosen" hidden></div>
     <div class="fb-foot">
       <span class="fb-who" id="rg-info-who"></span>
-      <button type="submit" class="btn btn-primary btn-small" id="rg-info-send">{{ _("Send") }}</button>
+      <span class="rg-foot-actions">
+        <button type="button" class="btn btn-small" id="rg-info-attach" title="{{ _('Photos of labels, an SDS, a supplier’s list… (you can also paste or drop them here)') }}">{{ icon("upload", 14) }}{{ _("Attach") }}</button>
+        <input type="file" id="rg-info-file" multiple hidden>
+        <button type="submit" class="btn btn-primary btn-small" id="rg-info-send">{{ _("Send") }}</button>
+      </span>
     </div>
     <div class="fb-thanks" aria-live="polite">
       <span class="fb-thanks-icon">{{ icon("check", 22) }}</span>

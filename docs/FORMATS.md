@@ -200,6 +200,7 @@ reagents/
                                             "size": normal|large}
         mister_plis_consumables.json       the same for the consumables
         info/<YYYYmmdd-HHMMSS>-<4 hex>.json  a note from the lab (below)
+        info/files/<note id>/<name>        files attached to that note or to a reply in it (from 0.39.0)
         agent-tasks/<YYYY-MM-DD>.md        (0.33–0.36) tasks for a web agent, written by the tidy-up (below)
         agent-results/<YYYY-MM-DD-HHMM>.json  (0.33–0.36) a web agent's answers (below)
         AGENTS.md                          the repository's own rules (not written by MISTER PLIS)
@@ -231,11 +232,24 @@ reagents/
   "value", "source", "quote"}]}]}`. Neither is written nor read from 0.37.0.
 
 - **A note from the lab (`info/*.json`)** has the fields `id`, `text`, `user`, `created`, `reagent`,
-  `reagent_name`, `page` and `status` (`new` / `done`). It may also have:
+  `reagent_name`, `page` and `status` (`new` / `done`; from 0.39.0 also `question`: an agent waits for a person's
+  answer — older versions show it as not dealt with). It may also have:
   - `consumable`, `consumable_name`;
   - `done_by`, `done_at`;
   - `agent_note`: an agent's question or remark (the tidy-up's, 0.33–0.36; an agent working on the repository,
     as its AGENTS.md asks); shown under the note.
+  - from 0.39.0, `files`: `[{"name", "path": "info/files/<id>/<name>", "type": media type, "size": bytes}]`, attached
+    when the note was sent (photos, PDF, text, spreadsheets, documents; at most 10 at once, 20 MB each; a photo over
+    1 MB is kept as a JPEG at most 2400 px wide). `text` may then be empty.
+  - from 0.39.0, `thread`: the conversation under the note, oldest first: `[{"id": 8 hex (any unique text), "from":
+    "agent"|"person", "user", "at": Unix time, "text", "files": [as above], "ask": {"kind": "yes_no"|"choice"|"text",
+    "options": [str] (choice)}, "answer": {"value": "yes"|"no"|an option|text, "user", "at"}}]`. An agent working on
+    the repository adds its messages (`from` = `agent`), with `ask` for a question; MISTER PLIS adds people's replies
+    and answers, and sets `status` back to `new`. Older versions ignore it (they show `text` only).
+
+  Two changes of one note (here and on GitHub) are merged: the conversations and files joined, the answers kept, and
+  the status following who spoke last (a person's reply after the agent's last message: `new`; else `done`, then
+  `question`). Files are not sent to the app on a computer; it shows their names.
 
   From commit `64e1771` on, `created` keeps microseconds (a float); before that it was whole seconds.
 - **Commits:** every change is one commit by the person (email `reagents@mister-plis.local`), with trailers

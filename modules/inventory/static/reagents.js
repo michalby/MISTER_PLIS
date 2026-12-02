@@ -1017,16 +1017,146 @@
         i.reagent ? el("span", {}, " · ", el("a", { class: "link", href: `/reagents/${i.reagent}` }, `#${i.reagent} ${i.reagent_name || ""}`)) : null,
         i.consumable ? el("span", {}, " · ", el("a", { class: "link rg-info-cons", href: `/consumables/${i.consumable}`, title: MP.t("Consumables") }, MP.icon("box", 13), `#${i.consumable} ${i.consumable_name || ""}`)) : null,
         i.status === "done" ? el("span", { class: "chip chip-live" }, MP.t("dealt with")) : null,
-        i.agent_note ? el("span", { class: "chip" }, MP.t("question from the agent")) : null,
+        i.status === "question" ? el("span", { class: "chip rg-chip-ask" }, MP.t("the agent asks you")) : null,
+        i.agent_note && i.status !== "question" ? el("span", { class: "chip" }, MP.t("question from the agent")) : null,
         el("span", { class: "rg-spacer" }),
         CLIENT ? null : el("button", { type: "button", class: "btn btn-small", onclick: async () => { try { await api(`${INFO_API}/${i.id}`, { json: { status: i.status === "done" ? "new" : "done" } }); reload(); } catch (err) { MP.toast(err.message, 5000); } } },
           i.status === "done" ? MP.t("Reopen") : MP.t("Dealt with")),
         full && !CLIENT ? el("button", { type: "button", class: "icon-btn icon-btn-sm", title: MP.t("Delete"), "aria-label": MP.t("Delete"), onclick: async () => { if (!confirm(MP.t("Delete this info?"))) return; try { await api(`${INFO_API}/${i.id}`, { method: "DELETE" }); reload(); } catch (err) { MP.toast(err.message, 5000); } } }, MP.icon("trash", 14)) : null),
-      el("div", { class: "rg-pre" }, i.text),
-      i.agent_note ? el("div", { class: "rg-agent-note" }, MP.icon("info", 14), i.agent_note) : null);
+      i.text ? el("div", { class: "rg-pre" }, i.text) : null,
+      attachments(i.id, i.files),
+      i.agent_note ? el("div", { class: "rg-agent-note" }, MP.icon("info", 14), i.agent_note) : null,
+      thread(i),
+      CLIENT ? null : replyBox(i));
     return el("section", { class: "rg-info-list" }, heading ? el("h3", { class: "rg-sub" }, MP.icon("info", 16), heading) : null, items.map(card));
   }
   function reload() { if (VIEW === "info") infoView(); else if (VIEW === "item") itemView(); }
+
+  // files attached to a note or to a reply: photos shown small (a click opens them), other files as links. On a
+  // computer with a copy from the lab's server the files aren't there: only their names
+  const fileUrl = (iid, name) => `${INFO_API}/${encodeURIComponent(iid)}/files/${encodeURIComponent(name)}`;
+  function attachments(iid, files) {
+    files = (files || []).filter((f) => f && f.name);
+    if (!files.length) return null;
+    return el("div", { class: "rg-files" }, files.map((f) => {
+      const img = /^image\/(jpeg|png|gif|webp)$/.test(f.type || "");
+      if (CLIENT) return el("span", { class: "rg-file", title: MP.t("The file is on the lab's server") }, MP.icon(img ? "image" : "file", 14), f.name);
+      return img
+        ? el("a", { class: "rg-file-img", href: fileUrl(iid, f.name), target: "_blank", rel: "noopener", title: f.name }, el("img", { src: fileUrl(iid, f.name), alt: f.name, loading: "lazy" }))
+        : el("a", { class: "rg-file", href: fileUrl(iid, f.name), target: "_blank", rel: "noopener" }, MP.icon("file", 14), f.name, el("span", { class: "muted" }, ` ${MP.bytes(f.size)}`));
+    }));
+  }
+
+  // the conversation under a note: the agent's replies and questions, people's replies and answers
+  const SAY = (v) => (v === "yes" ? MP.t("yes") : v === "no" ? MP.t("no") : v);
+  function thread(i) {
+    const msgs = (i.thread || []).filter((m) => m && (m.text || m.ask || (m.files || []).length));
+    if (!msgs.length) return null;
+    return el("div", { class: "rg-thread" }, msgs.map((m) => el("div", { class: `rg-msg${m.from === "agent" ? " is-agent" : ""}` },
+      el("div", { class: "rg-msg-meta" }, m.from === "agent" ? el("span", { class: "rg-agent-name" }, MP.icon("tool", 13), m.user || MP.t("Agent")) : el("b", {}, m.user || MP.t("someone")),
+        m.at ? el("span", { class: "muted" }, ` · ${MP.datetime(m.at)}`) : null),
+      m.text ? el("div", { class: "rg-pre" }, m.text) : null,
+      attachments(i.id, m.files),
+      m.ask ? askBox(i, m) : null)));
+  }
+  async function answer(i, m, value, btn) {
+    if (btn) btn.disabled = true;
+    try { await api(`${INFO_API}/${encodeURIComponent(i.id)}/reply`, { json: { answer_to: m.id, answer: value } }); reload(); }
+    catch (err) { MP.toast(err.message, 5000); if (btn) btn.disabled = false; }
+  }
+  function askBox(i, m) {
+    const a = m.answer;
+    if (a && a.value !== undefined) {
+      return el("div", { class: "rg-answer" }, MP.icon("check", 14), el("span", {}, MP.t("Answer:"), " ", el("b", {}, SAY(String(a.value)))),
+        el("span", { class: "muted" }, ` · ${a.user || MP.t("someone")}${a.at ? ` · ${MP.datetime(a.at)}` : ""}`));
+    }
+    if (CLIENT) return el("div", { class: "rg-ask muted" }, MP.t("Answer it on the lab's server."));
+    const kind = m.ask.kind;
+    if (kind === "yes_no" || kind === "choice") {
+      const opts = kind === "yes_no" ? ["yes", "no"] : (m.ask.options || []).map(String);
+      return el("div", { class: "rg-ask" }, opts.map((o) => {
+        const b = el("button", { type: "button", class: "btn btn-small" }, SAY(o));
+        b.addEventListener("click", () => answer(i, m, o, b));
+        return b;
+      }));
+    }
+    const input = el("input", { type: "text", maxlength: "2000", placeholder: MP.t("Your answer") });
+    const send = el("button", { type: "submit", class: "btn btn-small btn-primary" }, MP.t("Answer"));
+    return el("form", { class: "rg-ask", onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) answer(i, m, input.value, send); else input.focus(); } },
+      el("div", { class: "control" }, input), send);
+  }
+
+  // files chosen for sending: a list of chips; added by a button, pasted or dropped
+  const ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.heic,.pdf,.txt,.md,.csv,.json,.xlsx,.xls,.ods,.docx,.doc,.odt";
+  function chooser(box) {
+    let chosen = [];
+    const draw = () => {
+      put(box, chosen.map((f, n) => el("span", { class: "rg-chip-file" }, MP.icon(/^image\//.test(f.type) ? "image" : "file", 13), f.name,
+        el("span", { class: "muted" }, ` ${MP.bytes(f.size)}`),
+        el("button", { type: "button", class: "icon-btn icon-btn-sm", "aria-label": MP.t("Remove"), onclick: () => { chosen.splice(n, 1); draw(); } }, MP.icon("x", 12)))));
+      box.hidden = !chosen.length;
+    };
+    return {
+      add(files) {
+        for (const f of files) {
+          const name = f.name && f.name !== "image.png" ? f.name : `${MP.t("pasted image")} ${chosen.length + 1}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`;
+          chosen.push(f.name === name ? f : new File([f], name, { type: f.type }));
+        }
+        draw();
+      },
+      files: () => chosen,
+      clear() { chosen = []; draw(); },
+      // paste (a screenshot, a photo copied from elsewhere) and drop, on the given element
+      listen(on) {
+        on.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); this.add(fs); } });
+        on.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
+        on.addEventListener("drop", (e) => { const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) { e.preventDefault(); this.add(fs); } });
+      },
+    };
+  }
+  function filePicker(pick) {
+    const input = el("input", { type: "file", multiple: true, accept: ACCEPT, hidden: true });
+    input.addEventListener("change", () => { pick.add([...input.files]); input.value = ""; });
+    return input;
+  }
+  // a form with text and files: as JSON when there are no files
+  function sendBody(fields, files) {
+    if (!files.length) return { json: fields };
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    for (const f of files) fd.append("files", f, f.name);
+    return { method: "POST", body: fd };
+  }
+
+  // a reply under a note: more to say, more files, or what the agent asked without its own question box
+  function replyBox(i) {
+    const wrap = el("div", { class: "rg-reply" });
+    const open = el("button", { type: "button", class: "btn btn-small rg-reply-open" }, MP.icon("edit", 14), MP.t("Reply"));
+    open.addEventListener("click", () => {
+      const text = el("textarea", { rows: 3, maxlength: "60000", placeholder: MP.t("More for the agent: an answer, a correction, a photo…") });
+      const chips = el("div", { class: "rg-chosen", hidden: true });
+      const pick = chooser(chips);
+      pick.listen(text);
+      const input = filePicker(pick);
+      const send = el("button", { type: "submit", class: "btn btn-small btn-primary" }, MP.t("Send"));
+      const form = el("form", { class: "rg-reply-form" }, text, chips, el("div", { class: "rg-reply-foot" },
+        el("button", { type: "button", class: "btn btn-small", onclick: () => input.click() }, MP.icon("upload", 14), MP.t("Attach")), input,
+        el("span", { class: "rg-spacer" }),
+        el("button", { type: "button", class: "btn btn-small", onclick: () => put(wrap, open) }, MP.t("Cancel")), send));
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!text.value.trim() && !pick.files().length) { text.focus(); return; }
+        send.disabled = true;
+        try { await api(`${INFO_API}/${encodeURIComponent(i.id)}/reply`, sendBody({ text: text.value }, pick.files())); reload(); }
+        catch (err) { MP.toast(err.message, 5000); send.disabled = false; }
+      });
+      text.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.requestSubmit(); } });
+      put(wrap, form);
+      text.focus();
+    });
+    wrap.append(open);
+    return wrap;
+  }
 
   // a sync that fails, or changes that wait long to reach the repository, are said on every inventory page — not only
   // on the Settings tab, which most people never open
@@ -1075,6 +1205,14 @@
     const btn = $("#rg-info-btn"), pop = $("#rg-info-pop"), form = $("#rg-info-form"), text = $("#rg-info-text"), send = $("#rg-info-send");
     if (!btn || !pop) return;
     const DRAFT = "mp:rg-info-draft";
+    const pick = chooser($("#rg-info-chosen"));
+    pick.listen(pop);
+    const fileIn = $("#rg-info-file");
+    fileIn.accept = ACCEPT;
+    fileIn.addEventListener("change", () => { pick.add([...fileIn.files]); fileIn.value = ""; });
+    const attach = $("#rg-info-attach");
+    if (CLIENT) attach.hidden = true;  // files go to the repository through the lab's server
+    else attach.addEventListener("click", () => fileIn.click());
     const about = () => (VIEW === "item" || VIEW === "edit") && MP.rgCurrent ? MP.rgCurrent : null;
     function place() {
       const r = btn.getBoundingClientRect();
@@ -1110,12 +1248,12 @@
     window.addEventListener("resize", () => { if (!pop.hidden) place(); });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!text.value.trim()) { text.focus(); MP.toast(MP.t("Write a few words first.")); return; }
+      if (!text.value.trim() && !pick.files().length) { text.focus(); MP.toast(MP.t("Write a few words first.")); return; }
       send.disabled = true;
       const a = about();
       try {
-        await api(INFO_API, { json: { text: text.value, [CONS ? "consumable" : "reagent"]: a ? a.id : "", page: location.pathname + location.search } });
-        text.value = ""; try { localStorage.removeItem(DRAFT); } catch (_) { }
+        await api(INFO_API, sendBody({ text: text.value, [CONS ? "consumable" : "reagent"]: a ? a.id : "", page: location.pathname + location.search }, pick.files()));
+        text.value = ""; pick.clear(); try { localStorage.removeItem(DRAFT); } catch (_) { }
         pop.classList.add("is-sent");
         setTimeout(close, 1500);
         const n = $("#rg-n-info"); if (n) { n.hidden = false; n.textContent = String((parseInt(n.textContent, 10) || 0) + 1); }

@@ -5,7 +5,7 @@ The lab's reagent and consumables inventories:
 - two workbooks in one GitHub repository (the lab's inventory repository), edited from the pages;
 - each change committed by the person who made it, and merged with GitHub's changes cell by cell;
 - orders (To order → Ordered → Arrived), notes from the lab, portion labels on the P-touch printer;
-- notes from the lab (`info/*.json` in the repository, synced like everything else). The tidy-up by a local model
+- notes from the lab (`info/*.json` in the repository, synced like everything else), with files (`info/files/<id>/`) and a conversation with an agent working on the repository: its messages and questions (yes/no, a choice, a short answer), people's replies and answers. The tidy-up by a local model
   (0.33–0.36) was removed in 0.37.0: it wasn't reliable enough. Its old folder `tidy/` is left on disk, unused.
 
 - **Data:** `<data>/modules/inventory/` (before reorg P5: `<data>/reagents/`, moved once at start, the old folder kept
@@ -44,7 +44,7 @@ The lab's reagent and consumables inventories:
   save to conclude; nothing is saved while `.git/MERGE_HEAD` exists, and a sync undoes a stale one first. Workbooks
   are merged cell by cell; a row added on both sides under one number: the one added here gets the next free number,
   its notes follow it and a note tells the lab (a label may be printed); a row deleted on GitHub and changed here, or a
-  cell of a column GitHub removed, is a clash. `info/*.json` are merged by status ("done" wins, both remarks kept),
+  cell of a column GitHub removed, is a clash. `info/*.json` are merged by status and conversation (both sides' messages kept; a person's reply after the agent's last message opens the note again, else "done" wins; both remarks kept),
   `mister_plis*.json` key by key (GitHub's, with the settings changed here put back); any other file in conflict
   stops the sync with its own message. Merged cells are unmerged where a value is written; a blank header cell is
   left out without moving the other columns. A failing sync, or changes waiting unsent over 30 minutes, show as a

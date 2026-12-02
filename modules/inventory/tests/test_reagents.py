@@ -160,6 +160,43 @@ def test_info_from_the_lab(inv):
         inv.add_info("  ")
 
 
+def test_info_with_files_and_the_agents_questions(inv):
+    """A note can carry files (in the repository, for the agent); a large photo is kept scaled down. The agent asks in
+    the note's thread; a person answers (or adds more), which opens the note again for the agent's next run."""
+    import random
+
+    from PIL import Image
+
+    rnd = random.Random(1)
+    big = Image.frombytes("RGB", (3000, 2000), bytes(rnd.getrandbits(8) for _ in range(3000 * 2000 * 3)))
+    buf = io.BytesIO()
+    big.save(buf, "PNG")
+    n = inv.add_info("", user="Ola", files=[("etykieta APS.png", buf.getvalue()), ("SDS.pdf", b"%PDF-1.4 x")])
+    assert [f["name"] for f in n["files"]] == ["etykieta APS.jpg", "SDS.pdf"]
+    path, media = inv.info_file(n["id"], "etykieta APS.jpg")
+    assert media == "image/jpeg" and max(Image.open(path).size) == 2400 and path.parent == inv.repo / "info" / "files" / n["id"]
+    assert f"info/files/{n['id']}/SDS.pdf" in inv.info_markdown()
+    for bad in ([("run.exe", b"MZ")], [("x.txt", b"")]):
+        with pytest.raises(ToolError):
+            inv.add_info("x", files=bad)
+    with pytest.raises(ToolError):
+        inv.info_file(n["id"], "../../wykaz.xlsx")
+    # the agent, working on the repository, asks
+    p = inv.repo / "info" / f"{n['id']}.json"
+    note = json.loads(p.read_text(encoding="utf-8"))
+    note.update(status="question", thread=[{"id": "q1", "from": "agent", "user": "Inventory agent", "at": 1.0,
+                                            "text": "Is this label_no 117?", "ask": {"kind": "yes_no"}}])
+    p.write_text(json.dumps(note), encoding="utf-8")
+    with pytest.raises(ToolError):
+        inv.reply_info(n["id"], "Ola", answer_to="q1", answer="maybe")
+    r = inv.reply_info(n["id"], "Ola", answer_to="q1", answer="yes", text="the new bottle", files=[("lot.jpg", b"\xff\xd8 small")])
+    assert r["status"] == "new" and r["thread"][0]["answer"]["value"] == "yes" and r["thread"][1]["text"] == "the new bottle"
+    assert inv.info_file(n["id"], "lot.jpg")[0].read_bytes() == b"\xff\xd8 small"
+    assert "answer (Ola): yes" in inv.info_markdown() and inv.history()[0]["subject"].startswith(f"Reply to info {n['id']}")
+    inv.delete_info(n["id"])
+    assert not (inv.repo / "info" / "files" / n["id"]).exists()
+
+
 def _cell(path, rid, col):
     ws = load_workbook(path / XLSX)["reagents"]
     hdr = [c.value for c in ws[1]]
@@ -283,6 +320,12 @@ def test_api_round_trip(client, app_inv):
         info = client.post("/api/reagents/info", json={"text": "only two bottles left", "reagent": "1"}).json()
         assert info["user"] == "Ola" and "only two bottles left" in client.get("/api/reagents/info.md").text
         assert client.post(f"/api/reagents/info/{info['id']}", json={"status": "done"}).json()["status"] == "done"
+        sent = client.post("/api/reagents/info", data={"text": "the label", "reagent": "1"}, files=[("files", ("label.jpg", b"\xff\xd8 jpeg", "image/jpeg"))]).json()
+        got = client.get(f"/api/reagents/info/{sent['id']}/files/label.jpg")
+        assert got.status_code == 200 and got.content == b"\xff\xd8 jpeg" and got.headers["content-type"] == "image/jpeg"
+        assert client.get(f"/api/reagents/info/{sent['id']}/files/nope.jpg").status_code == 404
+        r = client.post(f"/api/reagents/info/{sent['id']}/reply", data={"text": "and the lot"}, files=[("files", ("lot.pdf", b"%PDF", "application/pdf"))]).json()
+        assert r["thread"][0]["user"] == "Ola" and r["thread"][0]["files"][0]["name"] == "lot.pdf"
         assert client.post(f"/api/reagents/{new['id']}/dispose", json={}).json()["is_disposed"] is True
         assert client.post("/api/reagents/fields", json={"display": {"quick": ["_to_order", "is_disposed"]}}).json()["config"]["quick"] == ["_to_order", "is_disposed"]
         st = client.get("/api/reagents/status").json()
