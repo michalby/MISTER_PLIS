@@ -76,6 +76,24 @@ def test_a_table_too_big_for_excel_is_kept_as_csv_only(tmp_path, monkeypatch):
     table = next(o for o in job.outputs if o["kind"] == "table")
     assert table["file"].endswith(".csv") and not list((job.workdir / "tables").glob("*.xlsx"))
     assert len(pd.read_csv(job.workdir / table["file"])) == 600
+    # the tool's own .xlsx download of such a table is offered as .csv (it can't be a workbook), not a failed job
+    from mister_plis import excel
+
+    monkeypatch.setattr(excel, "XLSX_ROWS", 100)
+    job = _run(m, _tool(rows=600, download="t.xlsx"))
+    table = next(o for o in job.outputs if o["kind"] == "table")
+    assert table["download"]["name"].endswith("_t.csv") and len(pd.read_csv(job.workdir / "out" / table["download"]["name"])) == 600
+
+
+def test_control_characters_in_a_cell_dont_fail_the_workbook(tmp_path):
+    from openpyxl import load_workbook
+
+    from mister_plis.excel import write_table_workbook
+
+    df = pd.DataFrame({"sample\x01": ["WT\x00 light", "line\nbreak\ttab"], "value": [1, 2]})
+    write_table_workbook(tmp_path / "t.xlsx", {"Sheet\x02": df}, notes=[("Note\x1f", "x\x07")])
+    ws = load_workbook(tmp_path / "t.xlsx").worksheets[0]
+    assert [c.value for c in ws[1]] == ["sample", "value"] and ws["A2"].value == "WT light" and ws["A3"].value == "line\nbreak\ttab"
 
 
 def test_input_files_are_kept_and_bring_an_expired_upload_back(tmp_path):
@@ -231,7 +249,29 @@ def test_moving_to_another_storage_folder(tmp_path, monkeypatch):
     (data / "tool-data" / "molarity" / "compounds.json").write_text('{"Tris": 121.14}', encoding="utf-8")
     with pytest.raises(ToolError, match="running"):
         storage.choose(str(new), True, busy=True)
-    r = storage.choose(str(new), True, busy=False)
+    assert not storage.moving.is_set()
+
+    # a copy that fails leaves nothing behind in the new folder (a new try starts clean); the originals stay
+    real = storage.copy_verified
+    monkeypatch.setattr(storage, "copy_verified", lambda src, dest: real(src, dest) if src.name == "jobs" else
+                        (_ for _ in ()).throw(ToolError("The copy of x differs from the original.")))
+    with pytest.raises(ToolError, match="differs"):
+        storage.choose(str(new), True, busy=False)
+    assert not list(new.iterdir()) and (data / "jobs" / job.id).is_dir() and not storage.moving.is_set()
+    monkeypatch.setattr(storage, "copy_verified", real)
+
+    # while the jobs are copied, no kept job starts (it would be left behind); the busy check comes after that
+    seen = {}
+
+    def busy():
+        with pytest.raises(ToolError, match="being moved"):
+            m.submit(_tool(rows=1), {})
+        seen["refused"] = True
+        return False
+
+    r = storage.choose(str(new), True, busy=busy)
+    assert seen["refused"] and storage.moving.is_set()  # until the restart: the old folders are renamed already
+    storage.moving.clear()  # (the restart)
     assert r["ok"] and settings.storage_path == new
     assert (new / "jobs" / job.id / "job.json").is_file() and (new / "tool-data" / "molarity" / "compounds.json").is_file()
     assert list(data.glob("jobs.moved-*")) and not (data / "jobs").exists()  # the old ones kept, renamed
@@ -255,6 +295,7 @@ def test_a_modules_storage_moves_with_the_jobs(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", str(data))
     monkeypatch.setattr(settings, "storage_dir", "")
     r = storage.choose(str(new), True, busy=False, extra=("modules/timemachine", "../escape"))
+    storage.moving.clear()  # (the restart)
     assert r["ok"] and (new / "modules" / "timemachine" / "projects.json").is_file()
     assert list((data / "modules").glob("timemachine.moved-*")) and (data / "modules" / "inventory" / "settings.json").is_file()
     assert not (tmp_path / "escape").exists()

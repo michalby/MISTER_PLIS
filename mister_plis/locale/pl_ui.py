@@ -1350,4 +1350,49 @@ UI: dict[str, str] = {
         "Ten serwer nie ma jeszcze żadnego konta. Jego administrator tworzy pierwsze: otwórz adres serwera w przeglądarce.",
     "Connect to the lab's server first: its address, your name and your password.":
         "Najpierw połącz się z serwerem laboratorium: jego adres, twoja nazwa i twoje hasło.",
+    # ---- 0.37: data safety
+    # backups (mister_plis/backup.py)
+    "The backup folder {0} is not available.": "Folder kopii zapasowych {0} jest niedostępny.",
+    "The backup folder {0} doesn't look like ours — is the disk connected? Choose it again on Settings → Jobs & backup.":
+        "Folder kopii zapasowych {0} nie wygląda na nasz — czy dysk jest podłączony? Wybierz go ponownie w Ustawienia → Zadania i kopie zapasowe.",
+    "The backup folder {0} holds another MISTER PLIS server's backups — choose it again on Settings → Jobs & backup.":
+        "W folderze kopii zapasowych {0} są kopie innego serwera MISTER PLIS — wybierz folder ponownie w Ustawienia → Zadania i kopie zapasowe.",
+    "This folder holds another MISTER PLIS server's backups. Choose another folder — or, if this server replaces that one, delete the file .mister-plis-backup.json in it and choose it again.":
+        "W tym folderze są kopie innego serwera MISTER PLIS. Wybierz inny folder — albo, jeśli ten serwer zastępuje tamten, usuń z niego plik .mister-plis-backup.json i wybierz go ponownie.",
+    "Could not back up job {0}: {1}": "Nie udało się zrobić kopii zadania {0}: {1}",
+    "{0} jobs could not be backed up; they are tried again next time. The last: {1}":
+        "Nie udało się zrobić kopii {0} zadań; zostaną spróbowane ponownie następnym razem. Ostatnie: {1}",
+    # jobs and their processes (jobs.py, runners.py, jobproc.py)
+    "The job's process stopped unexpectedly (exit code {0}).": "Proces zadania niespodziewanie się zakończył (kod wyjścia {0}).",
+    "The job's process couldn't be started: {0}": "Nie udało się uruchomić procesu zadania: {0}",
+    "The server stopped while this job was running.": "Serwer został zatrzymany w trakcie tego zadania.",
+    "The job's record couldn't be saved: {0}": "Nie udało się zapisać danych zadania: {0}",
+    "The tool {0} couldn't be loaded for this job.": "Nie udało się wczytać narzędzia {0} dla tego zadania.",
+    "The tool {0} couldn't be loaded for this job. {1}": "Nie udało się wczytać narzędzia {0} dla tego zadania. {1}",
+    "The storage folder is being moved — run it again in a few minutes.":
+        "Folder na dane jest właśnie przenoszony — uruchom ponownie za kilka minut.",
+    "sample well {0} has no dilution": "dołek próbki {0} nie ma rozcieńczenia",
+    # moving the storage folder, copying a server (storage.py, transfer.py)
+    "The storage folder is being moved already — wait until it is done.": "Folder na dane jest już przenoszony — poczekaj, aż się skończy.",
+    "The copy of {0} differs from the original.": "Kopia {0} różni się od oryginału.",
+    "The copy of {0} is missing files: {1}": "W kopii {0} brakuje plików: {1}",
+    "Could not copy {0} to {1}: {2}": "Nie udało się skopiować {0} do {1}: {2}",
+    "{0} is there already.": "{0} już istnieje.",
+    "The copy of {0} doesn't match the original — nothing was finished; try again.":
+        "Kopia {0} nie zgadza się z oryginałem — nic nie zostało dokończone; spróbuj ponownie.",
+    # updates (updater.py)
+    "the new code starts": "nowy kod się uruchamia",
+    "The packages couldn't be installed — the code is back at {0}": "Nie udało się zainstalować pakietów — kod wrócił do {0}",
+    "The new code doesn't start — the code is back at {0}": "Nowy kod się nie uruchamia — kod wrócił do {0}",
+    "There is no earlier version to go back to.": "Nie ma wcześniejszej wersji, do której można wrócić.",
+    "Files were changed on this machine — going back would lose them. Undo or commit them first.":
+        "Pliki zostały zmienione na tym komputerze — powrót by je utracił. Najpierw cofnij lub zatwierdź zmiany.",
+    "That version isn't in this checkout.": "Tej wersji nie ma w tej kopii kodu.",
+    # the pages (static/js)
+    "The list of jobs couldn't be loaded — it may be out of date.": "Nie udało się wczytać listy zadań — może być nieaktualna.",
+    "The recent results couldn't be loaded.": "Nie udało się wczytać ostatnich wyników.",
+    "The earlier runs couldn't be loaded.": "Nie udało się wczytać wcześniejszych uruchomień.",
+    "This job is no longer there — it was deleted.": "Tego zadania już nie ma — zostało usunięte.",
+    "These files of the earlier run are no longer kept — upload them again: {files}":
+        "Te pliki z wcześniejszego uruchomienia nie są już przechowywane — wgraj je ponownie: {files}",
 }

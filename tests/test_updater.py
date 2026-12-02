@@ -47,3 +47,77 @@ def test_a_development_server_tells_clients_the_checkout_commit_now(monkeypatch)
     assert updater.running_commit() == "a" * 40
     monkeypatch.setenv("MISTER_PLIS_DEV_RELOAD", "1")
     assert updater.running_commit() == "b" * 40
+
+
+# ---- an update that can't be used is undone; a start that crashes falls back (B1) ------------------------------------
+
+def _repo(tmp_path, monkeypatch):
+    """A code checkout (cloned from an "origin" on disk) that the updater works in, and its two commits."""
+    import subprocess
+
+    def g(cwd, *a):
+        return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "user.email=t@example.com", "-c", "user.name=t",
+                               *a], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    g(origin, "init", "-q", "-b", "main")
+    (origin / "requirements.txt").write_text("a\n")
+    (origin / "app.py").write_text("v1\n")
+    g(origin, "add", "-A")
+    g(origin, "commit", "-qm", "v1")
+    old = g(origin, "rev-parse", "HEAD")
+    code = tmp_path / "code"
+    g(tmp_path, "clone", "-q", str(origin), str(code))
+    (origin / "requirements.txt").write_text("b\n")
+    (origin / "app.py").write_text("v2\n")
+    g(origin, "commit", "-qam", "v2")
+    new = g(origin, "rev-parse", "HEAD")
+    monkeypatch.setattr(updater, "ROOT", code)
+    monkeypatch.setattr(updater, "_update_file", lambda: tmp_path / "last_update.json")
+    monkeypatch.setattr(updater, "_good_file", lambda: tmp_path / "last_good_commit.json")
+    monkeypatch.setattr(updater, "chosen_branch", lambda: "main")
+    monkeypatch.setattr(updater, "RUNNING", {"commit": old})
+    return code, old, new, g
+
+
+def test_a_failed_install_or_new_code_that_doesnt_start_is_undone(tmp_path, monkeypatch):
+    code, old, new, _ = _repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(updater, "_pip_install", lambda how: (1, "no such package"))
+    r = updater.sync()
+    assert r["ok"] is False and r["undone"] and updater.head_info()["commit"] == old
+    assert (code / "app.py").read_text() == "v1\n" and not updater.last_update()
+
+    monkeypatch.setattr(updater, "_pip_install", lambda how: (0, ""))
+    monkeypatch.setattr(updater, "_imports_ok", lambda: (False, "SyntaxError"))
+    r = updater.sync()
+    assert r["ok"] is False and updater.head_info()["commit"] == old
+    assert any(s["name"] == "the new code starts" and not s["ok"] for s in r["steps"])
+
+    monkeypatch.setattr(updater, "_imports_ok", lambda: (True, ""))
+    r = updater.sync()
+    assert r["ok"] and r["restart"] and updater.head_info()["commit"] == new
+    assert updater.last_update()["from"] == old and updater.last_update()["to"] == new
+
+    r = updater.go_back()  # back to the commit before the update
+    assert r["ok"] and updater.head_info()["commit"] == old and (code / "app.py").read_text() == "v1\n"
+
+
+def test_a_start_that_crashes_goes_back_to_the_last_good_code(tmp_path, monkeypatch):
+    code, old, new, g = _repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(updater, "_pip_install", lambda how: (0, ""))
+    monkeypatch.setattr(updater, "_imports_ok", lambda: (True, ""))
+    assert updater.fall_back() == ""  # no good code known: nothing to go back to
+    updater.mark_good(old)
+    assert updater.sync()["ok"] and updater.head_info()["commit"] == new
+
+    (code / "app.py").write_text("edited here\n")  # local edits are never thrown away
+    assert updater.fall_back() == "" and updater.head_info()["commit"] == new
+    (code / "app.py").write_text("v2\n")
+    assert old[:12] in updater.fall_back()
+    assert updater.head_info()["commit"] == old and (code / "app.py").read_text() == "v1\n"
+    assert updater.fall_back() == ""  # the code is the good one now: nothing more
+
+    (code / "app.py").write_text("mine\n")  # a commit made here (a developer's), never pushed: never reset
+    g(code, "commit", "-qam", "mine")
+    assert updater.fall_back() == "" and (code / "app.py").read_text() == "mine\n"

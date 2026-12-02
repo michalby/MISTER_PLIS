@@ -12,6 +12,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 from .config import ROOT, settings
@@ -382,7 +383,8 @@ def main() -> None:
     _first_start()
     _show_setup_code()
     settings.port = args.port
-    if not wait_for_port(args.host, args.port):
+    port_free = wait_for_port(args.host, args.port)
+    if not port_free:
         print(f"  Port {args.port} is still in use.", file=sys.stderr, flush=True)
     if (settings.files_origin or "").strip().lower() != "off":
         from . import fileorigin
@@ -399,7 +401,7 @@ def main() -> None:
     if args.reload:
         os.environ["MISTER_PLIS_DEV_RELOAD"] = "1"
         os.environ["MISTER_PLIS_PORT"] = str(args.port)
-        uvicorn.run(
+        return uvicorn.run(
             "mister_plis.app:app",
             host=args.host,
             port=args.port,
@@ -410,9 +412,59 @@ def main() -> None:
             timeout_keep_alive=KEEP_ALIVE_S,
             proxy_headers=True, forwarded_allow_ips=_trusted_proxies(),
         )
-    else:
+    served, over = threading.Event(), threading.Event()
+    if port_free:  # (else something else answers on the port: it would pass for this server)
+        threading.Thread(target=_watch_start, args=(args.host, args.port, served, over), daemon=True).start()
+    try:
         uvicorn.run("mister_plis.app:app", host=args.host, port=args.port, log_level="info", timeout_keep_alive=KEEP_ALIVE_S,
                     proxy_headers=True, forwarded_allow_ips=_trusted_proxies())
+    except BaseException as e:
+        if not served.is_set() and not (isinstance(e, SystemExit) and e.code in (0, None)) \
+                and not isinstance(e, KeyboardInterrupt):
+            _after_failed_start()
+        raise
+    finally:
+        over.set()
+
+
+def _watch_start(host: str, port: int, served: threading.Event, over: threading.Event, seconds: float = 900) -> None:
+    """Once the server answers on its port, its code counts as good (updater.mark_good): a later start that crashes
+    falls back to it."""
+    target = {"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host)
+    deadline = time.monotonic() + seconds
+    while not over.is_set() and time.monotonic() < deadline:
+        try:
+            with socket.create_connection((target, port), timeout=1):
+                pass
+        except OSError:
+            over.wait(0.5)
+            continue
+        served.set()
+        from . import updater
+
+        updater.mark_good()
+        return
+
+
+def _after_failed_start() -> None:
+    """The server stopped before it served anything: new code that doesn't start goes back to the last code that
+    did (updater.fall_back), once, and the server starts again."""
+    if os.environ.get("MISTER_PLIS_FELL_BACK") == "1":
+        print("\n  !!! MISTER PLIS didn't start, even with the code it went back to. See the errors above.\n",
+              file=sys.stderr, flush=True)
+        return
+    try:
+        from . import updater
+
+        done = updater.fall_back()
+    except Exception as e:  # noqa: BLE001 - never hide the start's own error
+        print(f"  (couldn't go back to the last code that started: {e})", file=sys.stderr, flush=True)
+        return
+    if done:
+        print(f"\n  !!! {done}\n  !!! Starting again with it. Updates from GitHub bring the newer code back later.\n",
+              file=sys.stderr, flush=True)
+        os.environ["MISTER_PLIS_FELL_BACK"] = "1"
+        updater._restart_now()
 
 
 if __name__ == "__main__":

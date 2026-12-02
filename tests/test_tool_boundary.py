@@ -64,6 +64,58 @@ def test_tool_data_moves_from_the_old_place_once(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         toolkit.tool_data_dir("../elsewhere")
 
+    # toolkit 1.4: the same file as JSON, read and written whole; update() never loses a change made meanwhile
+    data = toolkit.tool_data_json("molarity", "compounds.json", default={})
+    assert data.load() == {"Tris": 121.14, "HEPES": 238.3}
+    import threading
+
+    def add(i):
+        data.update(lambda d: d.__setitem__(f"C{i}", float(i)))
+
+    threads = [threading.Thread(target=add, args=(i,)) for i in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(data.load()) == 22 and not list(path.parent.glob("*.tmp"))
+    assert toolkit.tool_data_json("molarity", "missing.json", default=[]).load() == []
+
+
+def test_names_made_safe_never_overwrite_one_another(tmp_path):
+    import unicodedata
+    import zipfile
+
+    ctx = toolkit.RunContext("j", tmp_path)
+    a, b = ctx.out("a:b.png", unique=True), ctx.out("a?b.png", unique=True)
+    assert (a.name, b.name) == ("a_b.png", "a_b-2.png")
+    assert ctx.out("a:b.png").name == "a_b.png"  # without unique: as before
+    decomposed = unicodedata.normalize("NFD", "zdjęcie.png")
+    assert toolkit.safe_filename(decomposed) == "zdjęcie.png"  # a name from a Mac keeps its "ę"
+    long = toolkit.safe_filename("ż" * 200 + ".xlsx")
+    assert long.endswith("ż.xlsx") and len(long.encode("utf-8")) <= 150
+    files = []
+    for folder in ("one", "two"):
+        (tmp_path / folder).mkdir()
+        files.append(tmp_path / folder / "data.csv")
+        files[-1].write_text(folder, encoding="utf-8")
+    toolkit.zip_files(files, tmp_path / "all.zip")
+    with zipfile.ZipFile(tmp_path / "all.zip") as zf:
+        assert zf.namelist() == ["data.csv", "data-2.csv"] and zf.read("data-2.csv") == b"two"
+
+
+def test_an_upload_keeps_the_name_it_was_uploaded_with(tmp_path):
+    import io
+
+    from mister_plis.jobs import UploadStore
+
+    store = UploadStore(tmp_path)
+    up = store.save("pomiar 3+4: 5 µl.csv", io.BytesIO(b"x"))
+    assert up.name == "pomiar 3_4_ 5 µl.csv" and up.display_name == "pomiar 3+4: 5 µl.csv"
+    again = store.get(up.id)
+    assert again.path == up.path and again.display_name == "pomiar 3+4: 5 µl.csv"
+    plain = store.save("plain.csv", io.BytesIO(b"x"))
+    assert store.get(plain.id).display_name == "plain.csv"
+
 
 def test_find_program(tmp_path, monkeypatch):
     from mister_plis.config import settings

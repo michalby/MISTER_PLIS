@@ -12,7 +12,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import shutil
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +23,8 @@ from .config import ROOT, settings
 from .errors import ToolError
 
 MOVED = ("jobs", "tool-data")  # what a move takes along
+_move_lock = threading.Lock()  # one move at a time
+moving = threading.Event()  # set while a move copies: kept jobs aren't started meanwhile (jobs.JobManager.submit)
 
 
 def choice_file() -> Path:
@@ -125,9 +129,9 @@ def _files(root: Path) -> dict[str, Path]:
 
 def copy_verified(src: Path, dest: Path) -> int:
     """Copy the folder ``src`` to ``dest`` (which must not exist) through ``dest.partial``, check every file (size and
-    SHA-256), then rename. Returns the number of files. Raises ToolError if the copy differs."""
-    part = dest.with_name(dest.name + ".partial")
-    shutil.rmtree(part, ignore_errors=True)
+    SHA-256), then rename. Returns the number of files. Raises ToolError if the copy differs (the partial copy is
+    removed)."""
+    part = dest.with_name(f"{dest.name}.partial-{secrets.token_hex(4)}")  # its own: two copies never share one
     try:
         shutil.copytree(src, part, ignore=_skip_git_locks)
         a, b = _files(src), _files(part)
@@ -137,6 +141,8 @@ def copy_verified(src: Path, dest: Path) -> int:
             q = b[rel]
             if p.stat().st_size != q.stat().st_size or _sha256(p) != _sha256(q):
                 raise ToolError(f"The copy of {rel} differs from the original.")
+        if dest.exists():
+            raise ToolError(f"{dest} is there already.")
         part.rename(dest)
         return len(a)
     except OSError as e:
@@ -147,12 +153,28 @@ def copy_verified(src: Path, dest: Path) -> int:
         raise
 
 
-def choose(text: str, move: bool, busy: bool, backup_dir: str = "", by: str = "", extra: tuple = ()) -> dict:
+def choose(text: str, move: bool, busy, backup_dir: str = "", by: str = "", extra: tuple = ()) -> dict:
     """Make ``text`` the storage folder. ``move``: copy ``jobs/``, ``tool-data/`` and ``extra`` (the modules' storage
     folders, e.g. ``modules/<id>``, relative to the storage folder) there first (checked), and rename the old ones
     ``*.moved-<date>``. The caller restarts the server afterwards."""
-    if busy:
-        raise ToolError("Jobs are running — wait until they finish, then change the storage folder.")
+    if not _move_lock.acquire(blocking=False):
+        raise ToolError("The storage folder is being moved already — wait until it is done.")
+    moved = False
+    try:
+        if move:
+            moving.set()
+        if busy() if callable(busy) else busy:  # (a callable: asked again once new jobs can no longer start)
+            raise ToolError("Jobs are running — wait until they finish, then change the storage folder.")
+        r = _choose(text, move, backup_dir, by, extra)
+        moved = move
+        return r
+    finally:
+        if not moved:  # moved: no kept job starts until the restart (the old folders are renamed already)
+            moving.clear()
+        _move_lock.release()
+
+
+def _choose(text: str, move: bool, backup_dir: str, by: str, extra: tuple) -> dict:
     new = check_folder(text, backup_dir)
     old = settings.storage_path.resolve()
     steps = []
@@ -163,11 +185,18 @@ def choose(text: str, move: bool, busy: bool, backup_dir: str = "", by: str = ""
         clash = [name for name in moved if (old / name).is_dir() and (new / name).exists()]
         if clash:
             raise ToolError(f"{new} already has {', '.join(clash)} — choose an empty folder to move into, or use it without moving.")
-        for name in moved:
-            if (old / name).is_dir():
-                (new / name).parent.mkdir(parents=True, exist_ok=True)
-                n = copy_verified(old / name, new / name)
-                steps.append({"name": f"copied {name} ({n} files) and checked them", "ok": True, "output": ""})
+        done: list[Path] = []
+        try:
+            for name in moved:
+                if (old / name).is_dir():
+                    (new / name).parent.mkdir(parents=True, exist_ok=True)
+                    n = copy_verified(old / name, new / name)
+                    done.append(new / name)
+                    steps.append({"name": f"copied {name} ({n} files) and checked them", "ok": True, "output": ""})
+        except BaseException:
+            for d in done:  # the copies made so far (the originals are untouched): a new try starts clean
+                shutil.rmtree(d, ignore_errors=True)
+            raise
     tmp = choice_file().with_suffix(".tmp")
     tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps({"dir": str(new), "chosen_at": time.time(), "by": by, "previous": str(old), "moved": bool(move)},
@@ -200,7 +229,7 @@ def move_folder_once(old: Path, new: Path, what: str = "") -> bool:
     shutil.rmtree(part, ignore_errors=True)
     part.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(old, part, symlinks=True, ignore=_skip_git_locks)
-    files = lambda root: sorted(_files(root))  # noqa: E731
+    files = lambda root: sorted((rel, p.stat().st_size) for rel, p in _files(root).items())  # noqa: E731
     if files(old) != files(part):
         shutil.rmtree(part, ignore_errors=True)
         raise OSError(f"the copy of {old} differs from the original — {what or 'it'} stays there for now")

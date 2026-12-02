@@ -87,7 +87,13 @@ def test_deleted_and_brought_back_unchanged(client, tmp_path, backup_dir):
     rec = json.loads((back.workdir / "job.json").read_text(encoding="utf-8"))
     assert rec["imported"]["format"] == 1 and rec["backed_up"]["folder"] == row["folder"]
     assert not backups.pending(back)  # it counts as backed up: cleanup may remove it again
-    again = client.post("/api/jobs/import", json={"folders": [row["folder"]]}).json()
+    # …but only once its retention is over, counted from the import (not from when it was first run)
+    back.created -= 30 * 86400
+    back.save_meta()
+    assert json.loads((back.workdir / "job.json").read_text(encoding="utf-8"))["imported"]["format"] == 1  # kept on save
+    jobs.cleanup(7 * 86400, 10**9, keep=backups.pending)
+    assert jobs.get(jid) is back
+    again =client.post("/api/jobs/import", json={"folders": [row["folder"]]}).json()
     assert again["skipped"] == [jid] and not again["imported"]
 
 

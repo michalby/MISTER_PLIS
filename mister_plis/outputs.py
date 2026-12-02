@@ -292,16 +292,21 @@ class Table(Output):
             "printable": self.printable,
         }
         if self.download:
-            if self.download.lower().endswith(".xlsx"):
+            from .excel import fits_excel
+
+            name = self.download
+            if name.lower().endswith(".xlsx") and not fits_excel(shown):  # beyond Excel's limits: a .csv file instead
+                name = name[:-5] + ".csv"
+            if name.lower().endswith(".xlsx"):
                 from .excel import write_table_workbook as write_workbook
 
-                p = save(self.download, b"")
+                p = save(name, b"")
                 write_workbook(p, {title or tr("Table"): shown})
             else:  # a comma decimal separator needs ";" between columns
                 comma = decimal_mark("xlsx_numbers") == ","
                 from .excel import csv_safe
 
-                p = save(self.download, csv_safe(df).to_csv(index=self.index, sep=";" if comma else ",", decimal="," if comma else ".").encode())
+                p = save(name, csv_safe(df).to_csv(index=self.index, sep=";" if comma else ",", decimal="," if comma else ".").encode())
             out["download"] = {"url": url_for(p), "name": p.name}
         return out
 

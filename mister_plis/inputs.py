@@ -7,6 +7,7 @@ text) and ``show_if`` (only show it when other inputs have certain values, e.g.
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, ClassVar
@@ -17,9 +18,13 @@ from .errors import ToolError
 @dataclass
 class UploadedFile:
     id: str
-    name: str
+    name: str  # the file's name on the server (safe_filename of what was uploaded)
     path: Path
     size: int
+    display_name: str = ""  # the name as it was uploaded, to show (toolkit 1.4); ``name`` when not known
+
+    def __post_init__(self):
+        self.display_name = self.display_name or self.name
 
     @property
     def suffix(self) -> str:
@@ -94,7 +99,9 @@ class Number(Input):
             return self._missing()
         try:
             v = self._convert(str(raw).strip().replace(",", ".") if isinstance(raw, str) else raw)
-        except (TypeError, ValueError):
+            if not math.isfinite(v):  # "nan", "inf", "1e400": no measurement is that
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
             raise ToolError(f"“{raw}” is not a number") from None
         if self.min is not None and v < self.min:
             raise ToolError(f"must be ≥ {self.min:g}")
@@ -303,6 +310,8 @@ class SampleTable(Input):
                 if kind == "number":
                     try:
                         row[k] = None if v in (None, "") else float(str(v).replace(",", "."))
+                        if row[k] is not None and not math.isfinite(row[k]):
+                            raise ValueError
                     except ValueError:
                         raise ToolError(f"“{v}” in column {k} is not a number") from None
                 elif kind == "checkbox":
@@ -341,6 +350,8 @@ class PlateLayout(Input):
             if role == "standard":
                 try:
                     item["value"] = float(info.get("value"))
+                    if not math.isfinite(item["value"]):
+                        raise ValueError
                 except (TypeError, ValueError):
                     raise ToolError(f"standard well {well} has no concentration") from None
             if role == "sample":
@@ -349,6 +360,8 @@ class PlateLayout(Input):
                     item["dilution"] = float(info.get("dilution") or 1)
                 except (TypeError, ValueError):
                     item["dilution"] = 1.0
+                if not math.isfinite(item["dilution"]):
+                    raise ToolError(f"sample well {well} has no dilution")
             clean[well.upper()] = item
         if not clean and self.required:
             raise ToolError("mark the blank, standard and sample wells on the plate")
@@ -387,7 +400,7 @@ class ImageSpots(Input):
                 x, y, r = (float(s.get(k)) for k in ("x", "y", "r"))
             except (TypeError, ValueError):
                 raise ToolError(f"circle {s.get('id', '?')} has no position or size") from None
-            if not (r > 0) or x != x or y != y:
+            if not (r > 0) or not all(math.isfinite(v) for v in (x, y, r)):
                 raise ToolError(f"circle {s.get('id', '?')} has no size")
             sid = str(s.get("id") or "").strip() or str(len(out) + 1)
             if sid in seen:

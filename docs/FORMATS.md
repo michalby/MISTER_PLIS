@@ -359,7 +359,25 @@ D7). It is written to `<folder>.partial`, renamed when complete, then checked. F
 person's folder and file names are also made safe for Windows and SMB shares (`toolkit.safe_filename`: a name Windows
 keeps for itself, like `Con` or `nul.txt`, gets a `_` after its stem); folders written before keep their names: each job
 remembers its backup's folder, and the catalogue finds a backup by the `(<job id>)` at the end of its name. An older backup of the same job is
-replaced only after the new one is complete.
+replaced only after the new one is complete and checked; the older one (`<folder>.old` meanwhile) is deleted only once
+the new one is in its place.
+
+From 0.37 a job that failed, was cancelled or was interrupted is backed up too when it kept its input files
+(`inputs/`), so they are copied before retention deletes the job.
+
+### `<backup>/.mister-plis-backup.json` (from 0.37)
+
+Whose backup folder it is, written when the folder is chosen on Settings → Jobs & backup:
+
+```json
+{"format": "mister-plis-backup-folder", "format_version": 1, "instance": "<lab.json instance id>", "created": 1796000000.0, "lab_name": "Smith Lab"}
+```
+
+Nothing is copied into the backup folder, nor any backup in it trusted (to delete a job from the server), unless its
+marker names this instance: an empty folder where a NAS should be mounted never passes for the backup. A folder chosen
+before 0.37 gets its marker the first time it is used if its `mister-plis-index.json` lists backups that are there;
+otherwise it must be chosen again. Choosing a folder whose marker names another instance is refused. Older versions
+ignore the file.
 
 ```
 <folder>/

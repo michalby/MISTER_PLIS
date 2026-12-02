@@ -12,6 +12,7 @@ import hashlib
 import json
 import secrets
 import shutil
+import sys
 import threading
 import time
 from collections import OrderedDict
@@ -69,7 +70,7 @@ MAX_LOADED = 200  # finished jobs whose results stay loaded in memory
 # What a finished job reads from its job.json when first needed (the rest comes from its index row).
 HEAVY = ("params", "files", "outputs", "saved_logs", "phrases", "inputs", "prefs", "provenance")
 # Excel's limits: a table beyond them is kept as .csv instead
-XLSX_ROWS, XLSX_COLS, XLSX_CELL = 1_048_576, 16_384, 32_767
+XLSX_ROWS, XLSX_COLS = 1_048_576, 16_384
 
 
 def _json_safe(v: Any) -> Any:
@@ -81,6 +82,15 @@ def _json_safe(v: Any) -> Any:
     if isinstance(v, (list, tuple)):
         return [_json_safe(x) for x in v]
     return v
+
+
+def _provenance(rec: dict) -> dict:
+    """Where a job came from, as its record says: its tool, the base that ran it, and (for a job brought back from a
+    backup) ``imported``."""
+    out = {"tool": rec.get("tool") or {}, "base": rec.get("base") or {}}
+    if isinstance(rec.get("imported"), dict):
+        out["imported"] = rec["imported"]
+    return out
 
 
 def _new_id() -> str:
@@ -103,6 +113,17 @@ def name_part(s: str) -> str:
 
 
 # --- uploads -----------------------------------------------------------------
+
+
+ORIGINAL_NAME = ".name"  # in an upload's folder: the file's name as it was uploaded, when the stored name differs
+
+
+def _shown_name(filename: str) -> str:
+    """The name to show for an uploaded file: as it was, letters normalised, without folders or control characters."""
+    import unicodedata
+
+    name = unicodedata.normalize("NFC", str(filename or "")).replace("\\", "/").rsplit("/", 1)[-1]
+    return "".join(c for c in name if c.isprintable()).strip()[:255] or "upload"
 
 
 class TooLarge(ToolError):
@@ -136,19 +157,30 @@ class UploadStore:
         if limit is not None and size > limit:
             shutil.rmtree(d, ignore_errors=True)
             raise TooLarge(limit)
-        return UploadedFile(uid, dest.name, dest, dest.stat().st_size)
+        shown = _shown_name(filename)
+        if shown != dest.name:  # the name as uploaded ("pomiar 3+4: 5 µl.csv"), for UploadedFile.display_name
+            (d / ORIGINAL_NAME).write_text(shown, encoding="utf-8")
+        return UploadedFile(uid, dest.name, dest, dest.stat().st_size, shown)
 
     def get(self, uid: str) -> UploadedFile:
         if not _valid_id(uid):
             raise ToolError("invalid upload id")
         d = self.root / uid
-        files = [p for p in d.iterdir() if p.is_file()] if d.is_dir() else []
-        if not files and self.restore and self.restore(uid):  # expired, but a job kept a copy (re-running it)
-            files = [p for p in d.iterdir() if p.is_file()] if d.is_dir() else []
-        if not files:
+
+        def files():  # (a name starting with "." is ours: the name as uploaded, a file being put back)
+            return [p for p in d.iterdir() if p.is_file() and not p.name.startswith(".")] if d.is_dir() else []
+
+        found = files()
+        if not found and self.restore and self.restore(uid):  # expired, but a job kept a copy (re-running it)
+            found = files()
+        if not found:
             raise ToolError("uploaded file has expired — please upload it again")
-        p = files[0]
-        return UploadedFile(uid, p.name, p, p.stat().st_size)
+        p = found[0]
+        try:
+            shown = (d / ORIGINAL_NAME).read_text(encoding="utf-8").strip()[:300]
+        except OSError:
+            shown = ""
+        return UploadedFile(uid, p.name, p, p.stat().st_size, shown)
 
     def cleanup(self, max_age_s: float) -> None:
         cutoff = time.time() - max_age_s
@@ -237,7 +269,7 @@ class Job:
             "saved_logs": rec.get("log") or [], "phrases": rec.get("phrases") if isinstance(rec.get("phrases"), dict) else {},
             "inputs": rec.get("inputs") if isinstance(rec.get("inputs"), dict) else {},
             "prefs": rec.get("prefs") if isinstance(rec.get("prefs"), dict) and rec.get("prefs") else dict(DEFAULT_PREFS),
-            "provenance": {"tool": rec.get("tool") or {}, "base": rec.get("base") or {}},
+            "provenance": _provenance(rec),
         }
         for k, v in values.items():
             self.__dict__.setdefault(k, v)
@@ -297,7 +329,16 @@ class Job:
         d["tool"] = {"id": self.tool_id, "name": self.tool_name, "source": "", "source_url": "", "commit": "",
                      **(self.provenance.get("tool") or {})}
         d["base"] = self.provenance.get("base") or {}
+        if self.provenance.get("imported"):  # brought back from a backup: kept, its retention counts from then
+            d["imported"] = self.provenance["imported"]
         return d
+
+    def age_from(self) -> float:
+        """When the job's retention starts: when it was made — or, for a job brought back from a backup, when it was
+        brought back (else an old job imported today would be deleted within the hour)."""
+        imported = self.provenance.get("imported") if isinstance(self.provenance, dict) else None
+        at = imported.get("at") if isinstance(imported, dict) else None
+        return max(self.created or 0.0, at) if isinstance(at, (int, float)) and not isinstance(at, bool) else (self.created or 0.0)
 
     def _dict(self, logs: bool, t, translate) -> dict:
         d = {
@@ -346,7 +387,7 @@ class Job:
             phrases=d.get("phrases") if isinstance(d.get("phrases"), dict) else {},
             inputs=d.get("inputs") if isinstance(d.get("inputs"), dict) else {},
             prefs=d.get("prefs") if isinstance(d.get("prefs"), dict) and d.get("prefs") else dict(DEFAULT_PREFS),
-            provenance={"tool": d.get("tool") or {}, "base": d.get("base") or {}}, worker=str(d.get("worker") or ""),
+            provenance=_provenance(d), worker=str(d.get("worker") or ""),
             account=str(d.get("account") or ""), device=str(d.get("device") or ""),
         )
         job.done.set()
@@ -364,9 +405,9 @@ class Job:
         return "_".join(p for p in (day, name_part(self.user), name_part(self.keyword)) if p)
 
     def file_name(self, name: str) -> str:
-        """``name`` with the prefix in front (once)."""
+        """``name`` with the prefix in front (once), at most 240 bytes (its extension kept)."""
         name, prefix = safe_filename(name), self.file_prefix()
-        return name if name.startswith(prefix + "_") else f"{prefix}_{name}"
+        return name if name.startswith(prefix + "_") else safe_filename(f"{prefix}_{name}", max_bytes=240)
 
     def record_dict(self) -> dict:
         """The job's record as written to ``job.json`` (English, plain JSON)."""
@@ -489,21 +530,36 @@ class JobManager:
         print(f"Moved {copied} job(s) from {old} to {self.root}; the old folder is now {target}.", flush=True)
 
     def cleanup(self, job_age_s: float, upload_age_s: float, keep: Callable[[Job], bool] = lambda job: False) -> None:
-        """Delete old jobs and uploads; ``keep(job)`` spares a job (e.g. its backup hasn't been made yet)."""
+        """Delete old jobs and uploads; ``keep(job)`` spares a job (e.g. its backup hasn't been made yet). What to
+        delete is decided first, without the jobs' lock (``keep`` may look at the backup folder on a NAS), which is then
+        held only to delete."""
         now = time.time()
+        doomed = []
+        for job in list(self.jobs.values()):
+            limit = job_age_s if job.record else 3600
+            if job.status not in ACTIVE and now - job.created > limit and (not job.record or now - job.age_from() > limit) \
+                    and not keep(job):
+                doomed.append(job)
         gone = []
         with self.lock:
-            for jid, job in list(self.jobs.items()):
-                limit = job_age_s if job.record else 3600
-                if job.status not in ACTIVE and now - job.created > limit and not keep(job):
-                    del self.jobs[jid]
+            for job in doomed:
+                if self.jobs.get(job.id) is job and job.status not in ACTIVE:
+                    del self.jobs[job.id]
                     shutil.rmtree(job.workdir, ignore_errors=True)
-                    gone.append(jid)
+                    gone.append(job.id)
         self.store.remove(gone)
         for root, limit in ((self.root, job_age_s), (self.live_root, 3600)):
             for d in root.iterdir():
-                if d.is_dir() and d.name not in self.jobs and now - d.stat().st_mtime > limit:
-                    shutil.rmtree(d, ignore_errors=True)
+                if not d.is_dir() or d.name in self.jobs or now - d.stat().st_mtime <= limit:
+                    continue
+                if root == self.root and record_file(d) is not None:
+                    # a job's folder whose record couldn't be read (Settings → Jobs & backup lists it): never deleted
+                    # unseen — it was never backed up either
+                    problem = f"{d.name}: its record can't be read"
+                    if problem not in self.store.problems:
+                        self.store.problems.append(problem)
+                    continue
+                shutil.rmtree(d, ignore_errors=True)
         self.uploads.cleanup(upload_age_s)
 
     def delete(self, doomed: list[Job]) -> None:
@@ -603,8 +659,10 @@ class JobManager:
         """Run ``tool``. ``job_id``, ``account``, ``device``: a job a client made (mister_plis/sync); ``start``: False
         keeps it waiting (a client's job for the server, sent when the server is reached)."""
         from .updater import RUNNING
-        from . import __version__
+        from . import __version__, storage
 
+        if storage.moving.is_set() and (bool(tool.history) or not start):
+            raise ToolError("The storage folder is being moved — run it again in a few minutes.")
         if job_id and (not _valid_id(job_id) or job_id in self.jobs or (self.root / job_id).exists()):
             raise ToolError("A job with that id is here already.")
         jid = job_id or self.new_id()
@@ -718,6 +776,13 @@ class JobManager:
         job.ctx.message = ""
         job.save_meta()
 
+    def loaded(self, job_id: str, commit: str) -> None:
+        """The job's own process loaded its tool at ``commit`` (the source's code on disk, which may be newer than what
+        the server loaded at its start): that is the code the job records."""
+        job = self.jobs.get(job_id)
+        if job is not None and isinstance(job.provenance.get("tool"), dict):
+            job.provenance["tool"]["commit"] = commit
+
     def recording(self, job_id: str, book: dict) -> None:
         self.jobs[job_id].phrases = book
 
@@ -731,21 +796,26 @@ class JobManager:
         job = self.jobs.get(job_id)
         if job is None:
             return
-        ctx = job.ctx
-        if outputs is not None:
-            job.outputs = outputs
-        job.status = status
-        if error:
-            job.error = error
-        if trace:
-            job.traceback = trace
-        job.finished = time.time()
-        if ctx is not None:
-            job.saved_logs = ctx.logs
-            job.saved_progress = ctx.progress_value
-            job.saved_message = ctx.message
-        job.save_meta()
-        job.done.set()
+        try:
+            ctx = job.ctx
+            if outputs is not None:
+                job.outputs = outputs
+            job.status = status
+            if error:
+                job.error = error
+            if trace:
+                job.traceback = trace
+            job.finished = time.time()
+            if ctx is not None:
+                job.saved_logs = ctx.logs
+                job.saved_progress = ctx.progress_value
+                job.saved_message = ctx.message
+            job.save_meta()
+        except Exception as e:  # noqa: BLE001 - the job is over all the same: its page must not wait for ever
+            job.error = (job.error + "\n" if job.error else "") + f"The job's record couldn't be saved: {e}"
+            print(f"job {job_id}: the record couldn't be saved: {e}", file=sys.stderr, flush=True)
+        finally:
+            job.done.set()
 
     def set_title(self, job: Job, title: str) -> None:
         """Give a job a title (or change it); kept with the job."""
@@ -839,7 +909,7 @@ def _keep_table(o: TableOutput, workdir: Path, index: int) -> str:
     (never both). Returns the path inside the job folder."""
     import pandas as pd
 
-    from .excel import csv_safe, write_table_workbook as write_workbook
+    from .excel import csv_safe, long_text, write_table_workbook as write_workbook
 
     df = o.df if isinstance(o.df, pd.DataFrame) else pd.DataFrame(o.df)
     shown = df.reset_index() if o.index else df
@@ -847,8 +917,7 @@ def _keep_table(o: TableOutput, workdir: Path, index: int) -> str:
     folder = workdir / "tables"
     folder.mkdir(parents=True, exist_ok=True)
     stem = f"{index + 1:02d}_{name_part(safe_filename(title))[:80] or 'Table'}"
-    too_big = len(shown) + 1 > XLSX_ROWS or len(shown.columns) > XLSX_COLS or any(
-        shown[c].map(lambda v: isinstance(v, str) and len(v) > XLSX_CELL).any() for c in shown.columns if shown[c].dtype == object)
+    too_big = len(shown) + 1 > XLSX_ROWS or len(shown.columns) > XLSX_COLS or long_text(shown)
     if too_big:
         path = folder / f"{stem}.csv"
         csv_safe(shown).to_csv(path, index=False)

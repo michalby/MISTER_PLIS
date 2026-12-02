@@ -28,6 +28,17 @@ def test_number_parsing():
     assert Number("x", required=False).parse("", no_upload) is None
     with pytest.raises(ToolError):
         Integer("n").parse("2.5", no_upload)
+    for odd in ("nan", "inf", "-inf", "1e400", float("nan")):  # no measurement is that ("Weigh out = nan")
+        with pytest.raises(ToolError, match="not a number"):
+            Number("x").parse(odd, no_upload)
+        with pytest.raises(ToolError, match="not a number"):
+            Integer("n").parse(odd, no_upload)
+    from mister_plis.inputs import SampleTable
+
+    table = SampleTable("samples", columns=[{"key": "conc", "kind": "number"}])
+    assert table.parse([{"conc": "1,5"}], no_upload)[0]["conc"] == 1.5
+    with pytest.raises(ToolError, match="not a number"):
+        table.parse([{"conc": "inf"}], no_upload)
 
 
 def test_select_checkbox_text():

@@ -137,6 +137,111 @@ def test_unavailable_backup_folder_keeps_results(client, tmp_path, backup_dir):
         gone.rename(backup_dir)
 
 
+def test_an_empty_folder_where_the_backup_was_is_never_trusted(client, tmp_path, backup_dir):
+    """The NAS isn't mounted: its mount point is there, empty. Nothing is copied into it, and no job whose backup is
+    on the NAS is deleted because of it."""
+    import json
+
+    from mister_plis import backup
+    from mister_plis.app import backups, jobs
+
+    marker = json.loads((backup_dir / backup.MARKER).read_text(encoding="utf-8"))  # written when the folder was chosen
+    assert marker["instance"] == backups.instance_id()
+    done, new = _run(client, tmp_path), _run(client, tmp_path)
+    assert backups.run(everything=True).copied >= 1 and jobs.get(done["id"]).backed_up
+    jobs.get(new["id"]).backed_up = None
+    nas = Path(str(backup_dir) + "-nas")
+    backup_dir.rename(nas)
+    backup_dir.mkdir()  # the empty mount point
+    try:
+        status = backups.run(everything=True)
+        assert "doesn't look like ours" in status.last_error and status.copied == 0 and not list(backup_dir.iterdir())
+        assert backups.folder_problem() and client.get("/api/lab").json()["status"]["last_error"]
+        for j in (done, new):
+            jobs.get(j["id"]).created -= 30 * 86400
+        jobs.cleanup(86400, 10**9, keep=backups.pending)
+        assert jobs.get(done["id"]) and jobs.get(done["id"]).backed_up and jobs.get(new["id"])
+    finally:
+        backup_dir.rmdir()
+        nas.rename(backup_dir)
+    # a folder chosen before the marker existed is still ours when it holds our backups (its catalogue says so)
+    (backup_dir / backup.MARKER).unlink()
+    backups.catalogue.rows(rescan=True)
+    assert backups.folder_problem() == "" and (backup_dir / backup.MARKER).is_file()
+    # another server's backup folder is refused when it is chosen
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / backup.MARKER).write_text(json.dumps({**marker, "instance": "someone-else"}), encoding="utf-8")
+    assert "another MISTER PLIS server" in client.post("/api/lab", json={"backup_dir": str(other)}).json()["error"]
+    jobs.cleanup(86400, 10**9, keep=backups.pending)
+    assert jobs.get(done["id"]) is None  # the NAS is back and its backup checks out: it may go now
+
+
+def test_one_job_that_cant_be_backed_up_doesnt_stop_the_others(client, tmp_path, backup_dir, monkeypatch):
+    from mister_plis import backup
+    from mister_plis.app import backups, jobs
+
+    bad, good = _run(client, tmp_path), _run(client, tmp_path)
+    real = backup.copy_job
+    monkeypatch.setattr(backup, "copy_job", lambda job, root, lab="": (_ for _ in ()).throw(ValueError("odd cell"))
+                        if job.id == bad["id"] else real(job, root, lab))
+    status = backups.run(everything=True)
+    assert status.failed == [bad["id"]] and bad["id"] in status.last_error and "odd cell" in status.last_error
+    assert jobs.get(good["id"]).backed_up and not jobs.get(bad["id"]).backed_up and backups.status is status
+
+
+def test_a_new_backup_is_checked_before_it_replaces_the_old_one(client, tmp_path, backup_dir, monkeypatch):
+    from mister_plis import backup
+    from mister_plis.app import jobs
+
+    job = jobs.get(_run(client, tmp_path)["id"])
+    folder = backup.copy_job(job, backup_dir)
+    real = backup._manifest
+    monkeypatch.setattr(backup, "_manifest", lambda part, rec: {**real(part, rec), "files": [
+        {**e, "sha256": "0" * 64} for e in real(part, rec)["files"]]})  # the new copy doesn't check out
+    with pytest.raises(OSError):
+        backup.copy_job(job, backup_dir)
+    assert backup.verify(folder)[0] and not list(folder.parent.glob("*.old")) and not list(folder.parent.glob("*.partial"))
+
+
+def test_a_failed_job_s_input_files_are_backed_up_before_it_goes(client, tmp_path, backup_dir):
+    from mister_plis.app import backups, jobs
+
+    job = jobs.get(_run(client, tmp_path, name="Failed Tester")["id"])
+    job.status, job.outputs, job.error = "failed", [], "Something went wrong"
+    job.save_meta()
+    assert backups.pending(job)  # its input file exists nowhere else
+    job.created -= 30 * 86400
+    jobs.cleanup(86400, 10**9, keep=backups.pending)
+    assert jobs.get(job.id)
+    backups.run(everything=True)
+    [folder] = [d for d in (backup_dir / "Failed Tester").iterdir() if job.id in d.name]
+    assert any(p.name.endswith("run1.csv") for p in (folder / "mister-plis" / "inputs").rglob("*"))
+    jobs.cleanup(86400, 10**9, keep=backups.pending)
+    assert jobs.get(job.id) is None
+
+
+def test_a_job_folder_whose_record_cant_be_read_is_never_deleted(client, tmp_path):
+    import os
+
+    from mister_plis.app import jobs
+
+    broken = jobs.root / "20200101-000000-abcdef"
+    broken.mkdir()
+    (broken / "job.json").write_text("{not json", encoding="utf-8")
+    os.utime(broken, (time.time() - 400 * 86400,) * 2)
+    jobs.cleanup(86400, 10**9)
+    assert (broken / "job.json").is_file() and any(p.startswith(broken.name) for p in jobs.store.problems)
+    stray = jobs.root / "20200101-000000-fedcba"  # a folder with no record at all: an unfinished copy, say
+    stray.mkdir()
+    os.utime(stray, (time.time() - 400 * 86400,) * 2)
+    jobs.cleanup(86400, 10**9)
+    assert not stray.exists()
+    import shutil
+
+    shutil.rmtree(broken)
+
+
 def test_clear_history_backs_up_the_ticked_ones_first(client, tmp_path, backup_dir):
     from mister_plis.app import jobs
 

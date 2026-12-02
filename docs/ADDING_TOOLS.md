@@ -250,31 +250,33 @@ is what says whether this server can run it: return a reason there when the prog
 `needs` asks for `requires_toolkit = ">=1.2,<2"` — or passes it only on toolkit 1.2 and newer (`TOOLKIT_VERSION`), as
 Blender render does.
 
-## The toolkit API (`TOOLKIT_API = 1`, version 1.3)
+## The toolkit API (`TOOLKIT_API = 1`, version 1.4)
 
 A tool may import **only** `mister_plis.toolkit`, and only the names listed here (they are its `__all__`). Tools will
 live in their own repositories, so everything else in `mister_plis` is internal and may change. A tools repository
 checks this with a test of its own (`tests/test_boundary.py` in `tools-png`; here, `tests/test_tool_boundary.py`
 checks the test tools). Shared helpers inside a tool source are imported relatively: `from ._spectra import read_xy`.
 A source whose manifest asks for another `requires_toolkit` than this base's toolkit version is not loaded, with a
-clear message on Settings → Tools. The version is `TOOLKIT_VERSION` ("1.3"): API 1 plus the additions marked *1.1*,
-*1.2* and *1.3* (`inputs.ImageSpots`). A source that uses them asks for `requires_toolkit = ">=1.1,<2"` (then an older MISTER PLIS refuses it with that
+clear message on Settings → Tools. The version is `TOOLKIT_VERSION` ("1.4"): API 1 plus the additions marked *1.1*,
+*1.2*, *1.3* (`inputs.ImageSpots`) and *1.4* (`ctx.out(name, unique=True)`, `UploadedFile.display_name`,
+`safe_filename(name, max_bytes=…)`, `tool_data_json`). A source that uses them asks for `requires_toolkit = ">=1.1,<2"` (then an older MISTER PLIS refuses it with that
 message instead of failing on its tools); `">=1,<2"` keeps matching.
 
 | Name | What it is |
 |---|---|
-| `TOOLKIT_API`, `TOOLKIT_VERSION` | this API's version (1), and which additions to it are here ("1.3") |
+| `TOOLKIT_API`, `TOOLKIT_VERSION` | this API's version (1), and which additions to it are here ("1.4") |
 | `Tool`, `Params`, `RunContext` | the tool definition, the parsed inputs (`p`), the run context (`ctx`); `Tool(needs=...)` is *1.2* |
-| `inputs`, `outputs`, `Input`, `Section`, `UploadedFile`, `Output`, `coerce_outputs` | form fields and result types (`inputs as I`, `outputs as O`); `inputs.ImageSpots` is *1.3* |
+| `inputs`, `outputs`, `Input`, `Section`, `UploadedFile`, `Output`, `coerce_outputs` | form fields and result types (`inputs as I`, `outputs as O`); `inputs.ImageSpots` is *1.3*. An `UploadedFile`'s `name` is the file's safe name on the server; `display_name` (*1.4*) is the name as it was uploaded ("pomiar 3+4: 5 µl.csv"), for showing. A `Number` (and a number column of a `SampleTable`) refuses `nan`, `inf` and numbers too large to hold, such as `1e400` (from 1.4) |
 | `ToolError`, `Cancelled` | a message for the person / the run was cancelled |
 | `tr`, `tn`, `trc` | translated texts (see *Polish translation*); `trc(context, text)` when one English word has two meanings |
 | `pref` | a setting of whoever runs the tool, e.g. `pref("decimal")` |
 | `fmt`, `md_escape`, `alphabetical_key` | 4 significant digits; names people typed, inside Markdown; sorting names people pick from a list |
 | `read_table`, `excel_sheets`, `TABLE_SUFFIXES` | reading tables |
-| `write_workbook`, `zip_files`, `safe_filename`, `human_size` | writing results |
+| `write_workbook`, `zip_files`, `safe_filename`, `human_size` | writing results. `safe_filename(name, max_bytes=150)` keeps letters of any language (normalised: a "ę" from a Mac stays "ę"), turns other characters into `_` and shortens a long name, keeping its extension (*1.4*; before 1.4 names weren't shortened). Two names can become the same once made safe ("a:b.png", "a?b.png"): ask for `ctx.out(name, unique=True)` (*1.4*), which never gives a path twice. `zip_files` numbers two files of the same name ("-2") instead of putting both in under one (from 1.4). A workbook never fails on a control character in a cell (it is left out) |
 | `figure_to_png`, `data_url` | a matplotlib figure as PNG; a small picture inside JSON (e.g. a SampleTable preview) |
 | `PALETTE`, `SEQUENTIAL`, `DIVERGING` | the plot colours |
 | `tool_data_dir(name)`, `tool_data_file(name, filename, legacy="")` | where a tool keeps what the lab saves with it (saved compounds, lab methods), shared by everyone. Never use the server's data folder directly. Read and write it with `encoding="utf-8"` (Windows otherwise uses its code page, and "MgCl₂" can't be saved or read back). |
+| `tool_data_json(name, filename="data.json", default=None, legacy="")` (*1.4*) | the same file as JSON, the safe way: `.load()` (a copy of `default` when nothing is saved), `.save(data)` (written to a temporary file, then put in place: never half a file) and `.update(fn)` (read, change, write back under a lock, so two people saving at once — each job in its own process — never lose one another's change). Use it for a list the lab saves (`tool_data_json("molarity", "compounds.json", default={})`). |
 | `find_program(name, candidates=(), configured="")`, `which(program)` | an external program on the server: `configured` (a tool's setting, *1.1*) wins, then `<name>_path` in config.toml (e.g. `blender_path`), then the candidates, then the PATH |
 | `tool_setting(tool_id, name)` (*1.1*) | the value of a tool's own setting (below); `ctx.setting(name)` is the same for the tool being run |
 

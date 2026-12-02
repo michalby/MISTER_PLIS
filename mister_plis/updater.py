@@ -148,31 +148,174 @@ def sync() -> dict:
     return _finish(old, steps)
 
 
+def _requirements_command() -> list[str]:
+    """pip's arguments for the code on disk: the pinned versions, each checked against its checksum (scripts/lock.sh);
+    a checkout from before the lock file existed: requirements.txt."""
+    lock = ROOT / "requirements.lock"
+    return ["--require-hashes", "-r", str(lock)] if lock.is_file() else ["-r", str(ROOT / "requirements.txt")]
+
+
+def _pip_install(how: list[str]) -> tuple[int, str]:
+    try:
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *how],
+                           cwd=ROOT, capture_output=True, text=True, timeout=900, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, f"pip couldn't be run: {e}"
+    return r.returncode, "\n".join((r.stdout + r.stderr).strip().splitlines()[-30:])
+
+
+def _install_requirements(steps: list) -> bool:
+    how = _requirements_command()
+    code, out = _pip_install(how)
+    steps.append({"name": "pip install " + " ".join(a if a.startswith("-") else Path(a).name for a in how), "ok": code == 0,
+                  "output": out})
+    return code == 0
+
+
+def _imports_ok() -> tuple[bool, str]:
+    """Does the code on disk start? ``import mister_plis.app`` in a fresh Python, from the code folder, with an empty
+    home folder of its own (so the check never touches the lab's data while the server runs; nothing is served)."""
+    import tempfile
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="mister-plis-check-") as home:
+            env = {k: v for k, v in os.environ.items() if not k.startswith("MISTER_PLIS_")}
+            r = subprocess.run([sys.executable, "-c", "import mister_plis.app"], cwd=ROOT, capture_output=True, text=True,
+                               timeout=300, encoding="utf-8", errors="replace", env={**env, "MISTER_PLIS_HOME": home})
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, str(e)
+    return r.returncode == 0, "\n".join((r.stdout + r.stderr).strip().splitlines()[-30:])
+
+
+def _requirements_differ(a: str, b: str) -> bool:
+    _, files = git("diff", "--name-only", a, b)
+    return any(f.startswith("requirements") for f in files.splitlines())
+
+
+def _back_to(old: str, new: str, steps: list, why: str) -> None:
+    """The new code can't be used: the code on disk goes back to ``old`` (and its packages), so the next start runs
+    what ran before."""
+    code, out = git("reset", "--hard", old)
+    steps.append({"name": f"{why} — the code is back at {old[:12]}", "ok": code == 0, "output": out})
+    if code == 0 and _requirements_differ(old, new):
+        _install_requirements(steps)
+
+
 def _finish(old: str, steps: list) -> dict:
-    """After the code on disk changed: list the changed files, reinstall packages if needed."""
+    """After the code on disk changed: list the changed files, reinstall packages if needed, check the new code
+    starts. A failed install, or new code that doesn't start, is undone (``git reset --hard`` back to ``old``): what
+    ran before stays on disk, and nothing is restarted."""
     new = head_info()["commit"]
     changed = bool(old) and old != new
     if changed:
         _, files = git("diff", "--name-only", old, new)
         changed_files = files.splitlines()
         steps.append({"name": "changed files", "ok": True, "output": "\n".join(changed_files)})
-        if any(f.startswith("requirements") for f in changed_files):
-            # the pinned versions, each checked against its checksum (scripts/lock.sh); a checkout from before the lock
-            # file existed: requirements.txt
-            lock = ROOT / "requirements.lock"
-            how = ["--require-hashes", "-r", str(lock)] if lock.is_file() else ["-r", str(ROOT / "requirements.txt")]
-            r = subprocess.run(
-                [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *how],
-                cwd=ROOT, capture_output=True, text=True, timeout=900,
-            encoding="utf-8", errors="replace")
-            out = (r.stdout + r.stderr).strip().splitlines()
-            ok = r.returncode == 0
-            steps.append({"name": "pip install " + " ".join(a if a.startswith("-") else Path(a).name for a in how), "ok": ok,
-                          "output": "\n".join(out[-30:])})
-            if not ok:
-                return {"ok": False, "steps": steps, "changed": changed}
+        if any(f.startswith("requirements") for f in changed_files) and not _install_requirements(steps):
+            _back_to(old, new, steps, "The packages couldn't be installed")
+            return {"ok": False, "steps": steps, "changed": False, "undone": True}
+        ok, out = _imports_ok()
+        steps.append({"name": "the new code starts", "ok": ok, "output": "" if ok else out})
+        if not ok:
+            _back_to(old, new, steps, "The new code doesn't start")
+            return {"ok": False, "steps": steps, "changed": False, "undone": True}
+        _remember_update(old, new)
     restart_needed = head_info()["commit"] != RUNNING["commit"]
     return {"ok": True, "steps": steps, "changed": changed, "restart": restart_needed, "new": head_info()}
+
+
+# ---- going back, and the last code that started ---------------------------------------------------------------------
+
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _update_file() -> Path:
+    return settings.data_path / "last_update.json"
+
+
+def _good_file() -> Path:
+    return settings.data_path / "last_good_commit.json"
+
+
+def _write(f: Path, d: dict) -> None:
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f.name + ".tmp")
+        tmp.write_text(json.dumps(d), encoding="utf-8")
+        tmp.replace(f)
+    except OSError:
+        pass
+
+
+def _remember_update(old: str, new: str) -> None:
+    if COMMIT.match(old or "") and COMMIT.match(new or ""):
+        _write(_update_file(), {"from": old, "to": new, "at": time.time()})
+
+
+def last_update() -> dict:
+    """{"from", "to", "at"} of the last update from GitHub (``from``: the commit it can go back to), or {}."""
+    try:
+        d = json.loads(_update_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) and all(COMMIT.match(str(d.get(k) or "")) for k in ("from", "to")) else {}
+
+
+def go_back(to: str = "") -> dict:
+    """Put the code back to ``to`` (default: the commit before the last update), the way an update brings new code:
+    refused over local edits, packages installed, checked that it starts. The caller restarts."""
+    to = to or last_update().get("from", "")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", to or ""):
+        return {"ok": False, "steps": [{"name": "There is no earlier version to go back to.", "ok": False, "output": ""}]}
+    _, porcelain = git("status", "--porcelain", "--untracked-files=no")
+    if porcelain.strip():
+        return {"ok": False, "steps": [{"name": "Files were changed on this machine — going back would lose them. Undo or commit them first.",
+                                         "ok": False, "output": porcelain}]}
+    if git("cat-file", "-e", f"{to}^{{commit}}")[0] != 0:
+        return {"ok": False, "steps": [{"name": "That version isn't in this checkout.", "ok": False, "output": to}]}
+    old = head_info()["commit"]
+    steps: list[dict] = []
+    code, out = git("reset", "--hard", to)
+    steps.append({"name": "git reset", "ok": code == 0, "output": out})
+    if code != 0:
+        return {"ok": False, "steps": steps}
+    return _finish(old, steps)
+
+
+def mark_good(commit: str | None = None) -> None:
+    """The code ``commit`` (default: this process's) started and served: what a start that crashes falls back to."""
+    commit = RUNNING.get("commit", "") if commit is None else commit
+    if COMMIT.match(commit or ""):
+        _write(_good_file(), {"commit": commit, "at": time.time()})
+
+
+def last_good() -> str:
+    try:
+        c = json.loads(_good_file().read_text(encoding="utf-8")).get("commit", "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return c if isinstance(c, str) and COMMIT.match(c) else ""
+
+
+def fall_back() -> str:
+    """The server crashed before it served anything. If its code isn't the last that started, and nothing can be lost
+    (no local edits; the commit it runs is on GitHub too, so it was pulled, not made here), the code goes back to the
+    last good commit (with its packages). Returns what was done, "" for nothing (the caller restarts when it did)."""
+    good, head = last_good(), head_info()["commit"]
+    if not good or not head or good == head:
+        return ""
+    if git("status", "--porcelain", "--untracked-files=no")[1].strip():
+        return ""
+    code, remotes = git("branch", "-r", "--contains", head)
+    if code != 0 or not remotes.strip():  # a commit made here and never pushed: a developer's — left alone
+        return ""
+    if git("cat-file", "-e", f"{good}^{{commit}}")[0] != 0:
+        return ""
+    if git("reset", "--hard", good)[0] != 0:
+        return ""
+    if _requirements_differ(good, head):
+        _install_requirements([])
+    return f"The code {head[:12]} didn't start; the code is back at {good[:12]}, the last that did."
 
 
 def branches() -> dict:
