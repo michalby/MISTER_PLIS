@@ -8,16 +8,31 @@ from fastapi import Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from mister_plis.errors import ToolError
-from mister_plis.i18n import tr
+from mister_plis.i18n import tr, tr_text
 
+from .obsidian import localize
 from .service import SERVED_TYPES
 
 
 def _steps_tr(d):
-    """Step names of a sync ("git fetch", "12 notes from 2 folder(s) ready") in the viewer's language."""
+    """Step names of a sync ("git fetch", "12 notes from 2 folder(s) ready") and what went wrong in the viewer's
+    language."""
     if isinstance(d, dict) and isinstance(d.get("steps"), list):
-        d["steps"] = [dict(s, name=tr(s.get("name"))) if isinstance(s, dict) else s for s in d["steps"]]
+        d["steps"] = [dict(s, name=tr(s.get("name")), output=tr_text(s.get("output") or "")) if isinstance(s, dict) else s
+                      for s in d["steps"]]
+    if isinstance(d, dict) and isinstance(d.get("status"), dict):
+        _status_tr(d["status"])
     return d
+
+
+def _status_tr(d):
+    if isinstance(d, dict) and d.get("last_error"):
+        d["last_error"] = tr_text(d["last_error"])
+    return d
+
+
+def _shown(note):
+    return dict(note, html=localize(note["html"], tr)) if note else note
 
 
 def register(app, ctx, _notebook) -> None:
@@ -51,7 +66,7 @@ def register(app, ctx, _notebook) -> None:
         note = ctx.service.index.note(note_id)
         if not note:
             return ctx.page(request, "notfound.html", message=tr("There is no note “{id}” (it may be in a folder that isn't shown).", id=note_id))
-        return ctx.page(request, "notebook/notes.html", tree=ctx.service.index.tree(), note=note, synced=True, hide_side_panels=True)
+        return ctx.page(request, "notebook/notes.html", tree=ctx.service.index.tree(), note=_shown(note), synced=True, hide_side_panels=True)
 
 
     @app.get("/api/notes")
@@ -65,7 +80,7 @@ def register(app, ctx, _notebook) -> None:
         note = ctx.service.index.note(id)
         if not note:
             raise HTTPException(404, tr("Note not found — it may be in a folder that isn't shown, or was renamed."))
-        return note
+        return _shown(note)
 
 
     @app.get("/api/notes/search")
@@ -75,12 +90,12 @@ def register(app, ctx, _notebook) -> None:
 
     @app.get("/api/notes/status")
     async def api_notes_status():
-        return await asyncio.to_thread(ctx.service.status)
+        return _status_tr(await asyncio.to_thread(ctx.service.status))
 
 
     @app.post("/api/notes/check", dependencies=SETTINGS)
     async def api_notes_check():
-        return await asyncio.to_thread(ctx.service.check)
+        return _status_tr(await asyncio.to_thread(ctx.service.check))
 
 
     @app.post("/api/notes/sync", dependencies=SETTINGS)
@@ -98,7 +113,7 @@ def register(app, ctx, _notebook) -> None:
             r = nb.set_repository(str(body.get("repo") or ""), str(body.get("branch") or "main"))
         except ToolError as e:
             return JSONResponse({"error": tr(str(e))}, status_code=422)
-        return {**r, "status": nb.status()}
+        return {**r, "status": _status_tr(nb.status())}
 
 
     @app.post("/api/notes/settings", dependencies=SETTINGS)

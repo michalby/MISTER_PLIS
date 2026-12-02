@@ -11,7 +11,6 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from mister_plis.errors import ToolError
 from mister_plis.i18n import tr
-from mister_plis.prefs import from_cookies
 
 from .service import COLORS
 
@@ -20,19 +19,26 @@ def register(app, ctx, timemachine) -> None:
     SETTINGS, WORK = [Depends(ctx.settings_access)], [Depends(ctx.work_access)]  # which kind of change a route is
 
     def who(request: Request) -> str:
-        return from_cookies(request.cookies)["name"]
+        """The person's name as the base knows it (their account's, once the lab has accounts)."""
+        return ctx.who(request)
 
     # Time Machine's own backup (backup.py) — before /api/tm/{job_id}, which would catch "backup" as a job number
     @app.get("/api/tm/backup")
     def api_tm_backup_info():
-        return timemachine.backup.info()
+        d = timemachine.backup.info()
+        if d["state"].get("last_error"):
+            d["state"]["last_error"] = tr(d["state"]["last_error"])
+        return d
 
     @app.post("/api/tm/backup", dependencies=SETTINGS)
     async def api_tm_backup_now():
         try:
-            return await asyncio.to_thread(timemachine.backup.run, True)
+            r = await asyncio.to_thread(timemachine.backup.run, True)
         except OSError as e:
-            return JSONResponse({"error": str(e)}, status_code=422)
+            return JSONResponse({"error": tr(str(e))}, status_code=422)
+        if not r.get("ok"):  # nothing was copied: said, never "done"
+            return JSONResponse({"error": tr(str(r.get("reason") or ""))}, status_code=422)
+        return r
 
     @app.post("/api/tm/backup/restore", dependencies=SETTINGS)
     async def api_tm_backup_restore():
@@ -91,10 +97,6 @@ def register(app, ctx, timemachine) -> None:
     def api_tm_list():
         return {"entries": [_tm_item(e, j) for e, j in timemachine.all()], "projects": timemachine.projects(), "people": ctx.people_names(), "colors": COLORS,
                 "root": str(timemachine.root), "backup_dir": ctx.backups.settings().backup_dir, "history": timemachine.history.available}
-
-
-    def _who(request: Request) -> str:
-        return from_cookies(request.cookies)["name"]
 
 
     def _tm_call(fn, *args, **kw):
@@ -216,7 +218,7 @@ def register(app, ctx, timemachine) -> None:
     @app.post("/api/tm/retrieve", dependencies=WORK)
     async def api_tm_retrieve(request: Request, body: dict = Body(default={})):
         """Type a job number on the Time Machine page → the job is found and copied here."""
-        who = from_cookies(request.cookies)["name"]
+        who = ctx.who(request)
         try:
             entry = await asyncio.to_thread(timemachine.retrieve, str(body.get("id") or ""), who, body.get("projects") or [])
         except ToolError as e:
@@ -229,18 +231,19 @@ def register(app, ctx, timemachine) -> None:
         """The "Add to Time Machine" button next to a job; with a task, the job is what that task asked for. Without
         one, into the ``projects`` chosen (ids) and/or a ``new_project`` named in the same dialog."""
         job = ctx.job_or_404(job_id)
-        who, task = from_cookies(request.cookies)["name"], str(body.get("task") or "")
+        who, task = ctx.who(request), str(body.get("task") or "")
         projects = [str(p) for p in body.get("projects") or []] if isinstance(body.get("projects"), list) else []
         new_project = str(body.get("new_project") or "").strip()
 
         def add():
-            if new_project:  # a project with that name already: that one
-                same = next((p for p in timemachine.projects() if p["name"].lower() == new_project.lower()), None)
-                projects.append(same["id"] if same else timemachine.create_project(new_project, by=who)["id"])
-            entry = timemachine.add(job, who, projects=projects)
-            if entry.get("already") and projects:
-                timemachine.assign([job.id], add=projects, by=who)
-            return entry
+            with timemachine._lock:  # the new project and the result in it together: never an empty project left
+                if new_project:  # a project with that name already: that one
+                    same = next((p for p in timemachine.projects() if p["name"].lower() == new_project.lower()), None)
+                    projects.append(same["id"] if same else timemachine.create_project(new_project, by=who)["id"])
+                entry = timemachine.add(job, who, projects=projects)
+                if entry.get("already") and projects:
+                    timemachine.assign([job.id], add=projects, by=who)
+                return entry
 
         try:
             if task and not timemachine.is_task(task):
@@ -292,7 +295,7 @@ def register(app, ctx, timemachine) -> None:
         try:
             timemachine.remove(job_id, who(request))
         except ToolError as e:
-            return JSONResponse({"error": tr(str(e))}, status_code=404)
+            return JSONResponse({"error": tr(str(e))}, status_code=404 if not timemachine.has(job_id) else 422)
         return {"ok": True}
 
 
@@ -329,7 +332,7 @@ def register_client(app, ctx, ctm) -> None:
         job = ctx.job_or_404(job_id)
         projects = body.get("projects") or []
         try:
-            r = ctm.request_add(job, projects if isinstance(projects, list) else [], from_cookies(request.cookies)["name"],
+            r = ctm.request_add(job, projects if isinstance(projects, list) else [], ctx.who(request),
                                 new_project=str(body.get("new_project") or ""))
         except ToolError as e:
             return JSONResponse({"error": tr(str(e))}, status_code=422)

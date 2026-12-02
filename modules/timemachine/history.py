@@ -66,10 +66,12 @@ class LocalHistory:
             return None
         return self.git("rev-parse", "HEAD")[1].strip()
 
-    def log(self, job: str = "", project: str = "", limit: int = 200) -> list[dict]:
+    def log(self, job: str = "", project: str = "", limit: int = 200, rev: str = "") -> list[dict]:
         if not self.available:
             return []
         args = ["log", f"-n{max(1, min(limit, 2000))}", f"--format=%H{SEP_FIELD}%an{SEP_FIELD}%at{SEP_FIELD}%s{SEP_FIELD}%b{SEP_COMMIT}"]
+        if rev:
+            args.append(rev)
         if job:
             args += ["-F", f"--grep=Job: {job}"]
         if project:
@@ -96,8 +98,16 @@ class LocalHistory:
     def get(self, sha: str) -> dict | None:
         if not (self.available and sha and all(c in "0123456789abcdef" for c in sha) and 4 <= len(sha) <= 40):
             return None
-        found = [c for c in self.log(limit=2000) if c["id"].startswith(sha)]
-        return found[0] if len(found) == 1 else None
+        code, full = self.git("rev-parse", "--verify", "-q", f"{sha}^{{commit}}")  # any age; ambiguous: none
+        if code != 0:
+            return None
+        found = self.log(limit=1, rev=full.strip())
+        return found[0] if found else None
+
+    def committed(self, folder: str) -> bool:
+        """Whether everything in ``folder`` is in the history (nothing changed or new since the last commit)."""
+        code, out = self.git("status", "--porcelain", "--untracked-files=all", "--", folder)
+        return code == 0 and not out.strip()
 
     def files_changed(self, sha: str) -> list[str]:
         code, out = self.git("show", "--name-status", "--format=", sha)

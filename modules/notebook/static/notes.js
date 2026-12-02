@@ -2,6 +2,7 @@
 (function () {
   const { $, el, icon, api } = MP;
   const root = document.documentElement;
+  const CLIENT = !!(document.getElementById("notes-panel") || {}).dataset?.client;  // a computer: notes come from the lab's server
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* private window */ } },
@@ -120,7 +121,8 @@
     if (!data.tree.length) {
       body.replaceChildren(el("p", { class: "notes-empty" },
         data.commit && data.commit.short ? MP.t("No notes in the chosen folders.") : MP.t("The notebook hasn't been downloaded yet.") + " ",
-        data.commit && data.commit.short ? null : el("a", { href: "/settings#notebook" }, MP.t("Sync notes on Settings → Lab notebook"))));
+        data.commit && data.commit.short ? null : CLIENT ? el("span", {}, MP.t("It comes from the lab's server at the next sync."))
+          : el("a", { href: "/settings#notebook" }, MP.t("Sync notes on Settings → Lab notebook"))));
       return;
     }
     body.replaceChildren(...treeView(data.tree, null));

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 
 from mister_plis.errors import ToolError
 from mister_plis.excel import csv_safe, no_formulas
-from mister_plis.i18n import tn, tr
+from mister_plis.i18n import tn, tr, tr_text
 from mister_plis.prefs import from_cookies
 from mister_plis.toolkit import safe_filename
 
@@ -22,8 +22,13 @@ from .service import N_SLOTS, Inventory
 from .tidy import Tidy
 
 
+_people: dict[str, Callable] = {}  # "who": the base's ctx.who, set by register
+
+
 def _who(request: Request) -> str:
-    return from_cookies(request.cookies)["name"]
+    """The person's name as the base knows it (their account's, once the lab has accounts): never the request's own."""
+    who = _people.get("who")
+    return who(request) if who else from_cookies(request.cookies)["name"]
 
 
 def _lang(request: Request) -> str:
@@ -40,8 +45,16 @@ def _call(fn, *args, status: int = 422, **kw):
 def _steps_tr(d: dict) -> dict:
     for s in d.get("steps", []):
         s["name"] = tr(s["name"])
-        if s.get("output") and not s["ok"]:
-            s["output"] = tr(s["output"])
+        if s.get("output"):
+            s["output"] = tr_text(s["output"])
+    if isinstance(d.get("status"), dict):
+        _status_tr(d["status"])
+    return d
+
+
+def _status_tr(d: dict) -> dict:
+    if d.get("last_error"):
+        d["last_error"] = tr_text(d["last_error"])
     return d
 
 
@@ -198,11 +211,14 @@ def _marks(access) -> tuple[list, list]:
 
 
 def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = None, consumables: Inventory | None = None,
-             table_pdf: Callable | None = None, calculator=None, access: tuple[Callable, Callable] | None = None) -> None:
+             table_pdf: Callable | None = None, calculator=None, access: tuple[Callable, Callable] | None = None,
+             who: Callable | None = None) -> None:
     """The Reagents space and, next to it, the Consumables space: the same pages on another workbook of the same
     repository. The sync, the history, the tidy-up and the info from the lab are shared (under /api/reagents).
     ``access``: the base's (settings_access, work_access): every route that changes something says which it is."""
     SETTINGS, WORK = _marks(access)
+    if who is not None:
+        _people["who"] = who
     spaces = [("reagents", inv)] + ([("consumables", consumables)] if consumables is not None else [])
 
     @app.get("/reagents/setup")
@@ -215,7 +231,7 @@ def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = N
 
     @app.get("/api/reagents/status")
     def api_reagent_status():
-        return inv.status()
+        return _status_tr(inv.status())
 
     @app.post("/api/reagents/settings", dependencies=SETTINGS)
     def api_reagent_settings(body: dict = Body(default={})):
@@ -228,13 +244,13 @@ def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = N
         if getattr(inv, "locked", None):
             return JSONResponse({"error": tr("The repository is set in config.toml on this computer — change it there.")}, status_code=422)
         r = _call(inv.set_repository, str(body.get("repo") or ""), str(body.get("branch") or "main"))
-        return r if isinstance(r, JSONResponse) else {**r, "status": inv.status()}
+        return r if isinstance(r, JSONResponse) else {**r, "status": _status_tr(inv.status())}
 
     @app.post("/api/reagents/start", dependencies=SETTINGS)
     def api_reagent_start(request: Request):
         """A new lab: an empty reagents workbook (and the consumables' with it)."""
         r = _call(inv.start_workbook, _who(request))
-        return r if isinstance(r, JSONResponse) else {"started": r, "status": inv.status()}
+        return r if isinstance(r, JSONResponse) else {"started": r, "status": _status_tr(inv.status())}
 
     @app.post("/api/reagents/sync", dependencies=SETTINGS)
     async def api_reagent_sync(request: Request):

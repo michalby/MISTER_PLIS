@@ -53,6 +53,17 @@ _LIST_AFTER_TEXT = re.compile(rf"^((?!{_LIST_ITEM})(?![ \t]*[>|])[^\n]*\S[^\n]*)
 _SAFE_HREF = re.compile(r"^(https?:|mailto:|#|/notes/)", re.I)
 
 
+MISSING_LINK = "Not shown in MISTER PLIS"  # English in the stored HTML; ``localize`` puts the viewer's words in
+IMAGE = "image"
+
+
+def localize(html_text: str, tr: Callable[[str], str]) -> str:
+    """A rendered note in the viewer's language: its few words of our own (a link to a note that isn't shown, a
+    picture that isn't there) are written in English when the notes are indexed."""
+    html_text = html_text.replace(f'title="{MISSING_LINK}"', f'title="{html.escape(tr(MISSING_LINK))}"')
+    return html_text.replace(f'<span class="note-missing">[{IMAGE}: ', f'<span class="note-missing">[{html.escape(tr(IMAGE))}: ')
+
+
 def heading_slug(text: str) -> str:
     """Heading ids get an "h-" prefix so they can't clash with ids of the page around the note."""
     return "h-" + slugify_unicode(text, "-")
@@ -212,7 +223,7 @@ class Renderer:
             if path:  # [[protocol.pdf]]: a link to an attachment
                 out.files.add(path)
                 return token(f'<a class="wikilink" href="{html.escape(file_url(path))}" target="_blank">{html.escape(label)}</a>')
-            return token(f'<span class="wikilink-missing" title="Not shown in MISTER PLIS">{html.escape(label)}</span>')
+            return token(f'<span class="wikilink-missing" title="{MISSING_LINK}">{html.escape(label)}</span>')
 
         def embed(m: re.Match) -> str:
             name, heading, alias = split_target(m.group(1))
@@ -220,7 +231,7 @@ class Renderer:
             if ext in IMAGE_EXT:
                 path = self.resolve_file(name, note_id)
                 if not path:
-                    return token(f'<span class="note-missing">[image: {html.escape(name)}]</span>')
+                    return token(f'<span class="note-missing">[{IMAGE}: {html.escape(name)}]</span>')
                 out.files.add(path)
                 size = _SIZE.match(alias)
                 attrs = f' width="{size.group(1)}"' if size else ""
@@ -247,10 +258,10 @@ class Renderer:
             if src.lower().startswith(("http:", "https:")):
                 return m.group(0)  # external picture: kept (https only, see _Postprocess)
             if re.match(r"^[a-z]+:", src, re.I):  # file:///C:/… pasted from Word
-                return token(f'<span class="note-missing">[image: {html.escape(alt or "not available")}]</span>')
+                return token(f'<span class="note-missing">[{IMAGE}: {html.escape(alt or "—")}]</span>')
             path = self.resolve_file(src, note_id)
             if not path:
-                return token(f'<span class="note-missing">[image: {html.escape(alt or src)}]</span>')
+                return token(f'<span class="note-missing">[{IMAGE}: {html.escape(alt or src)}]</span>')
             out.files.add(path)
             return token(f'<img src="{html.escape(file_url(path))}" alt="{html.escape(alt)}" loading="lazy">')
 
@@ -274,7 +285,8 @@ class Renderer:
             s = _STRIKE.sub(lambda m: token("<del>") + m.group(1) + token("</del>"), s)
             return s
 
-        text = unicodedata.normalize("NFC", text.replace("\r\n", "\n"))
+        # the two private-use characters mark our own snippets: a note's own copies of them are dropped, never filled in
+        text = unicodedata.normalize("NFC", text.replace("\r\n", "\n")).replace(_T0, "").replace(_T1, "")
         text = _FRONTMATTER.sub("", text, count=1)
         text = _COMMENT.sub("", text)
         pieces, last = [], 0

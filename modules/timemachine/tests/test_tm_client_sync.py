@@ -126,7 +126,7 @@ def test_the_computers_time_machine_routes(computer, ctm, lab_tm):  # noqa: F811
     woken = []
     app = FastAPI()
     ctx = SimpleNamespace(work_access=lambda: None, wake_sync=lambda: woken.append(1),
-                          job_or_404=lambda jid: computer.jobs.get(jid))
+                          job_or_404=lambda jid: computer.jobs.get(jid), who=lambda request: request.cookies.get("name", ""))
     web.register_client(app, ctx, ctm)
     c = TestClient(app)
     assert [p["name"] for p in c.get("/api/tm/projects").json()["projects"]] == ["Kinetics 2026"]

@@ -670,6 +670,10 @@ class TimeMachine:
                 raise ToolError("This job is not in Time Machine.")
             label, pids = self._label(job_id), self._entries[job_id].get("projects", [])
             root = self._entries[job_id].get("version_of", "")
+            if self.history.available:  # what is removed must be in the history first, so it can be brought back
+                self.history.commit(f"Keep {label} as it is before removing it", by, [f"Job: {job_id}", "Action: keep"])
+                if not self.history.committed(job_id):
+                    raise ToolError("Its files couldn't be saved in the history, so it wasn't removed. Try again.")
             del self._entries[job_id], self._jobs[job_id]
             shutil.rmtree(self.root / job_id, ignore_errors=True)
             reopened = self._reopen_task(root) if root else False

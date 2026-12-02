@@ -424,7 +424,6 @@ PL: dict[str, str] = {
     'Not a branch name.': 'To nie jest nazwa gałęzi.',
     # its questions when the lab is set up
     'Send the lab\'s changes to the repository': 'Wysyłaj zmiany laboratorium do repozytorium',
-    'Sync automatically': 'Synchronizuj automatycznie',
     'The “Make a solution” tool': 'Narzędzie „Przygotuj roztwór”',
     'The id of the tool a reagent\'s “Make a solution” button opens. Empty: no button.':
         'Identyfikator narzędzia, które otwiera przycisk „Przygotuj roztwór” przy odczynniku. Puste: bez przycisku.',
@@ -438,8 +437,6 @@ PL: dict[str, str] = {
     'nothing: everything waits for a person': 'nic: wszystko czeka na człowieka',
     'format and spelling fixes': 'poprawki formatu i pisowni',
     'everything': 'wszystko',
-    'every day': 'codziennie',
-    'on weekdays': 'w dni robocze',
     'The inventory\'s git repository: on GitHub (https://github.com/…/….git), or a folder on this computer with git in it. Empty: the inventory stays on this server.':
         'Repozytorium git inwentarza: na GitHubie (https://github.com/…/….git) albo folder na tym komputerze z gitem. Puste: inwentarz zostaje na tym serwerze.',
     # a new lab: an empty workbook
@@ -463,7 +460,6 @@ PL: dict[str, str] = {
         'Strona każdego odczynnika dostaje przycisk „Przygotuj roztwór”, który otwiera to narzędzie z wpisaną nazwą, masą molową i czystością odczynnika.',
     'none: no “Make a solution” button': 'brak: bez przycisku „Przygotuj roztwór”',
     "Local model's address": 'Adres lokalnego modelu',
-    'Model': 'Model',
     'Runs': 'Uruchamiane',
     'At': 'O godzinie',
     'What it may change by itself': 'Co może zmienić samo',
@@ -547,4 +543,93 @@ PL: dict[str, str] = {
         'Model rozumujący (np. qwen3) myśli przed odpowiedzią: dokładniej, ale kilka razy wolniej i ciężej dla komputera.',
     'Write the time as hh:mm, e.g. 06:30 — or leave it empty.': 'Wpisz godzinę jako gg:mm, np. 06:30 — albo zostaw puste.',
     'the end time has come: the rest waits for the next run': 'nadeszła godzina końca: reszta czeka na następne uruchomienie',
+    # values checked when a cell is saved, and the sync's messages (December 2026 audit, M11)
+    '“{label}” is yes or no.': '„{label}”: tak albo nie.',
+    '“{label}” must be a number (got “{value}”).': '„{label}” musi być liczbą (wpisano „{value}”).',
+    '“{label}” must be a whole number (got “{value}”).': '„{label}” musi być liczbą całkowitą (wpisano „{value}”).',
+    '“{label}”: write the date as yyyy-mm-dd (got “{value}”).': '„{label}”: wpisz datę jako rrrr-mm-dd (wpisano „{value}”).',
+    '“{label}”: “{value}” is not one of {options}.': '„{label}”: „{value}” nie jest jedną z wartości: {options}.',
+    '“{label}”: a link starts with http:// or https:// (got “{value}”).': '„{label}”: link zaczyna się od http:// lub https:// (wpisano „{value}”).',
+    'The workbook has no sheet “{sheet}”.': 'Skoroszyt nie ma arkusza „{sheet}”.',
+    'The sheet “{sheet}” has no column “{column}”.': 'Arkusz „{sheet}” nie ma kolumny „{column}”.',
+    "Couldn't read the workbook: {error}": 'Nie udało się odczytać skoroszytu: {error}',
+    "Couldn't read a version of the workbook: {error}": 'Nie udało się odczytać jednej z wersji skoroszytu: {error}',
+    'The workbook {path} was deleted on one side.': 'Skoroszyt {path} został usunięty po jednej ze stron.',
+    '{n} reagents ready': 'Odczynniki gotowe: {n}',
+    '{n} consumables ready': 'Materiały gotowe: {n}',
+    '{n} cell(s) changed here kept': 'Zachowane komórki zmienione tutaj: {n}',
+    'git fetch': 'pobranie zmian z repozytorium (git fetch)',
+    'The repository has no branch “{branch}” yet.': 'Repozytorium nie ma jeszcze gałęzi „{branch}”.',
+    "The server couldn't reach GitHub. Check its internet connection.": 'Serwer nie mógł połączyć się z GitHubem. Sprawdź jego połączenie z internetem.',
+    ("GitHub didn't let the server use the reagents repository. On github.com edit the MISTER PLIS token (Settings → Developer "
+     "settings → Fine-grained tokens) → Repository access → add the reagents repository with Contents: Read and write."):
+        ('GitHub nie pozwolił serwerowi użyć repozytorium odczynników. Na github.com edytuj token MISTER PLIS (Settings → '
+         'Developer settings → Fine-grained tokens) → Repository access → dodaj repozytorium odczynników z Contents: Read and write.'),
+    ('The same cells were changed here and on GitHub, differently. Nothing was changed here. Fix them on GitHub (or here), '
+     'then sync again:'):
+        'Te same komórki zmieniono tutaj i na GitHubie, inaczej. Tutaj nic nie zmieniono. Popraw je na GitHubie (albo tutaj) i zsynchronizuj ponownie:',
+    ('The same cells were changed here and in the folder, differently. Nothing was changed here. Fix them in the folder (or '
+     'here), then sync again:'):
+        'Te same komórki zmieniono tutaj i w folderze, inaczej. Tutaj nic nie zmieniono. Popraw je w folderze (albo tutaj) i zsynchronizuj ponownie:',
+    ('Other files were changed here and on GitHub, differently. Nothing was changed here. Fix them on GitHub (or here), '
+     'then sync again:'):
+        'Inne pliki zmieniono tutaj i na GitHubie, inaczej. Tutaj nic nie zmieniono. Popraw je na GitHubie (albo tutaj) i zsynchronizuj ponownie:',
+    ('Other files were changed here and in the folder, differently. Nothing was changed here. Fix them in the folder (or '
+     'here), then sync again:'):
+        'Inne pliki zmieniono tutaj i w folderze, inaczej. Tutaj nic nie zmieniono. Popraw je w folderze (albo tutaj) i zsynchronizuj ponownie:',
+    '{key} {row}, {column}: here “{mine}”, on GitHub “{theirs}”': '{key} {row}, {column}: tutaj „{mine}”, na GitHubie „{theirs}”',
+    '{key} {row}, {column}: here “{mine}”, in the folder “{theirs}”': '{key} {row}, {column}: tutaj „{mine}”, w folderze „{theirs}”',
+    '{key} {row}: added on both sides, differently': '{key} {row}: dodany po obu stronach, inaczej',
+    '{key} {row}: deleted on GitHub, changed here': '{key} {row}: usunięty na GitHubie, zmieniony tutaj',
+    '{key} {row}: deleted in the folder, changed here': '{key} {row}: usunięty w folderze, zmieniony tutaj',
+    '{key} {row}, {column}: changed here, but the column was removed on GitHub': '{key} {row}, {column}: zmieniona tutaj, ale tę kolumnę usunięto na GitHubie',
+    '{key} {row}, {column}: changed here, but the column was removed in the folder': '{key} {row}, {column}: zmieniona tutaj, ale tę kolumnę usunięto w folderze',
+    'a sync that had stopped half-way was undone': 'cofnięto synchronizację przerwaną w połowie',
+    'Another sync is still running. Try again in a moment.': 'Trwa jeszcze inna synchronizacja. Spróbuj za chwilę.',
+    'The merge failed, so nothing was changed here: {error}': 'Łączenie zmian się nie udało, więc tutaj nic nie zmieniono: {error}',
+    ('A sync with the repository stopped half-way, so nothing can be saved now. Sync again (Settings → Reagents & '
+     'consumables) and then save your change.'):
+        ('Synchronizacja z repozytorium przerwała się w połowie, więc teraz nie da się nic zapisać. Zsynchronizuj ponownie '
+         '(Ustawienia → Odczynniki i materiały), a potem zapisz zmianę.'),
+    '{path}: merged': '{path}: połączono',
+    '{path}: deleted': '{path}: usunięto',
+    "{path}: merged; GitHub's kept for {keys}": '{path}: połączono; dla {keys} zostaje wersja z GitHuba',
+    "{path}: merged; the folder's kept for {keys}": '{path}: połączono; dla {keys} zostaje wersja z folderu',
+    ('{key} {old} “{name}”, added here, is now {key} {new}: another reagent was added on GitHub under {old} meanwhile. '
+     'If a label with {old} was printed for it, print it again.'):
+        ('{key} {old} „{name}”, dodany tutaj, ma teraz numer {new}: w międzyczasie na GitHubie dodano inny odczynnik pod '
+         'numerem {old}. Jeśli wydrukowano dla niego etykietę z numerem {old}, wydrukuj ją ponownie.'),
+    ('{key} {old} “{name}”, added here, is now {key} {new}: another reagent was added in the folder under {old} meanwhile. '
+     'If a label with {old} was printed for it, print it again.'):
+        ('{key} {old} „{name}”, dodany tutaj, ma teraz numer {new}: w międzyczasie w folderze dodano inny odczynnik pod '
+         'numerem {old}. Jeśli wydrukowano dla niego etykietę z numerem {old}, wydrukuj ją ponownie.'),
+    ('{key} {old} “{name}”, added here, is now {key} {new}: another consumable was added on GitHub under {old} meanwhile. '
+     'If a label with {old} was printed for it, print it again.'):
+        ('{key} {old} „{name}”, dodany tutaj, ma teraz numer {new}: w międzyczasie na GitHubie dodano inny materiał pod '
+         'numerem {old}. Jeśli wydrukowano dla niego etykietę z numerem {old}, wydrukuj ją ponownie.'),
+    ('{key} {old} “{name}”, added here, is now {key} {new}: another consumable was added in the folder under {old} meanwhile. '
+     'If a label with {old} was printed for it, print it again.'):
+        ('{key} {old} „{name}”, dodany tutaj, ma teraz numer {new}: w międzyczasie w folderze dodano inny materiał pod '
+         'numerem {old}. Jeśli wydrukowano dla niego etykietę z numerem {old}, wydrukuj ją ponownie.'),
+    'Someone changed {names} of this reagent while you were editing it. Open it again to see their change, then edit it.':
+        'Ktoś zmienił {names} tego odczynnika w trakcie Twojej edycji. Otwórz go ponownie, aby zobaczyć zmianę, i dopiero wtedy edytuj.',
+    'Someone changed {names} of this consumable while you were editing it. Open it again to see their change, then edit it.':
+        'Ktoś zmienił {names} tego materiału w trakcie Twojej edycji. Otwórz go ponownie, aby zobaczyć zmianę, i dopiero wtedy edytuj.',
+    "The row this change is about wasn't added on the lab's server, so the change can't be made.":
+        'Wiersza, którego dotyczy ta zmiana, nie dodano na serwerze laboratorium, więc zmiany nie da się wprowadzić.',
+    ("This change is about a row added on that computer, under a number the lab's server gave to another row. Open it again "
+     "after the next sync and make the change again."):
+        ('Ta zmiana dotyczy wiersza dodanego na tamtym komputerze, pod numerem, który serwer laboratorium nadał innemu '
+         'wierszowi. Po następnej synchronizacji otwórz go ponownie i wprowadź zmianę jeszcze raz.'),
+    'This inventory has no such workbook.': 'Ten spis nie ma takiego skoroszytu.',
+    "It comes from the lab's server at the next sync.": 'Przyjdzie z serwera laboratorium przy następnej synchronizacji.',
+    'See the sync': 'Zobacz synchronizację',
+    "The sync with the lab's inventory repository is failing. Changes made here are kept on this server, but don't reach the repository.":
+        'Synchronizacja z repozytorium spisu laboratorium się nie udaje. Zmiany wprowadzone tutaj zostają na tym serwerze, ale nie trafiają do repozytorium.',
+    ("{n} change made here hasn't reached the lab's inventory repository yet (waiting since {when}).|{n} changes made here "
+     "haven't reached the lab's inventory repository yet (waiting since {when})."):
+        ('{n} zmiana wprowadzona tutaj nie trafiła jeszcze do repozytorium spisu (czeka od {when}).|{n} zmiany wprowadzone '
+         'tutaj nie trafiły jeszcze do repozytorium spisu (czekają od {when}).|{n} zmian wprowadzonych tutaj nie trafiło '
+         'jeszcze do repozytorium spisu (czekają od {when}).'),
+    'What went wrong': 'Co poszło nie tak',
 }

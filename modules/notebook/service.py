@@ -12,6 +12,7 @@ Lab-wide choices live in ``<data>/modules/notebook/settings.json``: ``{"folders"
 
 from __future__ import annotations
 
+import html
 import json
 import posixpath
 import re
@@ -126,10 +127,15 @@ class Index:
     def render_all(self) -> None:
         r = Renderer(self.resolve_note, self.resolve_file, self.load_text)
         for n in self.notes.values():
-            out = r.render(n.text, n.id)
+            n.plain = plain_text(n.text)
+            try:
+                out = r.render(n.text, n.id)
+            except Exception:  # one note Markdown can't take must not empty the whole notebook: shown as plain text
+                n.html = f'<pre class="note-raw">{html.escape(n.text)}</pre>'
+                n.links = set()
+                continue
             n.html = out.html
             n.links = out.links - {n.id}
-            n.plain = plain_text(n.text)
             self.attachments |= out.files
         for n in self.notes.values():
             for target in n.links:
@@ -468,15 +474,24 @@ class Notebook:
                 self.last_error = steps[-1]["output"]
                 return {"ok": False, "steps": steps}
             folders = self.folders()
-            if not step("update to the newest version", *self.git("reset", "-q", "--hard", self.remote_ref)):
+
+            def failed() -> dict:  # every failed step is kept for Settings → Lab notebook, not only a failed fetch
+                self.last_error = steps[-1]["output"] or steps[-1]["name"]
                 return {"ok": False, "steps": steps}
+
+            if not step("update to the newest version", *self.git("reset", "-q", "--hard", self.remote_ref)):
+                return failed()
             known = self.index.attachments if not first else set()
             if not step("download the chosen folders", *self._apply_sparse(folders, known)):
-                return {"ok": False, "steps": steps}
-            idx = self.build_index()
+                return failed()
+            try:
+                idx = self.build_index()
+            except Exception as e:
+                steps.append({"name": "read the notes", "ok": False, "output": f"Couldn't read the notes: {e}"})
+                return failed()
             if idx.attachments != known:
                 if not step(f"download {len(idx.attachments)} pictures and files the notes use", *self._apply_sparse(folders, idx.attachments)):
-                    return {"ok": False, "steps": steps}
+                    return failed()
             self.index = idx
             self.last_error = ""
             self._save_settings(synced_at=time.time(), synced_commit=(idx.commit or {}).get("commit", ""))

@@ -55,29 +55,41 @@ def test_time_machine_backs_itself_up_and_comes_back(client, tmp_path):
 
     tm = modules.get("timemachine")
     folder = tmp_path / "backup"
+    jid = ""
     folder.mkdir()
     backups.update(str(folder), 1)
     try:
         jid = _run(client, tmp_path, name="Kept Tester")["id"]
         assert client.post(f"/api/jobs/{jid}/timemachine", json={}).status_code == 200
+        folder.rmdir()  # the disk isn't there: nothing is copied, and that is said, not "done"
+        r = client.post("/api/tm/backup")
+        assert r.status_code == 422 and "no backup folder" in r.json()["error"]
+        assert "no backup folder" in client.get("/api/tm/backup").json()["state"]["last_error"]
+        folder.mkdir()
         r = client.post("/api/tm/backup").json()
-        assert r["ok"] and r["entries"] >= 1
+        assert r["ok"] and r["entries"] >= 1 and not client.get("/api/tm/backup").json()["state"]["last_error"]
         dest = folder / "Time Machine"
         assert (dest / "timemachine.bundle").is_file() and (dest / "projects.md").is_file()
         index = json.loads((dest / "index.json").read_text(encoding="utf-8"))
         assert any(e["id"] == jid for e in index["entries"])
-        assert list((dest / "Kept Tester").glob(f"*({jid})/README.md"))  # each kept result readable too
-        assert client.post("/api/tm/backup").json()["ok"]  # unchanged: written again only when asked (here: forced)
+        [readme] = list((dest / "Kept Tester").glob(f"*({jid})/README.md"))  # each kept result readable too
+        assert tm.backup.run()["skipped"]  # unchanged: written again only when asked
+        made = readme.stat().st_ino
+        tm.set_title(jid, "A better title", "t")  # its entry changed: its readable copy is written again
+        assert tm.backup.run()["copied"] == 1 and readme.stat().st_ino != made
         info = client.get("/api/tm/backup").json()
-        assert info["bundle"] and info["state"]["entries"] >= 1
+        assert info["bundle"] and info["state"]["entries"] >= 1 and "copies" not in info["state"]
         # the disk is lost: Time Machine comes back from the backup, history and all
         client.delete(f"/api/tm/{jid}")
         assert not tm.has(jid)
         r = client.post("/api/tm/backup/restore").json()
         assert r["ok"] and tm.has(jid) and Path(r["previous"]).is_dir()
         assert any(jid in c["jobs"] for c in tm.log())
+        # removed for good: its readable copy leaves the backup at the next one (the bundle keeps it)
+        client.delete(f"/api/tm/{jid}")
+        assert tm.backup.run()["removed"] == 1 and not list(dest.glob(f"*/*({jid})"))
     finally:
         backups.update("", 1)
-        if tm.has(jid):
+        if jid and tm.has(jid):
             client.delete(f"/api/tm/{jid}")
 

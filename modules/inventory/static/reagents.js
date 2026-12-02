@@ -8,6 +8,7 @@
   if (!root) return;
   const VIEW = root.dataset.view, RID = root.dataset.id;
   const CONS = root.dataset.kind === "consumables";
+  const CLIENT = root.dataset.client === "1";  // a computer with a copy from the lab's server: no GitHub here
   const BASE = root.dataset.base || "/reagents", API = root.dataset.api || "/api/reagents";
   const INFO_API = "/api/reagents/info";  // one list of info from the lab, for reagents and consumables
   const SLOTS = 5;
@@ -44,6 +45,9 @@
   const GROUPS = () => [["identification", MP.t("Identification")], ["status", MP.t("Status")], ["storage", MP.t("Storage")],
     ["borrowing", MP.t("Borrowing")], ["hazards", MP.t("Hazards")], ["producers", W().producers], ["ordering", MP.t("Ordering")],
     ["notes", MP.t("Notes")], ["other", MP.t("Other")]];
+  // a field's group among those above; a group the workbook names that isn't one of them goes under Other
+  const GROUP_KEYS = new Set(["identification", "status", "storage", "borrowing", "hazards", "producers", "ordering", "notes"]);
+  const grp = (f) => (GROUP_KEYS.has(f.group) ? f.group : "other");
   // a link to a product page, shown as its site ("sigmaaldrich.com")
   const site = (v) => { try { return new URL(v).hostname.replace(/^www\./, ""); } catch (_) { return MP.t("open"); } };
   const extLink = (v, text) => el("a", { href: v, target: "_blank", rel: "noopener", class: "link", onclick: (e) => e.stopPropagation() }, text || site(v));
@@ -262,6 +266,12 @@
     return bad.length ? el("span", { class: "rg-badge rg-badge-avoid", title: MP.t("Don't buy again") }, MP.t("don't buy: {names}", { names: bad.join(", ") })) : null;
   }
   function notReady(box) {
+    if (CLIENT) {
+      put(box, el("div", { class: "rg-empty" }, el("b", {}, MP.t("The inventory isn't here yet.")),
+        el("span", {}, MP.t("It comes from the lab's server at the next sync.")),
+        el("div", { class: "rg-empty-actions" }, el("a", { class: "btn btn-primary btn-small", href: "/sync" }, MP.icon("sync", 14), MP.t("Lab server")))));
+      return;
+    }
     put(box, el("div", { class: "rg-empty" }, el("b", {}, MP.t("The inventory isn't here yet.")),
       el("span", {}, MP.t("It comes from the lab's inventory repository on GitHub — sync it first.")),
       el("div", { class: "rg-empty-actions" }, el("a", { class: "btn btn-primary btn-small", href: "/settings#inventory" }, MP.icon("sync", 14), MP.t("Sync with GitHub")))));
@@ -427,7 +437,7 @@
     }
     function drawPanel() {
       const parts = GROUPS().map(([g, gname]) => {
-        const fs = fields.filter((f) => (f.group || "other") === g && !(f.slot > 1) && !f.hidden && f.key !== "_title");
+        const fs = fields.filter((f) => grp(f) === g && !(f.slot > 1) && !f.hidden && f.key !== "_title");
         if (!fs.length) return null;
         return el("details", { class: "rg-filter-group", open: g !== "producers" && g !== "notes" ? true : null },
           el("summary", {}, gname), el("div", { class: "rg-filter-grid" }, fs.map(filterFor)));
@@ -587,7 +597,7 @@
       }
       const syncBoxes = () => boxes.forEach((b) => { b.checked = order.includes(b.value); });
       const groups = GROUPS().map(([g, gname]) => {
-        const fs = fields.filter((f) => (f.group || "other") === g && !(f.slot > 1) && (!f.hidden || order.includes(f.key)));
+        const fs = fields.filter((f) => grp(f) === g && !(f.slot > 1) && (!f.hidden || order.includes(f.key)));
         if (!fs.length) return null;
         return el("fieldset", { class: "rg-cols-group" }, el("legend", {}, gname), fs.map((f) => {
           const cb = el("input", { type: "checkbox", value: f.key });
@@ -681,7 +691,7 @@
     const ghsFields = real.filter((f) => GHS_KEY.test(f.key) && f.type === "bool");
     function sections() {
       return GROUPS().map(([g, gname]) => {
-        const fs = real.filter((f) => (f.group || "other") === g && !inHead.has(f.key) && !GHS_KEY.test(f.key));
+        const fs = real.filter((f) => grp(f) === g && !inHead.has(f.key) && !GHS_KEY.test(f.key));
         if (!fs.length) return null;
         if (g === "producers") {
           const slots = slotsOf(fs).filter((s) => slotUsed(item, s));
@@ -796,9 +806,11 @@
         return el("div", { class: "control" }, ta);
       }
       if (f.type === "bool") {
-        const s = el("select", { id }, el("option", { value: "" }, MP.t("— not known —")), el("option", { value: "true" }, MP.t("yes")), el("option", { value: "false" }, MP.t("no")));
-        s.value = v === true ? "true" : v === false ? "false" : "";
-        read[f.key] = () => (s.value === "" ? null : s.value === "true");
+        const odd = !empty(v) && v !== true && v !== false;  // e.g. "?" typed in Excel: kept, not cleared
+        const s = el("select", { id }, el("option", { value: "" }, MP.t("— not known —")), el("option", { value: "true" }, MP.t("yes")), el("option", { value: "false" }, MP.t("no")),
+          odd ? el("option", { value: "odd" }, String(v)) : null);
+        s.value = v === true ? "true" : v === false ? "false" : odd ? "odd" : "";
+        read[f.key] = () => (s.value === "" ? null : s.value === "odd" ? v : s.value === "true");
         return el("div", { class: "control rg-bool" }, s);
       }
       if (f.type === "multi") {
@@ -814,7 +826,9 @@
         return el("div", { class: "control" }, other);
       }
       if (f.type === "choice" && f.options) {
-        const s = el("select", { id }, el("option", { value: "" }, "—"), f.options.map((o) => el("option", { value: o }, f.key === "storage_category_primary" && CATS[o] ? `${o} — ${CATS[o].name}` : o)));
+        const odd = !empty(v) && !f.options.includes(String(v));  // a value the list doesn't have: kept, not cleared
+        const s = el("select", { id }, el("option", { value: "" }, "—"), f.options.map((o) => el("option", { value: o }, f.key === "storage_category_primary" && CATS[o] ? `${o} — ${CATS[o].name}` : o)),
+          odd ? el("option", { value: String(v) }, String(v)) : null);
         s.value = v ?? "";
         read[f.key] = () => s.value;
         return el("div", { class: "control" }, s);
@@ -843,7 +857,7 @@
       el("label", { class: "field-label", for: `rg-f-${f.key}` }, lab || label(f), f.key === nameKey ? el("span", { class: "opt" }, MP.t("required")) : null), control(f));
 
     const sections = GROUPS().map(([g, gname]) => {
-      const fs = fields.filter((f) => (f.group || "other") === g);
+      const fs = fields.filter((f) => grp(f) === g);
       if (!fs.length) return null;
       if (g === "producers") {
         const slots = slotsOf(fs);
@@ -876,16 +890,24 @@
         el("span", { class: "rg-spacer" }),
         el("a", { class: "btn", href: RID ? `${BASE}/${RID}` : BASE }, MP.t("Cancel")),
         save));
+    const initial = Object.fromEntries(Object.entries(read).map(([k, fn]) => [k, fn()]));
     form.addEventListener("input", () => { dirty = true; });
     form.addEventListener("change", () => { dirty = true; });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const values = {};
-      for (const [k, fn] of Object.entries(read)) values[k] = fn();
+      // an edit sends only the cells changed, each with what it was when the form opened: a colleague's change to
+      // another cell meanwhile goes in with it; only a cell both changed is refused
+      const values = {}, base = {};
+      for (const [k, fn] of Object.entries(read)) {
+        const v = fn();
+        if (RID && JSON.stringify(v) === JSON.stringify(initial[k])) continue;
+        values[k] = v;
+        if (RID) base[k] = item[k] ?? null;
+      }
       if (!String(values[nameKey] ?? item[nameKey] ?? "").trim()) { MP.toast(W().needsName); $(`#rg-f-${nameKey}`)?.focus(); return; }
       save.disabled = true;
       try {
-        const rec = await api(RID ? `${API}/${RID}` : API, { json: { values, base: RID ? item._v : "" } });
+        const rec = await api(RID ? `${API}/${RID}` : API, { json: { values, base: RID ? base : "" } });
         dirty = false;
         location.href = `${BASE}/${rec.id}`;
       } catch (err) { MP.toast(err.message, 7000); save.disabled = false; }
@@ -997,14 +1019,35 @@
         i.status === "done" ? el("span", { class: "chip chip-live" }, MP.t("dealt with")) : null,
         i.agent_note ? el("span", { class: "chip" }, MP.t("question from the agent")) : null,
         el("span", { class: "rg-spacer" }),
-        el("button", { type: "button", class: "btn btn-small", onclick: async () => { try { await api(`${INFO_API}/${i.id}`, { json: { status: i.status === "done" ? "new" : "done" } }); reload(); } catch (err) { MP.toast(err.message, 5000); } } },
+        CLIENT ? null : el("button", { type: "button", class: "btn btn-small", onclick: async () => { try { await api(`${INFO_API}/${i.id}`, { json: { status: i.status === "done" ? "new" : "done" } }); reload(); } catch (err) { MP.toast(err.message, 5000); } } },
           i.status === "done" ? MP.t("Reopen") : MP.t("Dealt with")),
-        full ? el("button", { type: "button", class: "icon-btn icon-btn-sm", title: MP.t("Delete"), "aria-label": MP.t("Delete"), onclick: async () => { if (!confirm(MP.t("Delete this info?"))) return; try { await api(`${INFO_API}/${i.id}`, { method: "DELETE" }); reload(); } catch (err) { MP.toast(err.message, 5000); } } }, MP.icon("trash", 14)) : null),
+        full && !CLIENT ? el("button", { type: "button", class: "icon-btn icon-btn-sm", title: MP.t("Delete"), "aria-label": MP.t("Delete"), onclick: async () => { if (!confirm(MP.t("Delete this info?"))) return; try { await api(`${INFO_API}/${i.id}`, { method: "DELETE" }); reload(); } catch (err) { MP.toast(err.message, 5000); } } }, MP.icon("trash", 14)) : null),
       el("div", { class: "rg-pre" }, i.text),
       i.agent_note ? el("div", { class: "rg-agent-note" }, MP.icon("info", 14), i.agent_note) : null);
     return el("section", { class: "rg-info-list" }, heading ? el("h3", { class: "rg-sub" }, MP.icon("info", 16), heading) : null, items.map(card));
   }
   function reload() { if (VIEW === "info") infoView(); else if (VIEW === "item") itemView(); }
+
+  // a sync that fails, or changes that wait long to reach the repository, are said on every inventory page — not only
+  // on the Settings tab, which most people never open
+  const WAIT_WARN = 30 * 60;
+  async function syncBanner() {
+    const box = $("#rg-sync-alert");
+    if (!box || CLIENT) return;
+    let st;
+    try { st = await api("/api/reagents/status"); } catch (_) { return; }
+    if (!st.enabled) return;
+    const waited = st.waiting_since ? Date.now() / 1000 - st.waiting_since : 0;
+    let text = "";
+    if (st.last_error) text = MP.t("The sync with the lab's inventory repository is failing. Changes made here are kept on this server, but don't reach the repository.");
+    else if (waited > WAIT_WARN) text = MP.tn(st.ahead, "{n} change made here hasn't reached the lab's inventory repository yet (waiting since {when}).",
+      "{n} changes made here haven't reached the lab's inventory repository yet (waiting since {when}).", { when: MP.datetime(st.waiting_since) });
+    if (!text) return;
+    put(box, MP.icon("alert", 16), el("div", {}, el("span", {}, text, " ", el("a", { class: "link", href: "/settings#inventory" }, MP.t("See the sync"))),
+      st.last_error ? el("details", {}, el("summary", {}, MP.t("What went wrong")), el("pre", { class: "rg-pre" }, st.last_error)) : null));
+    box.hidden = false;
+  }
+  syncBanner();
   async function infoView() {
     const box = $("#rg-infos");
     let d, all;

@@ -256,7 +256,9 @@
 
     const exports = MP.resultExports(d);  // PDF and Excel, as above every result
     const remove = el("button", { class: "btn btn-small btn-danger", type: "button", onclick: async () => {
-      if (!confirm(MP.t("Remove job {id} from Time Machine? It can be brought back from the history.", { id }))) return;
+      const back = plist && plist.history ? MP.t("Remove job {id} from Time Machine? It can be brought back from the history.", { id })
+        : MP.t("Remove job {id} from Time Machine? There is no history on this server (git isn't installed), so it can't be brought back.", { id });
+      if (!confirm(back)) return;
       try { await api(`/api/tm/${id}`, { method: "DELETE" }); location.href = "/timemachine"; } catch (err) { MP.toast(err.message, 4000); }
     } }, MP.t("Remove from Time Machine"));
 
