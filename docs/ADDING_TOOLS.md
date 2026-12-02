@@ -278,10 +278,14 @@ message instead of failing on its tools); `">=1,<2"` keeps matching.
 | `find_program(name, candidates=(), configured="")`, `which(program)` | an external program on the server: `configured` (a tool's setting, *1.1*) wins, then `<name>_path` in config.toml (e.g. `blender_path`), then the candidates, then the PATH |
 | `tool_setting(tool_id, name)` (*1.1*) | the value of a tool's own setting (below); `ctx.setting(name)` is the same for the tool being run |
 
-The lab's tools repository has helpers worth reusing: `_spectra.py` (reading two-column spectra, blank subtraction,
-normalisation, Gaussian fits, mean ± SD bands, marker lines, crosshair), `_stats.py` (t-test / ANOVA + Tukey /
-non-parametric, dot plots), `_scalebar.py`, `_curves.py` (standard curves with inverse, residuals, LOD/LOQ),
-`_assays.py` (the colorimetric methods) and `_units.py`.
+The basic tools have the shared helpers: `_curves.py` (the one standard-curve fitter: inverse, residuals, LOD/LOQ,
+a flat curve refused), `_units.py` (concentration, volume and mass units), `_spectra.py` (two-column spectra, the
+Shimadzu table reader with decimal commas, blank subtraction, colours), `_plate.py` (plate-reader files) and
+`_assays.py` (the colorimetric methods). A source can't import another source's modules (each loads as its own
+package), so a lab repository that needs them keeps **byte-identical copies** (ours checks this in
+`tests/test_shared_helpers.py`). Lab-only helpers in ours: `_lab_spectra.py` (Gaussian fits, markers), `_stats.py`
+(t-test / ANOVA + Tukey / non-parametric, dot plots), `_scalebar.py`, `_images.py` (opening images safely, 8-bit
+conversion, unique output names, a pixel cap).
 
 ## Plots
 

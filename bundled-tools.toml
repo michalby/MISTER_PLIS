@@ -10,5 +10,5 @@
 [[source]]
 name = "basic"
 url = "https://github.com/michalby/mister-plis-basic-tools.git"
-tag = "v1.1.0"
-commit = "fb5ea308bff264f9e95b78555c6baac683816671"
+tag = "v1.2.0-alpha"
+commit = "cd4e0d78eb73de36d5276c818f3a761312264b52"
