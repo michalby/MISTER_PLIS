@@ -76,7 +76,12 @@ win over what the module stores), and the base's services:
   JSON answer as `files_base` and the pages' `MP.filesFrom(d)` points the file links there), `file_response(path, download=False)` (a stored file — a job's, a kept
   result's — served so that nothing in it can run: pictures, PDF, text, audio and video are shown, sandboxed;
   anything else, HTML and SVG among them, is downloaded; `mister_plis/serving.py`), and `git(*args)`;
-- `settings_access`, `work_access` — the marks of a route that changes something (below);
+- `settings_access`, `work_access` — the marks of a route that changes something (below); `client_settings_access`
+  for the rare setting a client keeps for itself (`settings_access` answers 404 on a client: the lab's settings are
+  its server's);
+- `is_client()`, `is_server()`, `can(name)` (mister_plis/role.py; `role` is still there, "server" or "client"),
+  `is_admin(request)`, and `log_activity(request, text)` — a line in the activity log (Settings → People), e.g. when
+  someone deletes a colleague's work;
 - `services_address(name)` — an address the lab once set for the whole lab in `[services]` (`"model"`: a local model),
   `""` if none. No longer set since 0.19.0 (each module keeps its own address); read only so a module can take an old
   one over once, as the inventory does with its `ollama_url`.
