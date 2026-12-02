@@ -100,6 +100,23 @@ class Registry:
                 t.source, t.source_url, t.source_commit = name, src.get("url", ""), src.get("commit", "")
                 tools[t.id] = t
 
+    def stale_sources(self) -> list[dict]:
+        """The tool sources whose code on disk changed since it was loaded (an update, a pin moved…): the forms and
+        live runs still use the code loaded at the start, while kept jobs run the new code — the server should be
+        restarted to load it. [{"name", "loaded", "now"}] (commits)."""
+        from . import gitutil
+
+        out = []
+        for f in self.folders:
+            path, loaded = Path(str(f.get("path") or "")), str(f.get("commit") or "")
+            if not loaded or not (path / ".git").exists():
+                continue
+            code, now = gitutil.run("rev-parse", "HEAD", cwd=path, timeout=10)
+            now = now.strip() if code == 0 else ""
+            if now and now != loaded:
+                out.append({"name": str(f.get("name") or ""), "loaded": loaded, "now": now})
+        return out
+
     def get(self, tool_id: str) -> Tool | None:
         return self.tools.get(tool_id)
 

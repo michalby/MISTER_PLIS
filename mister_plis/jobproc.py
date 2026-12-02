@@ -63,6 +63,24 @@ def check() -> int:
     return 0
 
 
+def _commit(folder: dict) -> str:
+    """The commit of the tool source's folder now — what this process loads. A tool source updated since the server
+    started runs its new code in a job's process; the job records that, not the commit the server loaded."""
+    import re
+    import subprocess
+
+    path, known = str(folder.get("path") or ""), str(folder.get("commit") or "")
+    if not path or not os.path.exists(os.path.join(path, ".git")):
+        return known
+    try:
+        r = subprocess.run(["git", "-c", f"safe.directory={path}", "rev-parse", "HEAD"], cwd=path, capture_output=True,
+                           text=True, timeout=10, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return known
+    head = r.stdout.strip()
+    return head if r.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", head) else known
+
+
 def main() -> int:
     if "--check" in sys.argv[1:]:
         return check()
@@ -138,6 +156,7 @@ def main() -> int:
     threading.Thread(target=listen, daemon=True).start()
     threading.Thread(target=report, daemon=True).start()
     outputs, error, trace, status, book = None, "", "", "failed", {}
+    commit = _commit(folder)  # read before the code is loaded: the job records the tool's code it ran
     try:
         registry = Registry()
         registry.load([folder] if folder else [])
@@ -149,7 +168,7 @@ def main() -> int:
         current_prefs.set({**spec.prefs, "lang": "en"} if spec.record else spec.prefs)
         with recording() as book:  # stored in English: the tool's translated pieces are noted, for showing it later
             ctx.check_cancelled()
-            send({"event": "started"})
+            send({"event": "started", **({"commit": commit} if commit else {})})
             params = tool.parse(spec.params, upload)
             result = tool.run_fn(params, ctx)
             record = Job(id=spec.job_id, tool_id=spec.tool_id, tool_name=spec.tool_name or spec.tool_id, params=dict(spec.params),

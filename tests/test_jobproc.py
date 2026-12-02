@@ -120,6 +120,63 @@ def test_a_cancelled_job_whose_process_wont_stop_is_killed(tmp_path, monkeypatch
     assert e.end[3] == "cancelled"
 
 
+def test_stopping_the_server_stops_the_jobs_processes_and_what_they_started(tmp_path):
+    import os
+    import time
+
+    pidfile = tmp_path / "grandchild.pid"
+    code = ("import sys, json, subprocess, time; sys.stdin.readline(); "
+            "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+            f"open({str(pidfile)!r}, 'w').write(str(p.pid)); "
+            "print(json.dumps({'event': 'started'}), flush=True); time.sleep(60)")
+    runner = runners.ProcessRunner(1, folders=lambda: [{"name": "src", "path": str(tmp_path)}], command=[sys.executable, "-c", code])
+    spec = JobSpec(job_id="job1", tool_id="t", tool_source="src", tool_commit="", params={}, inputs={}, prefs={}, record=True,
+                   workdir="jobs/job1")
+    events = _Events(tmp_path)
+    runner.start(spec, Tool(id="t", name="T", category="Test"), events)
+    for _ in range(200):
+        if events.started_ and pidfile.exists() and pidfile.read_text():
+            break
+        time.sleep(0.05)
+    grandchild = int(pidfile.read_text())
+    runner.shutdown(grace=5)
+    assert events.done.wait(10) and events.end[3] == "interrupted"
+    for _ in range(100):
+        try:
+            os.kill(grandchild, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        raise AssertionError("the job's own program was left running")
+
+
+def test_the_process_reads_the_commit_of_the_code_it_loads(tmp_path):
+    from mister_plis import jobproc
+
+    def g(*a):
+        return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "user.email=t@example.com", "-c", "user.name=t", *a],
+                              cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+
+    assert jobproc._commit({"path": str(tmp_path), "commit": "a" * 40}) == "a" * 40  # not a git folder: what the server said
+    g("init", "-q")
+    (tmp_path / "tool.py").write_text("x = 1\n")
+    g("add", "-A")
+    g("commit", "-qm", "new code")
+    loaded = g("rev-parse", "HEAD")
+    assert jobproc._commit({"path": str(tmp_path), "commit": "a" * 40}) == loaded
+
+    # the server, which loaded that commit, tells when the source has moved on since (restart to load it)
+    from mister_plis.registry import Registry
+
+    reg = Registry()
+    reg.folders = [{"name": "lab", "path": str(tmp_path), "commit": loaded}]
+    assert reg.stale_sources() == []
+    (tmp_path / "tool.py").write_text("x = 2\n")
+    g("commit", "-qam", "newer code")
+    assert reg.stale_sources() == [{"name": "lab", "loaded": loaded, "now": g("rev-parse", "HEAD")}]
+
+
 def test_the_real_child_reports_a_tool_that_cant_be_loaded(tmp_path):
     runner = runners.ProcessRunner(1, folders=lambda: [{"name": "src", "path": str(tmp_path)}])
     spec = JobSpec(job_id="job1", tool_id="nothing-here", tool_source="src", tool_commit="", params={}, inputs={}, prefs={},

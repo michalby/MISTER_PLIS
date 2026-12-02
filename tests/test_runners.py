@@ -114,6 +114,50 @@ def test_a_tools_slots_still_hold_jobs_back(tmp_path):
             break
         threading.Event().wait(0.05)
     assert len(running) == 1 and b.status == "queued" and "free slot" in b.ctx.message
+    # waiting for a slot holds no thread: with 2 threads, a third job waiting and a live run still get through
+    c = m.submit(t, {})
+    live = Tool(id="t-calc", name="Calc", live=True)
+    live.run_fn = lambda p, ctx: [O.Metric("x", 1)]
+    quick = m.submit(live, {})
+    m.wait(quick, 5)
+    assert quick.status == "done" and m.runner.pool._work_queue.qsize() == 0
+    m.cancel(c)  # taken out of the line: it is over at once
+    assert c.status == "cancelled" and c.done.is_set()
     gate.set()
     m.wait(a, 10), m.wait(b, 10)
-    assert a.status == b.status == "done"
+    assert a.status == b.status == "done" and len(running) == 2
+
+
+def test_live_runs_never_wait_behind_long_jobs(tmp_path):
+    gate = threading.Event()
+    slow = Tool(id="t-slow", name="Slow", background=True)
+    slow.run_fn = lambda p, ctx: gate.wait(10) and []
+    live = Tool(id="t-calc", name="Calc", live=True)
+    live.run_fn = lambda p, ctx: [O.Metric("x", 1)]
+    m = _manager(tmp_path)  # 2 threads for jobs, both busy
+    long = [m.submit(slow, {}) for _ in range(3)]
+    quick = m.submit(live, {})
+    m.wait(quick, 5)
+    assert quick.status == "done" and all(j.status in ("queued", "running") for j in long)
+    gate.set()
+    for j in long:
+        m.wait(j, 10)
+
+
+def test_a_finished_job_whose_record_cant_be_saved_is_still_over(tmp_path, monkeypatch):
+    m = _manager(tmp_path)
+    t = Tool(id="t-x", name="X")
+    t.run_fn = lambda p, ctx: []
+    job = m.submit(t, {}, start=False)  # waiting: nothing runs yet
+    monkeypatch.setattr(job, "save_meta", lambda: (_ for _ in ()).throw(OSError("disk full")))
+    m.finished(job.id, [], "", "", "done")
+    assert job.done.is_set() and job.status == "done" and "couldn't be saved" in job.error
+
+
+def test_the_job_records_the_tool_code_its_process_loaded(tmp_path):
+    fake = FakeRunner()
+    m = JobManager(tmp_path, UploadStore(tmp_path / "uploads"), runner=fake)
+    job = m.submit(_gpu_tool(), {})
+    fake.events.loaded(job.id, "c" * 40)
+    fake.events.finished(job.id, [], "", "", "done")
+    assert json.loads((job.workdir / "job.json").read_text(encoding="utf-8"))["tool"]["commit"] == "c" * 40

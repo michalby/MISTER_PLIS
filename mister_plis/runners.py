@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -66,36 +67,74 @@ class Runner(Protocol):
         """Stop taking jobs (the server stops)."""
 
 
+LIVE_WORKERS = 4  # threads for live calculator runs: never behind the long jobs
+
+
 class LocalRunner:
-    """Jobs run in threads of the app's own process; a tool's ``max_concurrent`` limits how many of it run at once."""
+    """Jobs run in threads of the app's own process. Live calculator runs have threads of their own, so a calculator
+    answers at once however many long jobs run. A tool's ``max_concurrent`` limits how many of it run at once: the
+    others wait in line here, without holding a thread."""
 
     def __init__(self, max_workers: int = 8):
         self.pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="job")
-        self.tool_slots: dict[str, threading.Semaphore] = {}
+        self.live_pool = ThreadPoolExecutor(max_workers=LIVE_WORKERS, thread_name_prefix="live")
+        self.running: dict[str, int] = {}  # tool id → its jobs running now (tools with max_concurrent)
+        self.waiting: dict[str, list[tuple]] = {}  # tool id → [(spec, tool, events)] waiting for a free slot
         self._lock = threading.Lock()
 
     def start(self, spec: "JobSpec", tool: Tool, events: RunnerEvents) -> None:
-        self.pool.submit(self._run, spec, tool, events)
+        if tool.max_concurrent and spec.record:
+            with self._lock:
+                if self.running.get(tool.id, 0) >= tool.max_concurrent:
+                    events.context(spec.job_id).message = "Waiting for a free slot…"
+                    self.waiting.setdefault(tool.id, []).append((spec, tool, events))
+                    return
+                self.running[tool.id] = self.running.get(tool.id, 0) + 1
+        (self.pool if spec.record else self.live_pool).submit(self._run, spec, tool, events)
 
     def cancel(self, job_id: str) -> None:
-        """Nothing more to do here: the job's RunContext, shared with the pages, was cancelled by the JobManager, and
-        the tool stops at its next check."""
+        """A job waiting for its tool's slot is taken out of the line (and is over). A running one: its RunContext,
+        shared with the pages, was cancelled by the JobManager, and the tool stops at its next check."""
+        with self._lock:
+            found = None
+            for line in self.waiting.values():
+                for item in line:
+                    if item[0].job_id == job_id:
+                        found = item
+                        line.remove(item)
+                        break
+        if found is not None:
+            found[2].finished(job_id, None, "", "", "cancelled")
 
     def shutdown(self, wait: bool = False) -> None:
-        self.pool.shutdown(wait=wait, cancel_futures=not wait)
-
-    def _slot(self, tool: Tool) -> threading.Semaphore | None:
-        if not tool.max_concurrent:
-            return None
         with self._lock:
-            return self.tool_slots.setdefault(tool.id, threading.Semaphore(tool.max_concurrent))
+            self.waiting.clear()
+        self.pool.shutdown(wait=wait, cancel_futures=not wait)
+        self.live_pool.shutdown(wait=wait, cancel_futures=not wait)
+
+    def _next(self, tool: Tool) -> None:
+        """A job of ``tool`` is over: the next one waiting for its slot runs."""
+        with self._lock:
+            line = self.waiting.get(tool.id) or []
+            if not line:
+                self.running[tool.id] = max(0, self.running.get(tool.id, 0) - 1)
+                return
+            spec, tool_, events = line.pop(0)
+        try:
+            self.pool.submit(self._run, spec, tool_, events)
+        except RuntimeError:  # the server is stopping
+            pass
 
     def _run(self, spec: "JobSpec", tool: Tool, events: RunnerEvents) -> None:
-        if not spec.record:
-            return self._run_job(spec, tool, events)
-        with recording() as book:  # stored in English: note the tool's translated pieces for showing it later
-            events.recording(spec.job_id, book)  # filled as the job runs, saved with it
-            self._run_job(spec, tool, events)
+        try:
+            if not spec.record:
+                return self._run_job(spec, tool, events)
+            with recording() as book:  # stored in English: note the tool's translated pieces for showing it later
+                events.recording(spec.job_id, book)  # filled as the job runs, saved with it
+                self._run_job(spec, tool, events)
+        finally:
+            if tool.max_concurrent and spec.record:
+                self._next(tool)
 
     def _run_job(self, spec: "JobSpec", tool: Tool, events: RunnerEvents) -> None:
         ctx = events.context(spec.job_id)
@@ -103,19 +142,11 @@ class LocalRunner:
         # record and files on disk are English, and the results are translated when shown. Live calculator runs are
         # never stored, so they run in the language of whoever is looking.
         current_prefs.set({**spec.prefs, "lang": "en"} if spec.record else spec.prefs)
-        slot = self._slot(tool)
         outputs, error, trace, status = None, "", "", "failed"
         try:
-            if slot:
-                ctx.message = "Waiting for a free slot…"
-                while not slot.acquire(timeout=0.5):
-                    ctx.check_cancelled()
-            try:
-                ctx.check_cancelled()
-                outputs, error, trace, status = self._execute(spec, tool, events, ctx)
-            finally:
-                if slot:
-                    slot.release()
+            ctx.check_cancelled()
+            ctx.message = ""
+            outputs, error, trace, status = self._execute(spec, tool, events, ctx)
         except Cancelled:
             status = "cancelled"
         except Exception as e:  # pragma: no cover - _execute reports its own failures
@@ -167,6 +198,8 @@ class ProcessRunner(LocalRunner):
     def __init__(self, max_workers: int = 8, folders: Callable[[], list[dict]] = lambda: [], job_user: str = "",
                  command: list[str] | None = None, env: Callable[[], dict] | None = None):
         super().__init__(max_workers)
+        self.procs: dict[str, subprocess.Popen] = {}  # job id → its process, while it runs
+        self.stopping = False  # the server stops (shutdown): a process that ends now was stopped, not broken
         self.folders = folders  # the tool folders the server loaded (registry.folders)
         self.job_user = job_user
         self.command = command  # tests: another child command
@@ -199,13 +232,56 @@ class ProcessRunner(LocalRunner):
                    "folder": {k: (str(v) if isinstance(v, Path) else v) for k, v in folder.items()
                               if k in ("name", "path", "url", "commit", "packages", "package")},
                    "umask": 0o002 if self.job_user else None}
+        # a session of its own: the job's process and every program it starts are stopped together (_stop), and the
+        # server's Ctrl-C doesn't reach them half-way
+        group = {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)} if os.name == "nt" else {"start_new_session": True}
         try:
             proc = subprocess.Popen(self.child_command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None,
-                                    cwd=str(ctx.workdir), env=child_env(), text=True, encoding="utf-8", errors="replace")
+                                    cwd=str(ctx.workdir), env=child_env(), text=True, encoding="utf-8", errors="replace", **group)
         except OSError as e:
             return None, f"The job's process couldn't be started: {e}", "", "failed"
-        proc.stdin.write(json.dumps(payload, default=str) + "\n")
-        proc.stdin.flush()
+        self.procs[spec.job_id] = proc
+        try:
+            return self._follow(proc, payload, spec, events, ctx)
+        finally:
+            self.procs.pop(spec.job_id, None)
+
+    @staticmethod
+    def _stop(proc: subprocess.Popen, kill: bool = False) -> None:
+        """End a job's process and what it started (its process group)."""
+        if proc.poll() is not None:
+            return
+        try:
+            if os.name != "nt":
+                os.killpg(proc.pid, signal.SIGKILL if kill else signal.SIGTERM)
+            else:
+                proc.kill() if kill else proc.terminate()
+        except (OSError, ProcessLookupError):
+            try:
+                proc.kill() if kill else proc.terminate()
+            except OSError:
+                pass
+
+    def shutdown(self, wait: bool = False, grace: float = 5) -> None:
+        """The server stops: every job's process (and what it started) is stopped too — asked first, then killed —
+        so none is left running without a server. Their jobs count as interrupted at the next start."""
+        self.stopping = True
+        super().shutdown(wait=wait)
+        procs = list(self.procs.values())
+        for p in procs:
+            self._stop(p)
+        for p in procs:
+            try:
+                p.wait(grace)
+            except subprocess.TimeoutExpired:
+                self._stop(p, kill=True)
+
+    def _follow(self, proc: subprocess.Popen, payload: dict, spec: "JobSpec", events: RunnerEvents, ctx: RunContext) -> tuple:
+        try:
+            proc.stdin.write(json.dumps(payload, default=str) + "\n")
+            proc.stdin.flush()
+        except OSError:
+            pass
         stop = threading.Event()
 
         def watch() -> None:  # cancelling: ask, then insist
@@ -217,7 +293,7 @@ class ProcessRunner(LocalRunner):
                     except (OSError, ValueError):
                         pass
                     if not stop.wait(CANCEL_GRACE) and proc.poll() is None:
-                        proc.kill()
+                        self._stop(proc, kill=True)
                     return
 
         threading.Thread(target=watch, daemon=True, name=f"watch-{spec.job_id}").start()
@@ -232,6 +308,9 @@ class ProcessRunner(LocalRunner):
                     continue
                 if msg.get("event") == "started":
                     events.started(spec.job_id)
+                    loaded = getattr(events, "loaded", None)  # the tool's code the process loaded (its source's commit)
+                    if loaded is not None and isinstance(msg.get("commit"), str) and msg["commit"]:
+                        loaded(spec.job_id, msg["commit"])
                 if msg.get("event") in ("report", "finished"):
                     if "progress" in msg:
                         p = msg.get("progress")
@@ -252,12 +331,11 @@ class ProcessRunner(LocalRunner):
         if end is None:
             if ctx.cancelled:
                 return None, "", "", "cancelled"
+            if self.stopping:
+                return None, "The server stopped while this job was running.", "", "interrupted"
             return None, f"The job's process stopped unexpectedly (exit code {proc.returncode}).", "", "failed"
         if isinstance(end.get("phrases"), dict):
             events.recording(spec.job_id, end["phrases"])
         status = end.get("status") if end.get("status") in ("done", "failed", "cancelled") else "failed"
         outputs = end.get("outputs") if status == "done" and isinstance(end.get("outputs"), list) else None
         return outputs, str(end.get("error") or ""), str(end.get("trace") or ""), status
-
-
-Factory = Callable[[int], Runner]
