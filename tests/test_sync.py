@@ -568,3 +568,35 @@ def test_a_computer_paired_before_the_lab_had_accounts_must_sign_in(computer, se
     computer.pair("testserver", "Mo Member", "member-password", "Ola's MacBook", "macOS")
     assert computer.sync_once()["ok"] and computer.status()["person"] == "Mo Member"
     computer.unpair()
+
+
+def test_a_computer_paired_with_another_lab_holds_what_it_made_for_the_first(computer, server, monkeypatch):
+    """Labels queued for one lab's server aren't printed by another one the computer is paired with next: they wait
+    until the person sends them (or removes them)."""
+    printed: list[dict] = []
+    monkeypatch.setattr(server.sync_svc, "print_labels", lambda body: printed.append(body) or "Printed 1 label.")
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    computer.queue_labels({"labels": [{"name": "Tris"}], "id": "t1"})
+    computer.update(server={**computer.state()["server"], "instance_id": "the-other-lab"})  # as if paired elsewhere
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    st = computer.status()
+    assert st["held"]["from"] == "the-other-lab" and st["held"]["labels"] == 1
+    assert computer.sync_once()["ok"] and printed == []  # not sent to this lab by itself
+    computer.release_held("send")
+    assert computer.sync_once()["ok"] and len(printed) == 1 and not computer.status()["held"]
+
+
+def test_a_server_that_syncs_another_way_is_still_followed(computer, server, monkeypatch):
+    """Another SYNC_API: the sync stops, but the version the server runs is known first (the client app installs it),
+    and the status says which side needs the update."""
+    from mister_plis import updater
+    from mister_plis.sync import client as sync_client
+
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    monkeypatch.setitem(updater.RUNNING, "commit", "c" * 40)
+    monkeypatch.setattr(sync_client, "SYNC_API", sync_client.SYNC_API - 1)  # this computer is the older one
+    r = computer.sync_once()
+    st = computer.status()
+    assert not r["ok"] and st["update_needed"] == "app" and st["server_commit"] == "c" * 40
+    monkeypatch.setattr(sync_client, "SYNC_API", sync_client.SYNC_API + 1)
+    assert computer.sync_once()["ok"] and computer.status()["update_needed"] == ""

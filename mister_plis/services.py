@@ -520,8 +520,8 @@ def shell_api_problem() -> str:
             return ""
     except ValueError:
         pass
-    return (f"The MISTER PLIS app speaks version {given} of its contract with MISTER PLIS; this MISTER PLIS speaks "
-            f"{', '.join(map(str, SHELL_APIS))}. Update the app.")
+    return tr("The MISTER PLIS app speaks version {given} of its contract with MISTER PLIS; this MISTER PLIS speaks "
+              "{have}. Update the app.", given=given, have=", ".join(map(str, SHELL_APIS)))
 
 
 def load_modules(app) -> None:

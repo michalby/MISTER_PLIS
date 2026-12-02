@@ -2,4 +2,7 @@
 {% block title %}{{ _("Add a tool") }} · MISTER PLIS{% endblock %}
 {% block page %}guide{% endblock %}
 {% block crumbs %}<span class="here">{{ _("Add a tool") }}</span>{% endblock %}
-{% block content %}<article class="prose guide">{{ content|safe }}</article>{% endblock %}
+{% block content %}
+{% if client_role %}<div class="alert">{{ icon("sync", 16) }}<span>{{ _("On this computer the tools come from the lab's server: a tool added there reaches this computer at its next sync. How a tool is written is below, for whoever adds it on the server.") }}</span></div>{% endif %}
+<article class="prose guide">{{ content|safe }}</article>
+{% endblock %}
