@@ -1,0 +1,190 @@
+"""The sync's merge when both sides changed the repository: never left half-way, merged cells, two new rows under one
+number, notes and display settings changed on both sides, rows and columns removed on GitHub; and the workbook as
+people leave it (merged cells, a blank header cell), and an edit form's per-cell base."""
+
+import json
+
+import pytest
+from openpyxl import load_workbook
+
+from mister_plis.errors import ToolError
+from modules.inventory.service import Book, Inventory
+from modules.inventory.tests.test_reagents import XLSX, _cell, _git, make_workbook
+
+
+@pytest.fixture
+def both(tmp_path):
+    """The lab's inventory here (sending on) and another clone of its repository (a folder: messages say "in the folder")."""
+    remote = tmp_path / "remote.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(remote), str(other))
+    make_workbook(other)
+    _git(other, "add", "-A")
+    _git(other, "commit", "-qm", "start")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+    inv = Inventory(tmp_path / "data", str(remote), "main")
+    assert inv.sync("Ola")["ok"]
+    return inv, other
+
+
+def _github(other, change, msg="on GitHub"):
+    """A change made on GitHub: ``change(ws)`` on the reagents sheet, committed and pushed."""
+    _git(other, "pull", "-q")
+    wb = load_workbook(other / XLSX)
+    change(wb["reagents"])
+    wb.save(other / XLSX)
+    _git(other, "commit", "-qam", msg)
+    _git(other, "push", "-q", "origin", "HEAD:main")
+
+
+def _col(ws, name):
+    return [c.value for c in ws[1]].index(name) + 1
+
+
+def _merging(inv):
+    return (inv.repo / ".git" / "MERGE_HEAD").exists()
+
+
+def test_merged_cells_on_github_and_a_merge_that_fails_half_way(both, monkeypatch):
+    inv, other = both
+    inv.save({"cas_no": "108-95-2"}, "Ola", "3")
+
+    def merge_cells(ws):  # someone merged phenol's English name with its (empty) CAS number in Excel
+        ws.merge_cells(start_row=4, start_column=_col(ws, "name_en"), end_row=4, end_column=_col(ws, "cas_no"))
+        ws.cell(row=2, column=_col(ws, "storage_exact_location")).value = "szafa A"
+    _github(other, merge_cells)
+    # a merge that raises half-way is undone: nothing half-merged is left for the next save to conclude
+    monkeypatch.setattr(Inventory, "_merge_workbook", lambda self, path: 1 / 0)
+    r = inv.sync("Ola")
+    assert not r["ok"] and "nothing was changed here" in r["steps"][-1]["output"] and not _merging(inv)
+    assert inv.get("3")["cas_no"] == "108-95-2" and inv.get("1")["storage_exact_location"] is None
+    monkeypatch.undo()
+    # merged cells are unmerged where a change goes, each keeping what it showed
+    r = inv.sync("Ola")
+    assert r["ok"], r
+    assert inv.get("3")["cas_no"] == "108-95-2" and inv.get("3")["name_en"] == "phenol"
+    assert inv.get("1")["storage_exact_location"] == "szafa A" and not _merging(inv)
+    _git(other, "pull", "-q")
+    assert _cell(other, 3, "cas_no") == "108-95-2"
+
+
+def test_nothing_is_saved_while_a_merge_is_left_open(both):
+    """A merge left open (the server stopped in the middle of one) blocks saving; the next sync undoes it."""
+    inv, other = both
+    inv.save({"storage_exact_location": "here"}, "Ola", "1")
+    _github(other, lambda ws: setattr(ws.cell(row=2, column=_col(ws, "storage_exact_location")), "value", "there"))
+    inv.git("fetch", "-q", "origin")
+    assert inv.git("merge", "origin/main")[0] != 0 and _merging(inv)  # a conflict, as a crash would leave it
+    with pytest.raises(ToolError, match="stopped half-way"):
+        inv.save({"cas_no": "x"}, "Ola", "2")
+    with pytest.raises(ToolError, match="stopped half-way"):
+        inv.add_info("a note", "Ola")
+    r = inv.sync("Ola")
+    assert r["steps"][0]["name"] == "a sync that had stopped half-way was undone" and not _merging(inv)
+    assert not r["ok"] and "label_no 1, storage_exact_location" in r["steps"][-1]["output"]
+    assert inv.get("1")["storage_exact_location"] == "here"
+    inv.save({"cas_no": "x"}, "Ola", "2")  # saving works again
+
+
+def test_two_new_rows_with_one_number(both):
+    inv, other = both
+    mine = inv.save({"name_pl": "glicerol"}, "Ola")
+    assert mine["id"] == "4"
+    note = inv.add_info("the bottle is almost empty", "Ola", reagent="4")
+    _github(other, lambda ws: ws.append([4, "etanol"] + [None] * (ws.max_column - 2)), "add etanol")
+    r = inv.sync("Ola")
+    assert r["ok"], r
+    assert inv.get("4")["name_pl"] == "etanol" and inv.get("5")["name_pl"] == "glicerol"
+    out = "\n".join(s["output"] for s in r["steps"])
+    assert "label_no 4 “glicerol”, added here, is now label_no 5" in out
+    # the note sent about it follows it; a note tells the lab, and the history names the row
+    assert note["id"] in {i["id"] for i in inv.infos("5")}
+    assert any("print it again" in i["text"] for i in inv.infos("5"))
+    assert inv.history("5")[0]["subject"].startswith("Merge changes from")
+    _git(other, "pull", "-q")
+    assert _cell(other, 5, "name_pl") == "glicerol" and _cell(other, 4, "name_pl") == "etanol"
+
+
+def test_notes_and_display_settings_changed_on_both_sides(both):
+    inv, other = both
+    i = inv.add_info("two bottles left", "Ola", reagent="1")
+    inv.set_columns([], {"quick": ["_to_order"]}, "Ola")
+    assert inv.sync("Ola")["ok"]
+    _git(other, "pull", "-q")
+    inv.set_info(i["id"], "done", "Kasia")
+    inv.set_columns([], {"list": ["label_no", "_title"]}, "Ola")
+    p = other / "info" / f"{i['id']}.json"
+    d = json.loads(p.read_text(encoding="utf-8"))
+    p.write_text(json.dumps({**d, "agent_note": "ordered two more"}, indent=1), encoding="utf-8")
+    cfg = json.loads((other / "mister_plis.json").read_text(encoding="utf-8"))
+    (other / "mister_plis.json").write_text(json.dumps({**cfg, "quick": ["is_borrowed"]}, indent=1), encoding="utf-8")
+    _git(other, "commit", "-qam", "an agent")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+    r = inv.sync("Ola")
+    assert r["ok"], r
+    note = next(x for x in inv.infos() if x["id"] == i["id"])
+    assert note["status"] == "done" and note["done_by"] == "Kasia" and note["agent_note"] == "ordered two more"
+    cfg = inv.config()
+    assert cfg["quick"] == ["is_borrowed"] and cfg["list"] == ["label_no", "_title"]
+    # any other file changed on both sides: its own message, not "the same cells"
+    (inv.repo / "AGENTS.md").write_text("ours\n", encoding="utf-8")
+    inv.commit("agents", "Ola")
+    _git(other, "pull", "-q")
+    (other / "AGENTS.md").write_text("theirs\n", encoding="utf-8")
+    _git(other, "commit", "-qam", "agents")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+    r = inv.sync("Ola")
+    assert not r["ok"] and r["steps"][-1]["output"].startswith("Other files were changed") and "AGENTS.md" in r["steps"][-1]["output"]
+    assert not _merging(inv)
+
+
+def test_a_row_or_column_removed_on_github_and_changed_here_is_a_clash(both):
+    inv, other = both
+    inv.save({"storage_exact_location": "szafa B"}, "Ola", "2")
+    _github(other, lambda ws: ws.delete_rows(3), "agar is gone")
+    r = inv.sync("Ola")
+    assert not r["ok"] and "label_no 2: deleted in the folder, changed here" in r["steps"][-1]["output"]
+    assert inv.get("2")["storage_exact_location"] == "szafa B"
+    inv.git("reset", "-q", "--hard", "origin/main")  # take GitHub's
+    inv.save({"cas_no": "50-00-0"}, "Ola", "1")
+    _github(other, lambda ws: ws.delete_cols(_col(ws, "cas_no")), "no CAS numbers")
+    r = inv.sync("Ola")
+    assert not r["ok"] and "label_no 1, cas_no: changed here, but the column was removed in the folder" in r["steps"][-1]["output"]
+
+
+def test_a_blank_header_cell_and_merged_cells_in_the_workbook(inv_here):
+    inv = inv_here
+    wb = load_workbook(inv.xlsx)
+    ws = wb["reagents"]
+    ws.insert_cols(3)  # a column with nothing in its header, between name_pl and name_en
+    ws.cell(row=2, column=3).value = "stray"
+    ws.merge_cells(start_row=3, start_column=_col(ws, "storage_exact_location"), end_row=4, end_column=_col(ws, "storage_exact_location"))
+    ws.cell(row=3, column=_col(ws, "storage_exact_location")).value = "szafa wspólna"
+    wb.save(inv.xlsx)
+    inv.commit("by hand", "t")
+    b = Book(inv.xlsx.read_bytes())
+    assert "stray" not in b.by_key()["1"].values() and b.by_key()["1"]["name_en"] == "acetone"
+    inv.save({"storage_exact_location": "półka 1"}, "Ola", "3")  # a merged cell: no crash
+    assert inv.get("3")["storage_exact_location"] == "półka 1" and inv.get("2")["storage_exact_location"] == "szafa wspólna"
+    inv.save({"name_en": "acetone (dry)"}, "Ola", "1")
+    assert _cell(inv.repo, 1, "name_en") == "acetone (dry)"
+
+
+def test_an_edit_is_refused_only_for_cells_someone_else_changed(inv_here):
+    inv = inv_here
+    before = inv.get("1")
+    inv.save({"cas_no": "67-64-1 (checked)"}, "Ada", "1")  # meanwhile, another cell
+    inv.save({"storage_exact_location": "szafa A"}, "Ola", "1", base={"storage_exact_location": before["storage_exact_location"]})
+    assert inv.get("1")["cas_no"] == "67-64-1 (checked)" and inv.get("1")["storage_exact_location"] == "szafa A"
+    with pytest.raises(ToolError, match="changed “Exact location” of this reagent"):
+        inv.save({"storage_exact_location": "szafa B"}, "Ola", "1", base={"storage_exact_location": before["storage_exact_location"]})
+
+
+@pytest.fixture
+def inv_here(tmp_path):
+    i = Inventory(tmp_path / "data")
+    i.ensure()
+    make_workbook(i.repo)
+    i.commit("start", "t")
+    return i
