@@ -884,10 +884,12 @@ UI: dict[str, str] = {
     'waiting': 'czeka',
     'Unknown choice.': 'Nieznany wybór.',
     'Update by itself': 'Aktualizuj samo',
-    'For code pushed to GitHub from elsewhere (Claude Code on the web, another computer). At night the server pulls it and restarts — only when no job is running and nothing was edited on this machine.': 'Dla kodu wysłanego na GitHuba z innego miejsca (Claude Code w przeglądarce, inny komputer). W nocy serwer go pobiera i restartuje się — tylko gdy nie trwa żadne zadanie i nic nie zmieniono na tym komputerze.',
+    "For code pushed to GitHub from elsewhere (Claude Code on the web, another computer). At night the server pulls it, brings in the new commits of the lab's own tool sources, and restarts — only when no job is running and nothing was edited on this machine.": 'Dla kodu wysłanego na GitHuba z innego miejsca (Claude Code w przeglądarce, inny komputer). W nocy serwer go pobiera, pobiera nowe zmiany własnych źródeł narzędzi laboratorium i restartuje się — tylko gdy nie trwa żadne zadanie i nic nie zmieniono na tym komputerze.',
     'only by hand (Sync with git)': 'tylko ręcznie (Synchronizuj z repozytorium)',
     'every night, between 3 and 5 am': 'co noc, między 3 a 5 rano',
     'Last night: {result} ({when})': 'Ostatnio w nocy: {result} ({when})',
+    'Tools updated: {names}.': 'Zaktualizowane narzędzia: {names}.',
+    'Tools not updated: {problems}': 'Narzędzia bez aktualizacji: {problems}',
     'Files were changed on this machine — not updated. Undo or commit them first.': 'Na tym komputerze zmieniono pliki — bez aktualizacji. Najpierw cofnij je lub zatwierdź.',
     # --- Tool sources (mister_plis/toolsources.py, P7) ---
     'Add a tool source': 'Dodaj źródło narzędzi',

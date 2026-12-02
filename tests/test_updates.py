@@ -124,6 +124,12 @@ def test_the_nightly_update_snapshots_first_and_stops_if_it_cant(monkeypatch):
     r = updater.auto_update(busy=False, before_sync=broken)
     assert not r["ok"] and "snapshot" in r["result"] and not synced
     assert updater.auto_update(busy=False, before_sync=lambda: None)["ok"] and synced
+    # nothing new in the code, a new tool in the lab's source: the server restarts to load it, and says so
+    monkeypatch.setattr(updater, "check", lambda: {"is_repo": True, "fetch_ok": True, "behind": 0})
+    r = updater.auto_update(busy=False, tools=lambda: (["lab"], []))
+    assert r["ok"] and r["restart"] and r["tools"] == ["lab"]
+    r = updater.auto_update(busy=False, tools=lambda: 1 / 0)  # the tools' trouble doesn't hide the code's result
+    assert r["ok"] and not r["restart"] and r["tools_problems"]
 
 
 def test_channel_and_feed_are_settings_of_the_lab_file(tmp_path):

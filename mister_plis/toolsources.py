@@ -577,6 +577,25 @@ class ToolSources:
         req = self._install_if_on(self.get(name), old) if changed else {"ok": True, "installed": False}
         return {"ok": req["ok"], "changed": changed, "requirements": req}
 
+    def update_followed(self) -> tuple[list[str], list[str]]:
+        """The nightly update's step for the tools: each source that follows its branch — the lab's own (trusted),
+        switched on, not pinned — brings in its new commits, as Update on Settings → Tools does. A pinned or untrusted
+        source waits for a person, who sees its changes first. Returns (the names updated, problems)."""
+        updated, problems = [], []
+        for s in self.sources():
+            if not (s.get("enabled") and s.get("trusted") and not s.get("pinned")) or not self.cloned(s["name"]):
+                continue
+            try:
+                r = self.update(s["name"])
+            except (ToolError, OSError, subprocess.SubprocessError) as e:
+                problems.append(f"{s['name']}: {e}")
+                continue
+            if r.get("changed"):
+                updated.append(s["name"])
+            if not r.get("ok"):
+                problems.append(f"{s['name']}: its packages couldn't be installed")
+        return updated, problems
+
     def switch(self, name: str, branch: str) -> dict:
         s = self.get(name)
         if not BRANCH.match(branch or "") or ".." in branch:

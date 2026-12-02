@@ -405,17 +405,26 @@ def auto_due(now: float | None = None) -> bool:
     return st["mode"] == "night" and NIGHT[0] <= lt.tm_hour < NIGHT[1] and st["last_day"] != time.strftime("%Y-%m-%d", lt)
 
 
-def auto_update(busy: bool, before_sync=None) -> dict:
+def auto_update(busy: bool, before_sync=None, tools=None) -> dict:
     """One nightly try. ``busy``: jobs are running — try again in a minute. ``before_sync()``: called just before the
-    code changes (a snapshot of the lab's settings, updates.py); if it raises, nothing is updated. Returns
-    {"restart": bool, ...}."""
+    code changes (a snapshot of the lab's settings, updates.py); if it raises, nothing is updated. ``tools()``: brings
+    in the tool sources' new commits (ToolSources.update_followed → (names updated, problems)), whatever happened to
+    the code; a source that changed restarts the server too, to load it. Returns {"restart": bool, ...}."""
     today = time.strftime("%Y-%m-%d")
     if busy:
         return {"restart": False, "waiting": True}
 
     def done(result: str, ok: bool, restart: bool = False) -> dict:
-        _save_auto(last_day=today, last={"at": time.time(), "ok": ok, "result": result})
-        return {"restart": restart, "ok": ok, "result": result}
+        updated, problems = [], []
+        if tools is not None:
+            try:
+                updated, problems = tools()
+            except Exception as e:  # noqa: BLE001 - the tools' trouble mustn't hide the code's result
+                problems = [str(e)]
+        restart = restart or bool(updated)
+        _save_auto(last_day=today, last={"at": time.time(), "ok": ok, "result": result, "tools": updated,
+                                         "tools_problems": problems})
+        return {"restart": restart, "ok": ok, "result": result, "tools": updated, "tools_problems": problems}
 
     st = check()
     if not st.get("is_repo"):

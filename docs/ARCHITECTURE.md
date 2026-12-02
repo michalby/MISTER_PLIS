@@ -128,7 +128,7 @@ folders, the storage folder, backups). The frozen v0 fixtures in `tests/fixtures
 | What | How | Direction |
 |---|---|---|
 | The base and its modules | `git pull --ff-only` on **Sync with git** or nightly; **Run another branch**; `pip install` if requirements changed; the server restarts itself | GitHub → server |
-| Tools | **Tool sources**: Check / Update (fast-forward, or a reviewed pin move) / Branch; restart to load | GitHub → server |
+| Tools | **Tool sources**: Check / Update (fast-forward, or a reviewed pin move) / Branch; restart to load. Nightly (when the server updates by itself), the lab's own sources that follow a branch are updated too; a pinned or untrusted one waits for a person. A client gets the server's tools at its next sync. | GitHub → server → clients |
 | The inventory | each edit is committed and pushed about 20 s later; Sync merges GitHub's changes cell by cell (`repo` can also be a git folder on the machine) | both ways |
 | The notebook | read-only sync of the chosen folders (from GitHub, or a git folder on the machine) | GitHub → server |
 | Jobs | the backup folder (readable, verified); **Import from backup** brings them back | server → backup → server |

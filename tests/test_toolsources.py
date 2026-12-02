@@ -197,6 +197,18 @@ def test_updates_never_overwrite_edits_and_follow_branches(tmp_path, ts):
     assert not ts.folder("lab").exists() and not any(s["name"] == "lab" for s in ts.sources())
 
 
+def test_the_nightly_update_brings_the_labs_own_tools_only(tmp_path, ts):
+    ts.add(make_source(tmp_path, "lab", {"alpha": "A"}).as_uri(), "lab", trusted=True)
+    other = ts.add(make_source(tmp_path, "other", {"beta": "B"}).as_uri(), "other")  # not trusted: pinned
+    ts.set_enabled("other", True)
+    for name, tool in (("lab", "gamma"), ("other", "delta")):
+        push(tmp_path / f"{name}-work", "new tool", {f"{tool}.py": textwrap.dedent(TOOL.format(id=tool, name=tool, label="N"))})
+    assert ts.update_followed() == (["lab"], [])
+    assert (ts.folder("lab") / "gamma.py").is_file() and not (ts.folder("other") / "delta.py").exists()
+    assert ts.get("other")["pinned"] == other["pinned"]  # a person reviews it first
+    assert ts.update_followed() == ([], [])
+
+
 def test_a_source_for_another_toolkit_is_reported(tmp_path, ts):
     bare = make_source(tmp_path, "future", {"zeta": "Z"}, toolkit=">=2")
     ts.add(bare.as_uri(), "future", trusted=True)

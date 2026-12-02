@@ -44,14 +44,16 @@ def maintenance_loop() -> None:  # pragma: no cover - a background thread
 
 
 def auto_update_loop() -> None:  # pragma: no cover - a background thread
-    """At night, if chosen on Settings → Server & updates: pull new code from GitHub and restart (updater.auto_update).
+    """At night, if chosen on Settings → Server & updates: pull new code from GitHub, bring in the lab's own tool
+    sources' new commits, and restart (updater.auto_update).
     The lab's server only: a client runs the commit its server runs (the client app installs it)."""
     while True:
         time.sleep(60)
         try:
             if updater.auto_due():
                 r = updater.auto_update(busy=any(j.record for j in svc.jobs.active()),
-                                        before_sync=lambda: svc.channel().snapshot("before the nightly update"))
+                                        before_sync=lambda: svc.channel().snapshot("before the nightly update"),
+                                        tools=svc.toolsources.update_followed)
                 if r.get("restart"):
                     updater.schedule_restart()
         except Exception as e:

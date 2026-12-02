@@ -197,7 +197,11 @@
     if (g.auto) {
       $("#auto-update-select").value = g.auto.mode;
       const l = g.auto.last;
-      $("#auto-update-last").textContent = l ? MP.t("Last night: {result} ({when})", { result: MP.t(l.result), when: MP.datetime(l.at) }) : "";
+      const tools = l && l.tools && l.tools.length ? " " + MP.t("Tools updated: {names}.", { names: l.tools.join(", ") }) : "";
+      const toolsBad = l && l.tools_problems && l.tools_problems.length
+        ? " " + MP.t("Tools not updated: {problems}", { problems: l.tools_problems.join("; ") }) : "";
+      $("#auto-update-last").textContent = l
+        ? MP.t("Last night: {result} ({when})", { result: MP.t(l.result), when: MP.datetime(l.at) }) + tools + toolsBad : "";
     }
     if (g.behind) badge(MP.tn(g.behind, "{n} update available", "{n} updates available"), "new");
     else if (g.ahead) badge(MP.tn(g.ahead, "{n} local commit not pushed", "{n} local commits not pushed"), "warn");

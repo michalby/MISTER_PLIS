@@ -4,11 +4,17 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
-## 0.37.0 — 2026-12-02 (alpha)
+## 0.37.0 — 2026-12-02
 
 The December audit's fixes (docs/AUDIT_2026-12.md). **To act on:** if Settings → Jobs & backup says the backup folder
 "doesn't look like ours", check the disk is connected and choose the folder again.
 
+- **New tools arrive by themselves:** when the server updates by itself at night, the lab's own tool sources that follow
+  a branch bring in their new commits too, and the server restarts to load them (Settings → Server & updates says
+  which). A pinned or untrusted source still waits for a person. Computers with the MISTER PLIS app get the server's
+  tools at their next sync.
+- **A test build of the server app for another branch:** `MISTER_PLIS_BRANCH=beta ./scripts/build_app.sh` (or
+  `alpha`) makes a new install start on that branch instead of `stable`; its updates follow it.
 - **The reagents' tidy-up by a local model is gone** (with its PubChem lookups and tasks for a web agent): it wasn't
   reliable enough. **Notes from the lab stay** — left on any reagent's or consumable's page, kept in the inventory
   repository and synced with GitHub, marked dealt with by a person. A lab file that still names `ollama_url` or
