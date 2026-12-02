@@ -60,12 +60,37 @@ def test_a_wrong_password_and_too_many_tries(client, accounts_on, monkeypatch):
     from mister_plis import app as app_module
 
     monkeypatch.setattr(app_module.sign_in_throttle, "LIMIT", 3)
-    monkeypatch.setattr(app_module.sign_in_throttle, "failed", lambda *k, real=app_module.sign_in_throttle.failed: real(*k) * 0)
+    monkeypatch.setattr(app_module.sign_in_throttle, "delay", lambda n: 0)
     for name in ("Ada Admin", "Nobody", "Ada Admin"):
         r = client.post("/api/login", json={"name": name, "password": "guess-guess"})
         assert r.status_code == 401 and r.json()["error"] == "Wrong name or password."  # the same for a name that doesn't exist
     assert client.post("/api/login", json={"name": "Ada Admin", "password": "admin-password"}).status_code == 429
     assert "sign-in failed" in str(app_module.lab_accounts.activity())
+
+
+def test_the_throttle_counts_before_checking_and_a_name_only_slows():
+    """S5: every try is counted when it begins (many at once are many), at most two checks run at once for one address,
+    and a name's failures only make its next tries wait — another address can still sign in as it."""
+    from mister_plis.accounts import Throttle
+
+    t = Throttle()
+    t.LIMIT, t.FREE = 4, 1
+    assert t.begin("ip:a", "name:ada") == 0 and t.begin("ip:a", "name:ada") is not None
+    assert t.begin("ip:a", "name:ada") is None  # two checks running for that address already
+    t.end("ip:a", "name:ada", False)
+    t.end("ip:a", "name:ada", False)
+    assert t.begin("ip:a", "name:ada") is not None
+    t.end("ip:a", "name:ada", False)
+    t.begin("ip:a", "name:ada")
+    t.end("ip:a", "name:ada", False)
+    assert t.begin("ip:a", "name:ada") is None and t.blocked("ip:a")  # four failures from it: refused
+    wait = t.begin("ip:b", "name:ada")  # the real admin, elsewhere: slowed, not locked out
+    assert wait is not None and wait > 0
+    t.end("ip:b", "name:ada", True)
+    assert "name:ada" not in t.failures and not t.running
+    t.failures = {f"name:{i}": [0.0] for i in range(50)}  # long ago
+    t.begin("ip:c", "name:x")
+    assert set(t.failures) == {"ip:c", "name:x"}  # the old ones pruned
 
 
 # ---- who may do what ---------------------------------------------------------------------------------------------------

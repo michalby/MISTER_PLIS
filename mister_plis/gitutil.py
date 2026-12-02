@@ -33,9 +33,9 @@ for _k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):  # a git hook's enviro
 
 
 def _no_git() -> bool:
-    from .config import settings
+    from . import role
 
-    return settings.role == "client"
+    return not role.can("git")
 
 
 _NO_GIT = _no_git()

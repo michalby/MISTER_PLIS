@@ -137,7 +137,7 @@ class SyncClient:
                          ("pinned", []), ("keep_jobs", 100), ("keep_gb", 20), ("cursor", None), ("last_sync", None),
                          ("last_ok", None), ("last_error", ""), ("offline_why", ""), ("tool_where", {}), ("tool_server_ok", {}),
                          ("tool_versions", {}), ("tool_requirements", {}), ("tool_order", []), ("tool_bundled", []),
-                         ("remote", {}), ("modules", {}), ("labels", [])):
+                         ("remote", {}), ("modules", {}), ("labels", []), ("lab", {}), ("held", {}), ("update_needed", "")):
                 d.setdefault(k, v)
             return d
 
@@ -162,6 +162,27 @@ class SyncClient:
     @property
     def paired(self) -> bool:
         return bool(self._token() and self.state()["server"].get("address"))
+
+    def was_paired(self) -> bool:
+        """Whether this client was ever paired (it has a device name): after *Stop syncing*, its jobs stay readable."""
+        return bool(self.state()["device"].get("id"))
+
+    def lab_profile(self) -> dict:
+        """What the lab's server said of its lab (hello, at each sync): ``lab_name``, ``language``, ``modules_on`` (None
+        until known). Kept in the sync state (client.json)."""
+        lab = self.state()["lab"]
+        return {"lab_name": str(lab.get("lab_name") or ""), "language": str(lab.get("language") or ""),
+                "modules_on": lab.get("modules_on") if isinstance(lab.get("modules_on"), list) else None}
+
+    @staticmethod
+    def _profile_from(hello: dict) -> dict:
+        lab = hello.get("lab") if isinstance(hello.get("lab"), dict) else {}
+        out = {"lab_name": str(lab.get("lab_name", hello.get("lab_name", "")) or "")}
+        if lab.get("language"):
+            out["language"] = str(lab["language"])
+        if isinstance(lab.get("modules_on"), list):
+            out["modules_on"] = [str(m) for m in lab["modules_on"]]
+        return out
 
     @property
     def device_name(self) -> str:
@@ -212,15 +233,32 @@ class SyncClient:
                 last = e
                 _close(c)
                 continue
-            if hello.get("sync_api") != SYNC_API:
-                _close(c)
-                raise ToolError(f"The lab's server syncs in another way (version {hello.get('sync_api')}, this computer "
-                                f"{SYNC_API}): update {'this app' if (hello.get('sync_api') or 0) > SYNC_API else 'the server'}.")
             if st["server"].get("instance_id") and hello.get("instance_id") != st["server"]["instance_id"]:
                 _close(c)
                 raise ToolError("Another server answers at this address, not the lab's server this computer was paired with.")
+            # what the server runs, before anything else: the client app follows it (docs/CLIENT.md) — also when the two
+            # sync in other ways, so that a newer server can still bring this client up to its version
+            self._note_server(hello)
+            if hello.get("sync_api") != SYNC_API:
+                _close(c)
+                newer = (hello.get("sync_api") or 0) > SYNC_API
+                message = (f"The lab's server syncs in another way (version {hello.get('sync_api')}, this computer "
+                           f"{SYNC_API}): update {'this app' if newer else 'the server'}.")
+                self.update(update_needed="app" if newer else "server")
+                raise ToolError(message)
+            if self.state()["update_needed"]:
+                self.update(update_needed="")
             return c, hello
         raise Offline(str(last or "no address"))
+
+    def _note_server(self, hello: dict) -> None:
+        """Remember what the server runs (its version and commit) and what it says of its lab."""
+        with self.state_lock:
+            st = self.state()
+            st["server"] = {**st["server"], "lab_name": hello.get("lab_name", ""), "version": hello.get("version", ""),
+                            "commit": hello.get("commit", "")}
+            st["lab"] = {**st["lab"], **self._profile_from(hello)}
+            self.save(st)
 
     # ---- pairing ----
     def pair(self, address: str, name: str, password: str, device: str, platform: str = "") -> dict:
@@ -237,13 +275,19 @@ class SyncClient:
             _close(c)
         _write_private(self.token_file, {"token": r["token"], "address": address})
         st = self.state()
-        same = st["server"].get("instance_id") == r.get("instance_id")
+        before = st["server"].get("instance_id") or st.get("last_instance", "")
+        same = before == r.get("instance_id")
         st.update(server={"address": address, "addresses": [address], "instance_id": r.get("instance_id", ""),
                           "lab_name": hello.get("lab_name", ""), "version": hello.get("version", ""),
                           "commit": hello.get("commit", "")},
-                  device=r["device"], person=r["person"], last_error="")
+                  device=r["device"], person=r["person"], last_error="", last_instance=r.get("instance_id", ""),
+                  lab=self._profile_from(hello), update_needed="")
         if not same:  # a new server: start the history over (what was sent to another server isn't on this one)
             st.update(cursor=None, sent={}, pulled={}, uploads={})
+            if before and (st["labels"] or self._module_ops_waiting()):
+                # labels and the modules' changes made for another lab wait: never sent to this one by themselves
+                st["held"] = {"from": before, "at": time.time(), "labels": len(st["labels"]),
+                              "changes": self._module_ops_waiting()}
         self.save(st)
         self._apply_device()
         return self.status()
@@ -261,8 +305,41 @@ class SyncClient:
                 pass
         self.token_file.unlink(missing_ok=True)
         st = self.state()
-        st.update(server={}, person={}, last_error="")
+        st.update(server={}, person={}, last_error="", last_instance=st["server"].get("instance_id") or st.get("last_instance", ""))
         self.save(st)
+
+    def _module_ops_waiting(self) -> int:
+        n = 0
+        for _mid, spec, service in self.modules.sync_specs() if self.modules is not None else []:
+            if spec.pending_ops is not None:
+                try:
+                    n += len(spec.pending_ops(service) or [])
+                except Exception:  # noqa: BLE001 - a module's trouble doesn't stop pairing
+                    pass
+        return n
+
+    @property
+    def held(self) -> bool:
+        """Labels and changes made for another lab's server wait (paired with a new one): they aren't sent."""
+        return bool(self.state()["held"])
+
+    def release_held(self, action: str) -> None:
+        """``send``: what waited for the other server goes to this one after all; ``drop``: the labels are removed and
+        the changes that can be taken back are."""
+        if action not in ("send", "drop"):
+            raise ToolError("Choose send or drop.")
+        if action == "drop":
+            with self.state_lock:
+                st = self.state()
+                st["labels"] = []
+                self.save(st)
+            for item in [i for i in self.queue() if i["kind"] == "change" and i.get("cancel")]:
+                try:
+                    self.cancel_change(item["module"], item["id"])
+                except ToolError:
+                    pass
+        self.update(held={})
+        self.wake()
 
     # ---- the status line ----
     def pending(self) -> list:
@@ -277,13 +354,26 @@ class SyncClient:
 
     def status(self) -> dict:
         st = self.state()
+        queue = self.queue()
+        try:
+            conflicts = len(self.conflicts())
+        except Exception:  # noqa: BLE001 - a module's trouble doesn't break the status line
+            conflicts = 0
+        conflicts += sum(1 for i in queue if i["kind"] in ("label", "change") and i["state"] in ("failed", "refused", "conflict"))
         return {"paired": self.paired, "server": st["server"].get("address", ""), "lab_name": st["server"].get("lab_name", ""),
                 "person": st["person"].get("name", ""), "device": st["device"].get("name", ""),
                 "last_sync": st["last_sync"], "last_ok": st["last_ok"], "last_error": st["last_error"],
                 "offline": bool(st["offline_why"]), "offline_why": st["offline_why"],
                 "online": bool(st["last_ok"]) and st["last_ok"] == st["last_sync"], "busy": self.busy,
                 "to_send": len(self.pending()), "waiting": len(self.waiting()),
-                "labels": len(st["labels"]), "queued": len(self.queue()),
+                "labels": len(st["labels"]), "queued": len(queue),
+                # changes the server didn't take (someone changed the same thing) and prints it refused: the person decides
+                "conflicts": conflicts,
+                # paired with another lab's server: what was made for the old one waits (not sent)
+                "held": dict(st["held"]),
+                # "app" or "server": the two sync in other ways, one must be updated first
+                "update_needed": st["update_needed"],
+                "lab": self.lab_profile(),
                 "keep_jobs": st["keep_jobs"],
                 "keep_gb": st["keep_gb"],
                 # the version of MISTER PLIS the lab's server runs: the client app installs the same commit
@@ -317,10 +407,7 @@ class SyncClient:
         self.busy = True
         now = time.time()
         try:
-            c, hello = self._open()
-            # what the server runs, at once: the app follows it even when a later step of this sync fails
-            self.update(server={**self.state()["server"], "lab_name": hello.get("lab_name", ""),
-                                "version": hello.get("version", ""), "commit": hello.get("commit", "")})
+            c, hello = self._open()  # notes what the server runs, at once: the app follows it even when a later step fails
             try:
                 sent = self._push_jobs(c)
                 for step in self.steps:
@@ -682,6 +769,8 @@ class SyncClient:
         if self.modules is None:
             return
         specs = self.modules.sync_specs()
+        if phase == "push" and self.held:
+            return  # made for another lab's server: waits for the person (release_held)
         if phase == "push":
             for mid, spec, service in specs:
                 if spec.pending_ops is None:
@@ -805,7 +894,7 @@ class SyncClient:
         return "The lab's server can't be reached now: the labels wait in the queue and are printed at the next sync."
 
     def _labels_step(self, phase: str, c, _client) -> None:
-        if phase != "push":
+        if phase != "push" or self.held:
             return
         now = time.time()
         for item in list(self.state()["labels"]):

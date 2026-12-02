@@ -540,8 +540,10 @@ class JobManager:
 
     # ---- uploads kept with their jobs ----
     def _restore_upload(self, uid: str) -> bool:
-        """An expired upload that a job kept a copy of (in its ``inputs/``) is put back, so a job can be run again."""
-        for job in sorted(self.jobs.values(), key=lambda j: j.created, reverse=True):
+        """An expired upload that a job kept a copy of (in its ``inputs/``) is put back, so a job can be run again —
+        only from the job that first used it: a later job (one a computer sent, say) can't swap in a file of its own
+        under a colleague's upload (docs/AUDIT_2026-12.md S3)."""
+        for job in sorted(self.jobs.values(), key=lambda j: j.created):
             if not job.record or uid not in job._kept_upload_ids():
                 continue
             for entries in job.inputs.values():
@@ -557,6 +559,7 @@ class JobManager:
                     shutil.copy2(src, tmp)
                     tmp.rename(dest / safe_filename(str(e.get("name") or src.name)))
                     return True
+            return False  # the first job that kept it can't give it back: no other job may
         return False
 
     def _keep_inputs(self, job: Job, tool: Tool, always: bool = False) -> None:

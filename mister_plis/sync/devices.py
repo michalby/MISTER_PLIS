@@ -22,6 +22,7 @@ from . import DEVICE_PREFIX
 
 FORMAT = 1
 SEEN_EVERY = 300  # seconds: how often a device's "last synced" is written
+UNUSED_DAYS = 180  # a device that hasn't synced for this long is forgotten: its person pairs it again
 
 
 def clean_device_name(name: str) -> str:
@@ -81,6 +82,9 @@ class Devices:
             items = self._all()
             for d in items:
                 if hmac.compare_digest(d["sha256"], key):
+                    if time.time() - float(d.get("last_seen") or d.get("added") or 0) > UNUSED_DAYS * 86400:
+                        self._save([x for x in items if x is not d])  # unused for half a year: expired
+                        return None
                     if not d.get("last_seen") or time.time() - d["last_seen"] > SEEN_EVERY:
                         d["last_seen"] = time.time()
                         self._save(items)

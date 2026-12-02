@@ -72,6 +72,32 @@ def client():
 
 
 @pytest.fixture
+def client_app(monkeypatch):
+    """A client's app (role = "client", as the client app runs it) built in this process, on the tests' services:
+    ``make(engine)`` → a TestClient of it, with ``engine`` as its sync engine (a SyncClient, say). The role stays
+    "client" until the test ends (mister_plis/role.py)."""
+    from fastapi.testclient import TestClient
+
+    from mister_plis import role
+    from mister_plis.app import create_app
+    from mister_plis.services import svc
+
+    made = []
+
+    def make(engine):
+        monkeypatch.setattr(role, "ROLE", role.CLIENT)
+        monkeypatch.setattr(svc, "sync_client", engine)
+        c = TestClient(create_app(with_modules=False))
+        c.cookies.set("lang", "en")
+        made.append(c)
+        return c
+
+    yield make
+    for c in made:
+        c.close()
+
+
+@pytest.fixture
 def table_csv(tmp_path):
     rng = np.random.default_rng(1)
     x = np.linspace(0.1, 10, 30)

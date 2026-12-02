@@ -50,7 +50,7 @@
     if (!d.items.length) return;
     await MP.askName();  // the dialog's OK is a click too, so the new tab isn't blocked
     // a real form post, so the PDF opens in a new tab like any other link
-    const f = el("form", { method: "post", action: "/api/protocol.pdf", target: "_blank", hidden: true },
+    const f = el("form", { method: "post", action: "/api/protocol.pdf", target: "_blank", enctype: "multipart/form-data", hidden: true },
       el("input", { type: "hidden", name: "data", value: JSON.stringify({ title: d.title, items: d.items }) }));
     document.body.append(f);
     f.submit();

@@ -32,6 +32,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
+from typing import Callable
 
 from .errors import ToolError
 
@@ -142,6 +143,8 @@ class Accounts:
         self.lock = threading.RLock()
         self._sessions: list[dict] | None = None  # cached (checked on every request)
         self._cache: tuple[float, list[dict]] | None = None  # (file's mtime, accounts)
+        # an account's password was reset or changed (set by the app: its paired computers are removed)
+        self.on_password_changed: Callable[[dict], None] = lambda acct: None
 
     # ---- the accounts file ----
     def _all(self) -> list[dict]:
@@ -274,6 +277,7 @@ class Accounts:
         password = temporary_password()
         acct = self._change(name, password=hash_password(password), must_change=True)
         self.end_sessions(acct["name"])
+        self.on_password_changed(acct)  # its computers sign in again (the sync's devices: S4)
         self.audit(by, f"reset the password of {acct['name']}")
         return password
 
@@ -289,6 +293,7 @@ class Accounts:
             raise ToolError("Choose a new password, not the one you have.")
         self._change(acct["name"], password=hash_password(new), must_change=False)
         self.end_sessions(acct["name"], keep=keep)
+        self.on_password_changed(acct)
         self.audit(acct["name"], "changed their password")
 
     def verify(self, name: str, password: str) -> dict | None:
@@ -391,36 +396,88 @@ class Accounts:
 
 
 class Throttle:
-    """Slows down guessing: after a few failed sign-ins from one address, or for one name, more wait first."""
+    """Slows down guessing (docs/AUDIT_2026-12.md S5). Each sign-in reserves its attempt *before* the password is
+    checked (:meth:`begin`, under the lock), so many guesses sent at once are counted as many; at most
+    :attr:`CONCURRENT` checks run at once for one address. An address with :attr:`LIMIT` failures in the window is
+    refused; a name's failures only slow down its next tries (a hard block by name would let anyone on the network lock
+    the real admin out). Old entries are pruned, so the table can't grow without end."""
 
     WINDOW = 15 * 60
-    FREE = 5  # failures in the window before anything is refused
-    LIMIT = 20
+    FREE = 5  # failures in the window before anything waits
+    LIMIT = 20  # failures from one address in the window: refused
+    CONCURRENT = 2  # checks running at once for one address
+    MAX_KEYS = 10_000
 
     def __init__(self):
         self.failures: dict[str, list[float]] = {}
+        self.running: dict[str, int] = {}
         self.lock = threading.Lock()
 
     def _recent(self, key: str, now: float) -> list[float]:
         return [t for t in self.failures.get(key, []) if now - t < self.WINDOW]
 
-    def blocked(self, *keys: str) -> bool:
+    def _prune(self, now: float) -> None:
+        for k in [k for k, v in self.failures.items() if not v or now - v[-1] >= self.WINDOW]:
+            del self.failures[k]
+        if len(self.failures) > self.MAX_KEYS:  # a flood of names: keep the newest
+            for k in sorted(self.failures, key=lambda k: self.failures[k][-1])[:len(self.failures) - self.MAX_KEYS]:
+                del self.failures[k]
+
+    def delay(self, failures: int) -> float:
+        """How long a try waits before its check, after so many failures in the window."""
+        return 0.0 if failures <= self.FREE else min(5.0, 0.5 * (failures - self.FREE))
+
+    def begin(self, ip_key: str, name_key: str) -> float | None:
+        """Reserve one attempt: None when it is refused (too many failures from this address, or too many checks of it
+        running), else how long to wait before checking (seconds). Once begun, always followed by :meth:`end`."""
         now = _now()
         with self.lock:
-            return any(len(self._recent(k, now)) >= self.LIMIT for k in keys)
+            self._prune(now)
+            ip_recent = self._recent(ip_key, now)
+            if len(ip_recent) >= self.LIMIT or self.running.get(ip_key, 0) >= self.CONCURRENT:
+                return None
+            name_recent = self._recent(name_key, now)
+            self.failures[ip_key] = ip_recent + [now]  # counted as failed until it succeeds
+            self.failures[name_key] = name_recent + [now]
+            self.running[ip_key] = self.running.get(ip_key, 0) + 1
+            return self.delay(max(len(ip_recent), len(name_recent)))
 
-    def failed(self, *keys: str) -> float:
-        """Count a failure; returns how long to wait before answering (seconds)."""
-        now = _now()
+    def end(self, ip_key: str, name_key: str, ok: bool) -> None:
         with self.lock:
-            worst = 0
-            for k in keys:
-                recent = self._recent(k, now) + [now]
-                self.failures[k] = recent
-                worst = max(worst, len(recent))
-        return 0.5 if worst <= self.FREE else min(5.0, 0.5 * (worst - self.FREE))
+            left = self.running.get(ip_key, 1) - 1
+            if left > 0:
+                self.running[ip_key] = left
+            else:
+                self.running.pop(ip_key, None)
+            if ok:
+                self.failures.pop(ip_key, None)
+                self.failures.pop(name_key, None)
 
-    def succeeded(self, *keys: str) -> None:
+    def blocked(self, ip_key: str) -> bool:
+        """Whether an address is refused now."""
         with self.lock:
-            for k in keys:
-                self.failures.pop(k, None)
+            return len(self._recent(ip_key, _now())) >= self.LIMIT
+
+
+def sign_in_keys(ip: str, name: str) -> tuple[str, str]:
+    """The throttle's keys for a sign-in from ``ip`` as ``name``."""
+    return f"ip:{ip}", "name:" + " ".join(str(name or "").split()).casefold()
+
+
+async def checked_sign_in(throttle: Throttle, accounts: "Accounts", ip: str, name: str, password: str):
+    """A sign-in through the throttle: ("refused", None), ("wrong", None) or ("ok", account). The password is checked in
+    a thread, after the wait the throttle asks for."""
+    import asyncio
+
+    ip_key, name_key = sign_in_keys(ip, name)
+    wait = throttle.begin(ip_key, name_key)
+    if wait is None:
+        return "refused", None
+    acct = None
+    try:
+        if wait:
+            await asyncio.sleep(wait)
+        acct = await asyncio.to_thread(accounts.verify, name, password)
+    finally:
+        throttle.end(ip_key, name_key, acct is not None)
+    return ("ok", acct) if acct is not None else ("wrong", None)

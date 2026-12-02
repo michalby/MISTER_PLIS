@@ -89,7 +89,17 @@ def from_this_computer(request) -> bool:
     every request look local; it says whom it passes on, so such a request isn't counted as local)."""
     host = getattr(request.client, "host", "") or ""
     local = host == "::1" or host.startswith("127.") or host == "localhost"
-    return local and not any(h in request.headers for h in FORWARDED)
+    return local and not any(h in request.headers for h in FORWARDED) and listens_here_only()
+
+
+def listens_here_only() -> bool:
+    """Whether only this computer can reach the server: it listens on 127.0.0.1 (``--host``, set by __main__), or it is
+    the Mac app's own server. Listening on the network, a local reverse proxy (Caddy, nginx without forwarded headers)
+    would make every request look local, so the code is asked then (docs/AUDIT_2026-12.md S13)."""
+    from . import install
+
+    listen = os.environ.get("MISTER_PLIS_LISTEN_HOST", "").strip().lower()
+    return listen in ("127.0.0.1", "::1", "localhost") or install.kind() == "mac-app"
 
 
 def needed(request) -> bool:

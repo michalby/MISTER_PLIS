@@ -3,7 +3,12 @@
 
 <section class="panel">
   <div class="panel-head"><h2>{{ icon("user", 18) }} {{ _("You") }} {{ scope(false) }}</h2></div>
-  {% if person.signed_in %}
+  {% if client_role %}
+  {% call setting("Your name", "This computer works as the account it was connected with: its name is on your results, here and on the lab's server.") %}
+    <div class="control setting-input"><input type="text" value="{{ paired_person or prefs.name }}" disabled aria-label="{{ _('Your name') }}"></div>
+    <p class="hint">{{ _("Signed in on the lab server as {name}.", name=paired_person or prefs.name) }} <a class="link" href="/sync">{{ _("Lab server") }}</a></p>
+  {% endcall %}
+  {% elif person.signed_in %}
   {% call setting("Your name", "Your account's name: added to the names of your result files, shown next to the jobs you run and on PDF reports. An admin can change who has which account (Settings → People).") %}
     <div class="control setting-input"><input type="text" value="{{ person.name }}" disabled aria-label="{{ _('Your name') }}"></div>
   {% endcall %}

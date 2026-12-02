@@ -41,6 +41,8 @@ SYNC = [Depends(access.sync_access)]
 PUBLIC = [Depends(access.public_access)]
 CHUNK_MAX = 64 * 1024 * 1024  # the largest piece of an upload one request may carry
 INCOMING_DAYS = 7  # an upload never used is removed after this
+OPEN_MAX = 5  # unfinished uploads one device may have at once…
+OPEN_BYTES = 20 * 1024**3  # …and how much they may add up to (docs/AUDIT_2026-12.md S11)
 
 
 class Incoming:
@@ -61,11 +63,27 @@ class Incoming:
         except (OSError, ValueError):
             raise HTTPException(404, tr("No such upload.")) from None
 
+    def open_uploads(self, device: dict) -> list[dict]:
+        """The device's uploads that haven't arrived whole yet."""
+        out = []
+        for d in self.root.iterdir() if self.root.is_dir() else []:
+            try:
+                meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if meta.get("device") == device["id"] and not meta.get("done"):
+                out.append(meta)
+        return out
+
     def start(self, device: dict, name: str, size: int, sha256: str, limit: int) -> dict:
         if not isinstance(size, int) or size < 0 or not re.fullmatch(r"[0-9a-f]{64}", sha256 or ""):
             raise HTTPException(422, tr("An upload needs its size and SHA-256."))
         if size > limit:
             raise HTTPException(413, tr("This file is larger than the lab allows ({mb} MB).", mb=limit // (1024 * 1024)))
+        with self.lock:
+            waiting = self.open_uploads(device)
+            if len(waiting) >= OPEN_MAX or sum(int(m.get("size") or 0) for m in waiting) + size > OPEN_BYTES:
+                raise HTTPException(429, tr("This computer has too many files on their way already: they are sent first."))
         uid = secrets.token_hex(12)
         d = self.root / uid
         d.mkdir(parents=True)
@@ -94,6 +112,30 @@ class Incoming:
             d = self._dir(uid)
             with (d / "data").open("ab") as f:
                 f.write(chunk)
+            st = self.state(uid, device)
+            if st["offset"] == st["size"]:
+                meta = self.meta(uid)
+                if manifest.sha256(d / "data") != meta["sha256"]:
+                    (d / "data").write_bytes(b"")  # start this file again
+                    raise HTTPException(422, tr("The file arrived damaged; it is sent again."))
+                meta["done"] = True
+                write_json(d / "meta.json", meta)
+                st["done"] = True
+            return st
+
+    def append_file(self, uid: str, device: dict, offset: int, piece: Path) -> dict:
+        """:meth:`append`, from a piece already on disk (streamed there: nothing held in memory)."""
+        with self.lock:
+            st = self.state(uid, device)
+            if st["done"]:
+                return st
+            if offset != st["offset"]:
+                return JSONResponse({**st, "error": "offset"}, status_code=409)
+            if offset + piece.stat().st_size > st["size"]:
+                raise HTTPException(422, tr("More data than the upload said."))
+            d = self._dir(uid)
+            with (d / "data").open("ab") as f, piece.open("rb") as src:
+                shutil.copyfileobj(src, f, 1024 * 1024)
             st = self.state(uid, device)
             if st["offset"] == st["size"]:
                 meta = self.meta(uid)
@@ -178,6 +220,7 @@ def is_mine(job, person: access.Person) -> bool:
 
 
 def register(app, svc: SimpleNamespace) -> None:
+    """The sync API's routes, on ``app`` (the lab's server's app, or a router of it)."""
     jobs = svc.jobs
 
     def mine_entry(person):
@@ -187,9 +230,10 @@ def register(app, svc: SimpleNamespace) -> None:
             return e.get("account") == person.account if person.account else e.get("user") == person.name
         return mine
 
-    def job_or_404(job_id: str):
+    def job_or_404(job_id: str, person: access.Person | None = None):
+        """A job the device may read: its person's own (an admin's device: any), as on the web's job list (S9)."""
         job = jobs.get(job_id)
-        if job is None or not job.record:
+        if job is None or not job.record or (person is not None and person.role != "admin" and not is_mine(job, person)):
             raise HTTPException(404, tr("Job not found (it may have been cleaned up)"))
         return job
 
@@ -198,8 +242,10 @@ def register(app, svc: SimpleNamespace) -> None:
         from .. import __version__, labsetup, updater
         from ..formats import READS, WRITES
 
+        profile = svc.lab_profile() if getattr(svc, "lab_profile", None) else {"lab_name": svc.backups.lab_name()}
         return {"sync_api": SYNC_API, "version": __version__, "commit": updater.running_commit(),
-                "instance_id": labsetup.read_state().get("instance", {}).get("id", ""), "lab_name": svc.backups.lab_name(),
+                "instance_id": labsetup.read_state().get("instance", {}).get("id", ""), "lab_name": profile["lab_name"],
+                "lab": profile,  # the lab's profile: its name, language and the modules it has on (a client follows it)
                 "set_up": not labsetup.is_new(), "accounts": svc.accounts.any(), "formats": WRITES, "reads": READS, "seq": svc.journal.seq,
                 "names": [*svc.backups.settings().server_names, *svc.settings.server_name_list()]}
 
@@ -213,17 +259,19 @@ def register(app, svc: SimpleNamespace) -> None:
             return JSONResponse({"error": tr("The lab's server isn't set up yet. Its admin sets it up first (open its address in a browser); then connect.")}, status_code=409)
         name, password = str(body.get("name") or ""), str(body.get("password") or "")
         ip = access.where(request)
-        keys = (f"ip:{ip}", "name:" + " ".join(name.split()).casefold())
         if svc.accounts.any():
-            if svc.throttle.blocked(*keys):
+            from ..accounts import checked_sign_in
+
+            outcome, acct = await checked_sign_in(svc.throttle, svc.accounts, ip, name, password)
+            if outcome == "refused":
                 return JSONResponse({"error": tr("Too many tries. Wait a quarter of an hour, or ask an admin to reset your password.")},
                                     status_code=429)
-            acct = await asyncio.to_thread(svc.accounts.verify, name, password)
             if acct is None:
-                await asyncio.sleep(svc.throttle.failed(*keys))
                 svc.accounts.audit(name, "pairing a computer failed", ip)
                 return JSONResponse({"error": tr("Wrong name or password.")}, status_code=401)
-            svc.throttle.succeeded(*keys)
+            if acct.get("must_change"):  # a temporary password (an admin's reset): chosen on the server first (S4)
+                return JSONResponse({"error": tr("Choose your own password first: sign in on the lab's server in a browser, "
+                                                 "then connect this computer."), "change_password": True}, status_code=403)
             person, account, role = acct["name"], acct.get("id", ""), acct["role"]
         else:  # no accounts: only where a server may be open (never a lab's server: access.first_account_needed)
             person, account, role = " ".join(name.split())[:60], "", "member"
@@ -261,17 +309,20 @@ def register(app, svc: SimpleNamespace) -> None:
         return {"jobs": rows[:max(1, min(limit, 5000))], "seq": svc.journal.seq}
 
     @app.get(f"{PREFIX}/jobs/{{job_id}}", dependencies=SYNC)
-    def job_detail(job_id: str):
-        job = job_or_404(job_id)
+    def job_detail(request: Request, job_id: str):
+        person = person_of(request)
+        job = job_or_404(job_id, person)
         rec = svc.jobs.store.read(job_id) or {}
+        if person.role != "admin" and rec.get("traceback"):
+            rec = {**rec, "traceback": ""}  # the server's paths and code: an admin's only
         out = {"record": rec, "active": job.status in ACTIVE}
         if job.status not in ACTIVE:
             out["manifest"] = manifest.build(job.workdir, job_id)
         return out
 
     @app.get(f"{PREFIX}/jobs/{{job_id}}/files/{{rel:path}}", dependencies=SYNC)
-    def job_file(job_id: str, rel: str):
-        job = job_or_404(job_id)
+    def job_file(request: Request, job_id: str, rel: str):
+        job = job_or_404(job_id, person_of(request))
         rel = manifest.safe_path(rel)
         p = jobs.file_path(job, rel) if rel else None
         if p is None:
@@ -290,12 +341,22 @@ def register(app, svc: SimpleNamespace) -> None:
 
     @app.put(f"{PREFIX}/uploads/{{uid}}", dependencies=SYNC)
     async def upload_piece(request: Request, uid: str, offset: int = 0):
-        chunk = b""
-        async for part in request.stream():
-            chunk += part
-            if len(chunk) > CHUNK_MAX:
-                raise HTTPException(413, tr("Send the file in smaller pieces."))
-        return await asyncio.to_thread(svc.incoming.append, uid, request.scope["mp_device"], offset, chunk)
+        """One piece of an upload, written to disk as it arrives (never held in memory: S11), then added."""
+        dev = request.scope["mp_device"]
+        st = svc.incoming.state(uid, dev)  # it is this device's (404 otherwise)
+        piece = svc.incoming._dir(uid) / f"piece-{secrets.token_hex(6)}"
+        try:
+            n = 0
+            with piece.open("wb") as f:
+                async for part in request.stream():
+                    n += len(part)
+                    if n > CHUNK_MAX or offset + n > st["size"]:
+                        raise HTTPException(413 if n > CHUNK_MAX else 422,
+                                            tr("Send the file in smaller pieces.") if n > CHUNK_MAX else tr("More data than the upload said."))
+                    f.write(part)
+            return await asyncio.to_thread(svc.incoming.append_file, uid, dev, offset, piece)
+        finally:
+            piece.unlink(missing_ok=True)
 
     @app.post(f"{PREFIX}/jobs/{{job_id}}/commit", dependencies=SYNC)
     def commit(request: Request, job_id: str, body: dict = Body(default={})):
@@ -330,6 +391,15 @@ def register(app, svc: SimpleNamespace) -> None:
             problem = manifest.check(part, listed)
             if problem:
                 raise HTTPException(422, tr("A file of this job arrived damaged: {what}", what=problem))
+            # what it shows is made again here (no raw HTML, its own files only, no date to come, its own uploads: S1, S3)
+            from .clean import clean_record
+
+            def foreign_upload(uid: str) -> bool:
+                if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", uid) and (svc.uploads.root / uid).exists():
+                    return True
+                return any(uid in j._kept_upload_ids() for j in jobs.recent(10**9) if j.record)
+
+            rec = clean_record(rec, job_id, {f["path"] for f in listed}, foreign_upload)
             # who ran it is the device's person, whatever the record says; its backup is this server's own business
             rec = to_v1({**rec, "account": person.account, "user": person.name or rec.get("user") or "",
                          "device": dev["name"], "backed_up": None})
