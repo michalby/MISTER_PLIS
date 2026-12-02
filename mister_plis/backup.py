@@ -56,6 +56,11 @@ CATALOGUE_VERSION = 1  # <backup>/index.json
 SUB = "mister-plis"  # the folder inside a backup that is for MISTER PLIS
 MANIFEST = f"{SUB}/manifest.json"
 CATALOGUE = "mister-plis-index.json"  # at the backup folder's root: the list of every backup (a cache)
+# at the backup folder's root: whose backup folder it is (FORMATS.md §11). Written when the folder is chosen; a folder
+# without it (an empty mount point: the NAS not mounted) is never copied into nor trusted to hold the backups.
+MARKER = ".mister-plis-backup.json"
+MARKER_FORMAT = "mister-plis-backup-folder"
+MARKER_VERSION = 1
 BACKUP_INFO = ("job-info.json", "job-info.txt")  # v0
 # a job's number; one made on a client ends in its client's short name (sync/devices.short_name, FORMATS.md §19)
 JOB_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}(?:-[a-z0-9]+)*$")
@@ -117,6 +122,7 @@ class Status:
     last_run: float | None = None
     last_error: str = ""
     copied: int = 0  # in the last run
+    failed: list = field(default_factory=list)  # jobs that couldn't be backed up in the last run (tried again next time)
 
 
 # ---- writing one backup ---------------------------------------------------------------------------------------
@@ -170,20 +176,28 @@ def copy_job(job: Job, root: Path, lab: str = "") -> Path:
         write_json(sub / "job.json", rec)
         (sub / "README.txt").write_text(SUB_README, encoding="utf-8")
         write_json(part / MANIFEST, _manifest(part, rec))
+        ok, problem = verify(part, full=True)  # the new copy is checked before it replaces anything
+        if not ok:
+            raise OSError(problem)
         old = None
-        if dest.exists():  # an older backup of the same job: replaced only once the new one is complete
+        if dest.exists():  # an older backup of the same job: replaced only once the new one is complete and checked
             old = dest.with_name(dest.name + ".old")
             shutil.rmtree(old, ignore_errors=True)
             dest.rename(old)
-        part.rename(dest)
-        if old is not None:
-            shutil.rmtree(old, ignore_errors=True)
+        try:
+            part.rename(dest)
+        except BaseException:
+            if old is not None and not dest.exists():
+                old.rename(dest)
+            raise
     except BaseException:
         shutil.rmtree(part, ignore_errors=True)
         raise
-    ok, problem = verify(dest, full=True)
+    ok, problem = verify(dest, full=False)
     if not ok:
         raise OSError(problem)
+    if old is not None:  # only now: the new backup is in its place and checks out
+        shutil.rmtree(old, ignore_errors=True)
     return dest
 
 
@@ -236,8 +250,9 @@ class BackupCatalogue:
     """Every job in the backup folder — v1 (with ``mister-plis/manifest.json``) and v0 (``job-info.json``, or only the
     job number in the folder name). Kept in ``<backup>/mister-plis-index.json`` so a NAS isn't walked every time."""
 
-    def __init__(self, root_fn):
+    def __init__(self, root_fn, ours=None):
         self.root_fn = root_fn  # () → the backup folder ("" = none)
+        self.ours = ours  # (folder) → is it really the backup folder (its marker)? An empty mount point isn't: unused
         self.lock = threading.RLock()
         self._rows: list[dict] | None = None
         self._root = ""
@@ -245,7 +260,7 @@ class BackupCatalogue:
     def root(self) -> Path | None:
         r = str(self.root_fn() or "")
         p = Path(r) if r else None
-        return p if p and p.is_dir() else None
+        return p if p and p.is_dir() and (self.ours is None or self.ours(p)) else None
 
     @staticmethod
     def describe(folder: Path) -> dict | None:
@@ -441,6 +456,12 @@ class BackupCatalogue:
 # ---- the lab's backups ----------------------------------------------------------------------------------------
 
 
+def _could_not(job: Job, e: Exception) -> str:
+    why = (e.strerror or str(e)) if isinstance(e, OSError) else f"{type(e).__name__}: {e}"
+    return f"Could not back up job {job.id}: {why}"
+
+
+
 class Backups:
     def __init__(self, data_path: Path, jobs: JobManager, lab: str = ""):
         self.file = data_path / "lab_settings.json"
@@ -449,7 +470,7 @@ class Backups:
         self.lab = lab  # lab_name from config.toml: used when no name is set on Settings
         self.status = Status()
         self._lock = threading.Lock()
-        self.catalogue = BackupCatalogue(lambda: self.settings().backup_dir)
+        self.catalogue = BackupCatalogue(lambda: self.settings().backup_dir, ours=lambda root: not self.folder_problem(root))
 
     # ---- settings ----
     def settings(self) -> LabSettings:
@@ -482,7 +503,61 @@ class Backups:
         if after_days not in AFTER_DAYS:
             raise ToolError("Choose when to back up from the list.")
         folder = self.check_folder(backup_dir)
+        if folder:
+            self.adopt(folder)
         return self._write(replace(self.settings(), backup_dir=str(folder) if folder else "", backup_after_days=after_days))
+
+    # ---- whose backup folder it is ----
+    def instance_id(self) -> str:
+        from .labsetup import ensure_instance
+
+        return ensure_instance(self.data_path)["id"]
+
+    def adopt(self, folder: Path) -> None:
+        """``folder`` becomes this server's backup folder: its marker is written (once). Another server's is refused."""
+        m = _read_json(folder / MARKER)
+        me = self.instance_id()
+        if m.get("format") == MARKER_FORMAT and m.get("instance") == me:
+            return
+        if m.get("format") == MARKER_FORMAT and m.get("instance"):
+            raise ToolError("This folder holds another MISTER PLIS server's backups. Choose another folder — or, if this "
+                            "server replaces that one, delete the file .mister-plis-backup.json in it and choose it again.")
+        try:
+            write_json(folder / MARKER, {"format": MARKER_FORMAT, "format_version": MARKER_VERSION, "instance": me,
+                                         "created": time.time(), "lab_name": self.lab_name()})
+        except OSError as e:
+            raise ToolError(f"The server can't write to {folder}: {e.strerror or e}.") from None
+
+    @staticmethod
+    def _holds_backups(root: Path) -> bool:
+        """A backup folder chosen before the marker existed: its catalogue lists backups that are there."""
+        cached = _read_json(root / CATALOGUE)
+        rows = cached.get("rows") if cached.get("format") == "mister-plis-backup-index" else None
+        return isinstance(rows, list) and any(isinstance(r, dict) and isinstance(r.get("folder"), str) and r["folder"]
+                                              and (root / r["folder"]).is_dir() for r in rows)
+
+    def folder_problem(self, root: Path | None = None) -> str:
+        """"" when the backup folder is there and is this server's (its marker says so); else what is wrong. Nothing is
+        copied into the folder, nor any backup in it trusted (to delete a job), unless it is ours: an empty folder where
+        the NAS should be mounted must never pass for the backup."""
+        if root is None:
+            if not self.settings().backup_dir:
+                return "Backups are off."
+            root = Path(self.settings().backup_dir)
+        if not root.is_dir():
+            return f"The backup folder {root} is not available."
+        m = _read_json(root / MARKER)
+        if not m and self._holds_backups(root):  # chosen before the marker existed: its own backups say it is ours
+            try:
+                self.adopt(root)
+            except ToolError as e:
+                return str(e)
+            return ""
+        if m.get("format") != MARKER_FORMAT or not m.get("instance"):
+            return f"The backup folder {root} doesn't look like ours — is the disk connected? Choose it again on Settings → Jobs & backup."
+        if m["instance"] != self.instance_id():
+            return f"The backup folder {root} holds another MISTER PLIS server's backups — choose it again on Settings → Jobs & backup."
+        return ""
 
     def lab_name(self) -> str:
         """The lab's name: set on Settings → Server & updates, else lab_name in config.toml (may be empty)."""
@@ -548,8 +623,8 @@ class Backups:
 
     # ---- which jobs ----
     def due(self, job: Job, cfg: LabSettings, now: float | None = None) -> bool:
-        """Finished, kept in history, not copied yet, and old enough."""
-        if not (cfg.backup_dir and job.record and job.status == "done" and not job.backed_up):
+        """Finished (or ended otherwise but kept its input files), kept in history, not copied yet, and old enough."""
+        if not (cfg.backup_dir and job.record and self.worth(job) and not job.backed_up):
             return False
         return (now or time.time()) - (job.finished or job.created) >= cfg.backup_after_days * 86400
 
@@ -561,8 +636,8 @@ class Backups:
         if not bk:
             return False
         root = Path(self.settings().backup_dir or "")
-        if not str(root) or str(root) == "." or not root.is_dir():
-            return False
+        if not str(root) or str(root) == "." or self.folder_problem(root):
+            return False  # the folder is away (or isn't ours): nothing is forgotten, nothing deleted
         if isinstance(bk, dict) and bk.get("format_version", 1) >= 1:
             folder = Path(str(bk.get("folder") or ""))
             ok, problem = verify(folder, full=full or not bk.get("verified_at")) if folder.is_dir() else (False, "missing")
@@ -580,7 +655,18 @@ class Backups:
     def pending(self, job: Job) -> bool:
         """Still to be copied, or its copy doesn't check out (whatever its age) — cleanup leaves these alone."""
         cfg = self.settings()
-        return bool(cfg.backup_dir) and job.record and job.status == "done" and not self.backed_up(job)
+        return bool(cfg.backup_dir) and job.record and self.worth(job) and not self.backed_up(job)
+
+    @staticmethod
+    def worth(job: Job) -> bool:
+        """Is the job backed up? A finished one, and one that failed, was cancelled or was interrupted but kept the
+        files it was run on (they may exist nowhere else): its input files are copied before retention deletes it."""
+        if job.status == "done":
+            return True
+        if job.status not in ("failed", "cancelled", "interrupted"):
+            return False
+        inputs = job.workdir / "inputs"
+        return inputs.is_dir() and any(p.is_file() for p in inputs.rglob("*"))
 
     def waiting(self) -> int:
         cfg = LabSettings(self.settings().backup_dir, 0)
@@ -603,20 +689,28 @@ class Backups:
                 cfg = LabSettings(cfg.backup_dir, 0)
             status = Status(last_run=time.time())
             root = Path(cfg.backup_dir)
-            if not root.is_dir():  # e.g. the NAS isn't mounted — try again next time, nothing is deleted meanwhile
-                status.last_error = f"The backup folder {root} is not available."
-            else:
-                for job in sorted(self.jobs.jobs.values(), key=lambda j: j.created):
+            try:
+                # the NAS isn't mounted, say — tried again next time; nothing is deleted meanwhile
+                status.last_error = self.folder_problem(root)
+                if status.last_error:
+                    return status
+                for job in sorted(list(self.jobs.jobs.values()), key=lambda j: j.created):
                     if not self.due(job, cfg):
                         continue
                     try:
                         self._copy(job, root)
-                    except OSError as e:
-                        status.last_error = f"Could not back up job {job.id}: {e.strerror or e}"
-                        break
+                    except Exception as e:  # noqa: BLE001 - one job's backup failing never stops the others'
+                        status.failed.append(job.id)
+                        status.last_error = _could_not(job, e)
+                        if not root.is_dir():  # the folder went away: the others would fail too
+                            break
+                        continue
                     status.copied += 1
-            self.status = status
-            return status
+                if len(status.failed) > 1:
+                    status.last_error = f"{len(status.failed)} jobs could not be backed up; they are tried again next time. The last: {status.last_error}"
+                return status
+            finally:
+                self.status = status
 
     def clear(self, doomed: list[Job], backup_first: set[str]) -> dict:
         """Delete jobs from the history with their result files; those in ``backup_first`` that aren't backed up
@@ -627,14 +721,14 @@ class Backups:
             copied, kept, error, gone = 0, 0, "", []
             for job in doomed:
                 if job.id in backup_first and self.pending(job):
-                    if not error and not (root and root.is_dir()):
-                        error = f"The backup folder {root} is not available." if root else "Backups are off."
+                    if not error:
+                        error = self.folder_problem(root) if root else "Backups are off."
                     if not error:
                         try:
                             self._copy(job, root)
                             copied += 1
-                        except OSError as e:
-                            error = f"Could not back up job {job.id}: {e.strerror or e}"
+                        except Exception as e:  # noqa: BLE001 - the job is kept: nothing is lost
+                            error = _could_not(job, e)
                     if not job.backed_up:
                         kept += 1
                         continue
@@ -646,7 +740,7 @@ class Backups:
         """Check every backed-up job's copy file by file; one that doesn't check out is copied again later."""
         ok, bad = 0, []
         for job in list(self.jobs.jobs.values()):
-            if job.record and job.status == "done" and job.backed_up:
+            if job.record and job.status not in ("queued", "running") and job.backed_up:
                 if self.backed_up(job, full=True):
                     ok += 1
                 else:
@@ -705,6 +799,9 @@ class Backups:
     def info(self) -> dict:
         cfg = self.settings()
         old = sum(r.get("format") == 0 for r in self.catalogue.rows()) if cfg.backup_dir else 0
-        return {**asdict(cfg), "lab_name_default": self.lab, "after_choices": list(AFTER_DAYS), "status": asdict(self.status),
+        from .i18n import tr
+
+        status = {**asdict(self.status), "last_error": tr(self.status.last_error)}
+        return {**asdict(cfg), "lab_name_default": self.lab, "after_choices": list(AFTER_DAYS), "status": status,
                 "waiting": self.waiting() if cfg.backup_dir else 0, "old_backups": old,
                 "default_max_upload_mb": DEFAULT_MAX_UPLOAD_MB}

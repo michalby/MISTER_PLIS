@@ -231,7 +231,29 @@ def test_moving_to_another_storage_folder(tmp_path, monkeypatch):
     (data / "tool-data" / "molarity" / "compounds.json").write_text('{"Tris": 121.14}', encoding="utf-8")
     with pytest.raises(ToolError, match="running"):
         storage.choose(str(new), True, busy=True)
-    r = storage.choose(str(new), True, busy=False)
+    assert not storage.moving.is_set()
+
+    # a copy that fails leaves nothing behind in the new folder (a new try starts clean); the originals stay
+    real = storage.copy_verified
+    monkeypatch.setattr(storage, "copy_verified", lambda src, dest: real(src, dest) if src.name == "jobs" else
+                        (_ for _ in ()).throw(ToolError("The copy of x differs from the original.")))
+    with pytest.raises(ToolError, match="differs"):
+        storage.choose(str(new), True, busy=False)
+    assert not list(new.iterdir()) and (data / "jobs" / job.id).is_dir() and not storage.moving.is_set()
+    monkeypatch.setattr(storage, "copy_verified", real)
+
+    # while the jobs are copied, no kept job starts (it would be left behind); the busy check comes after that
+    seen = {}
+
+    def busy():
+        with pytest.raises(ToolError, match="being moved"):
+            m.submit(_tool(rows=1), {})
+        seen["refused"] = True
+        return False
+
+    r = storage.choose(str(new), True, busy=busy)
+    assert seen["refused"] and storage.moving.is_set()  # until the restart: the old folders are renamed already
+    storage.moving.clear()  # (the restart)
     assert r["ok"] and settings.storage_path == new
     assert (new / "jobs" / job.id / "job.json").is_file() and (new / "tool-data" / "molarity" / "compounds.json").is_file()
     assert list(data.glob("jobs.moved-*")) and not (data / "jobs").exists()  # the old ones kept, renamed
@@ -255,6 +277,7 @@ def test_a_modules_storage_moves_with_the_jobs(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", str(data))
     monkeypatch.setattr(settings, "storage_dir", "")
     r = storage.choose(str(new), True, busy=False, extra=("modules/timemachine", "../escape"))
+    storage.moving.clear()  # (the restart)
     assert r["ok"] and (new / "modules" / "timemachine" / "projects.json").is_file()
     assert list((data / "modules").glob("timemachine.moved-*")) and (data / "modules" / "inventory" / "settings.json").is_file()
     assert not (tmp_path / "escape").exists()

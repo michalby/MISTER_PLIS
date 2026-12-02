@@ -12,6 +12,7 @@ import hashlib
 import json
 import secrets
 import shutil
+import sys
 import threading
 import time
 from collections import OrderedDict
@@ -81,6 +82,15 @@ def _json_safe(v: Any) -> Any:
     if isinstance(v, (list, tuple)):
         return [_json_safe(x) for x in v]
     return v
+
+
+def _provenance(rec: dict) -> dict:
+    """Where a job came from, as its record says: its tool, the base that ran it, and (for a job brought back from a
+    backup) ``imported``."""
+    out = {"tool": rec.get("tool") or {}, "base": rec.get("base") or {}}
+    if isinstance(rec.get("imported"), dict):
+        out["imported"] = rec["imported"]
+    return out
 
 
 def _new_id() -> str:
@@ -237,7 +247,7 @@ class Job:
             "saved_logs": rec.get("log") or [], "phrases": rec.get("phrases") if isinstance(rec.get("phrases"), dict) else {},
             "inputs": rec.get("inputs") if isinstance(rec.get("inputs"), dict) else {},
             "prefs": rec.get("prefs") if isinstance(rec.get("prefs"), dict) and rec.get("prefs") else dict(DEFAULT_PREFS),
-            "provenance": {"tool": rec.get("tool") or {}, "base": rec.get("base") or {}},
+            "provenance": _provenance(rec),
         }
         for k, v in values.items():
             self.__dict__.setdefault(k, v)
@@ -297,7 +307,16 @@ class Job:
         d["tool"] = {"id": self.tool_id, "name": self.tool_name, "source": "", "source_url": "", "commit": "",
                      **(self.provenance.get("tool") or {})}
         d["base"] = self.provenance.get("base") or {}
+        if self.provenance.get("imported"):  # brought back from a backup: kept, its retention counts from then
+            d["imported"] = self.provenance["imported"]
         return d
+
+    def age_from(self) -> float:
+        """When the job's retention starts: when it was made — or, for a job brought back from a backup, when it was
+        brought back (else an old job imported today would be deleted within the hour)."""
+        imported = self.provenance.get("imported") if isinstance(self.provenance, dict) else None
+        at = imported.get("at") if isinstance(imported, dict) else None
+        return max(self.created or 0.0, at) if isinstance(at, (int, float)) and not isinstance(at, bool) else (self.created or 0.0)
 
     def _dict(self, logs: bool, t, translate) -> dict:
         d = {
@@ -346,7 +365,7 @@ class Job:
             phrases=d.get("phrases") if isinstance(d.get("phrases"), dict) else {},
             inputs=d.get("inputs") if isinstance(d.get("inputs"), dict) else {},
             prefs=d.get("prefs") if isinstance(d.get("prefs"), dict) and d.get("prefs") else dict(DEFAULT_PREFS),
-            provenance={"tool": d.get("tool") or {}, "base": d.get("base") or {}}, worker=str(d.get("worker") or ""),
+            provenance=_provenance(d), worker=str(d.get("worker") or ""),
             account=str(d.get("account") or ""), device=str(d.get("device") or ""),
         )
         job.done.set()
@@ -489,21 +508,36 @@ class JobManager:
         print(f"Moved {copied} job(s) from {old} to {self.root}; the old folder is now {target}.", flush=True)
 
     def cleanup(self, job_age_s: float, upload_age_s: float, keep: Callable[[Job], bool] = lambda job: False) -> None:
-        """Delete old jobs and uploads; ``keep(job)`` spares a job (e.g. its backup hasn't been made yet)."""
+        """Delete old jobs and uploads; ``keep(job)`` spares a job (e.g. its backup hasn't been made yet). What to
+        delete is decided first, without the jobs' lock (``keep`` may look at the backup folder on a NAS), which is then
+        held only to delete."""
         now = time.time()
+        doomed = []
+        for job in list(self.jobs.values()):
+            limit = job_age_s if job.record else 3600
+            if job.status not in ACTIVE and now - job.created > limit and (not job.record or now - job.age_from() > limit) \
+                    and not keep(job):
+                doomed.append(job)
         gone = []
         with self.lock:
-            for jid, job in list(self.jobs.items()):
-                limit = job_age_s if job.record else 3600
-                if job.status not in ACTIVE and now - job.created > limit and not keep(job):
-                    del self.jobs[jid]
+            for job in doomed:
+                if self.jobs.get(job.id) is job and job.status not in ACTIVE:
+                    del self.jobs[job.id]
                     shutil.rmtree(job.workdir, ignore_errors=True)
-                    gone.append(jid)
+                    gone.append(job.id)
         self.store.remove(gone)
         for root, limit in ((self.root, job_age_s), (self.live_root, 3600)):
             for d in root.iterdir():
-                if d.is_dir() and d.name not in self.jobs and now - d.stat().st_mtime > limit:
-                    shutil.rmtree(d, ignore_errors=True)
+                if not d.is_dir() or d.name in self.jobs or now - d.stat().st_mtime <= limit:
+                    continue
+                if root == self.root and record_file(d) is not None:
+                    # a job's folder whose record couldn't be read (Settings → Jobs & backup lists it): never deleted
+                    # unseen — it was never backed up either
+                    problem = f"{d.name}: its record can't be read"
+                    if problem not in self.store.problems:
+                        self.store.problems.append(problem)
+                    continue
+                shutil.rmtree(d, ignore_errors=True)
         self.uploads.cleanup(upload_age_s)
 
     def delete(self, doomed: list[Job]) -> None:
@@ -603,8 +637,10 @@ class JobManager:
         """Run ``tool``. ``job_id``, ``account``, ``device``: a job a client made (mister_plis/sync); ``start``: False
         keeps it waiting (a client's job for the server, sent when the server is reached)."""
         from .updater import RUNNING
-        from . import __version__
+        from . import __version__, storage
 
+        if storage.moving.is_set() and (bool(tool.history) or not start):
+            raise ToolError("The storage folder is being moved — run it again in a few minutes.")
         if job_id and (not _valid_id(job_id) or job_id in self.jobs or (self.root / job_id).exists()):
             raise ToolError("A job with that id is here already.")
         jid = job_id or self.new_id()
@@ -718,6 +754,13 @@ class JobManager:
         job.ctx.message = ""
         job.save_meta()
 
+    def loaded(self, job_id: str, commit: str) -> None:
+        """The job's own process loaded its tool at ``commit`` (the source's code on disk, which may be newer than what
+        the server loaded at its start): that is the code the job records."""
+        job = self.jobs.get(job_id)
+        if job is not None and isinstance(job.provenance.get("tool"), dict):
+            job.provenance["tool"]["commit"] = commit
+
     def recording(self, job_id: str, book: dict) -> None:
         self.jobs[job_id].phrases = book
 
@@ -731,21 +774,26 @@ class JobManager:
         job = self.jobs.get(job_id)
         if job is None:
             return
-        ctx = job.ctx
-        if outputs is not None:
-            job.outputs = outputs
-        job.status = status
-        if error:
-            job.error = error
-        if trace:
-            job.traceback = trace
-        job.finished = time.time()
-        if ctx is not None:
-            job.saved_logs = ctx.logs
-            job.saved_progress = ctx.progress_value
-            job.saved_message = ctx.message
-        job.save_meta()
-        job.done.set()
+        try:
+            ctx = job.ctx
+            if outputs is not None:
+                job.outputs = outputs
+            job.status = status
+            if error:
+                job.error = error
+            if trace:
+                job.traceback = trace
+            job.finished = time.time()
+            if ctx is not None:
+                job.saved_logs = ctx.logs
+                job.saved_progress = ctx.progress_value
+                job.saved_message = ctx.message
+            job.save_meta()
+        except Exception as e:  # noqa: BLE001 - the job is over all the same: its page must not wait for ever
+            job.error = (job.error + "\n" if job.error else "") + f"The job's record couldn't be saved: {e}"
+            print(f"job {job_id}: the record couldn't be saved: {e}", file=sys.stderr, flush=True)
+        finally:
+            job.done.set()
 
     def set_title(self, job: Job, title: str) -> None:
         """Give a job a title (or change it); kept with the job."""

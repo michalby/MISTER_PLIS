@@ -21,7 +21,7 @@ def test_the_register_says_what_each_writer_writes():
 
     assert formats.WRITES == {
         "job": jobformat.VERSION, "job_index": jobstore.INDEX_VERSION, "backup": backup.VERSION,
-        "backup_catalogue": backup.CATALOGUE_VERSION, "lab_file": labsetup.FORMAT, "lab_state": labsetup.FORMAT,
+        "backup_catalogue": backup.CATALOGUE_VERSION, "backup_marker": backup.MARKER_VERSION, "lab_file": labsetup.FORMAT, "lab_state": labsetup.FORMAT,
         "transfer": transfer.VERSION, "tool_settings": toolsettings.FORMAT, "release_feed": updates.FEED_VERSION,
         "accounts": accounts.FORMAT, "devices": devices.FORMAT, "sync_journal": 1, "sync_client": sync_client.FORMAT,
         "sync_manifest": manifest.VERSION,

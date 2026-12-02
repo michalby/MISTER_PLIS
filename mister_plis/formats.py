@@ -15,6 +15,7 @@ WRITES = {
     "job_index": 1,         # <storage>/jobs/index.json (jobstore.INDEX_VERSION; a rebuildable cache)
     "backup": 1,            # a job's backup folder (backup.VERSION)
     "backup_catalogue": 1,  # <backup>/index.json (backup.CATALOGUE_VERSION)
+    "backup_marker": 1,     # <backup>/.mister-plis-backup.json (backup.MARKER_VERSION)
     "lab_file": 1,          # labs/*.toml (labsetup.FORMAT)
     "lab_state": 1,         # <data>/lab.json (labsetup.FORMAT)
     "transfer": 1,          # a moved server's folder, and a settings snapshot (transfer.VERSION)
@@ -33,6 +34,7 @@ READS = {
     "job_index": (1, 1),
     "backup": (0, 1),          # v0: a backup made before backup.json
     "backup_catalogue": (1, 1),
+    "backup_marker": (1, 1),
     "lab_file": (1, 1),
     "lab_state": (1, 1),
     "transfer": (1, 1),
