@@ -121,3 +121,52 @@ def test_a_start_that_crashes_goes_back_to_the_last_good_code(tmp_path, monkeypa
     (code / "app.py").write_text("mine\n")  # a commit made here (a developer's), never pushed: never reset
     g(code, "commit", "-qam", "mine")
     assert updater.fall_back() == "" and (code / "app.py").read_text() == "mine\n"
+
+
+def test_a_checkout_follows_the_labs_channel_forward_never_back(tmp_path, monkeypatch):
+    """A new Mac app clones stable; a lab on the beta channel moves to beta at its next update (without pinning it as
+    a branch of its own), and back to stable only once stable has caught up — never to older code."""
+    import subprocess
+
+    from mister_plis import updates
+
+    def g(cwd, *a):
+        return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "user.email=t@example.com", "-c", "user.name=t",
+                               *a], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    g(origin, "init", "-q", "-b", "stable")
+    (origin / "app.py").write_text("v1\n")
+    g(origin, "add", "-A")
+    g(origin, "commit", "-qm", "v1")
+    g(origin, "checkout", "-qb", "beta")
+    (origin / "app.py").write_text("v2\n")
+    g(origin, "commit", "-qam", "v2")
+    g(origin, "checkout", "-q", "stable")
+    code = tmp_path / "code"
+    g(tmp_path, "clone", "-q", str(origin), str(code))  # on stable, as the Mac app's first clone
+    monkeypatch.setattr(updater, "ROOT", code)
+    monkeypatch.setattr(updater, "_choice_file", lambda: tmp_path / "git_branch.json")
+    monkeypatch.setattr(updater, "_update_file", lambda: tmp_path / "last_update.json")
+    monkeypatch.setattr(updater.settings, "git_branch", "")
+    monkeypatch.setattr(updater, "_imports_ok", lambda: (True, ""))
+    channel = {"now": ""}
+    monkeypatch.setattr(updates, "chosen_channel", lambda: channel["now"])
+
+    assert updater.chosen_branch() == ""  # no channel chosen: the checkout's own branch, as before
+    channel["now"] = "beta"
+    assert updater.status()["upstream"] == "origin/beta" and updater.status()["behind"] == 1
+    r = updater.sync()
+    assert r["ok"] and g(code, "rev-parse", "--abbrev-ref", "HEAD") == "beta" and (code / "app.py").read_text() == "v2\n"
+    assert not (tmp_path / "git_branch.json").exists()
+
+    channel["now"] = "stable"  # stable is older: stay on beta and keep following it
+    assert updater.chosen_branch() == "" and updater.sync()["ok"]
+    assert g(code, "rev-parse", "--abbrev-ref", "HEAD") == "beta"
+    g(origin, "merge", "-q", "--ff-only", "beta")  # beta moved to stable
+    g(code, "fetch", "-q", "origin")
+    assert updater.sync()["ok"] and g(code, "rev-parse", "--abbrev-ref", "HEAD") == "stable"
+
+    g(code, "checkout", "-qb", "mine")  # a developer's own branch is never moved
+    assert updater.channel_branch() == ""

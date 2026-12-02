@@ -37,7 +37,12 @@ Python 3.12 (bundled)                           data/  logs/   uploads, results,
 The server's code is a normal git checkout, so **Sync with git** in the web interface works as
 always: it pulls, reinstalls packages if `requirements.txt` changed, and restarts the server. Only
 the launcher is fixed inside the app — rebuild the app only when `macos/launcher/` changes or you
-want a newer bundled Python.
+want a newer bundled Python (the full list, for the client app too: [RELEASES.md §4](RELEASES.md#4-what-reaches-a-lab-without-building-the-apps-again)).
+
+**Which branch it runs.** A new app clones `stable` (GitHub's default branch). A lab whose lab file or Settings says
+`[updates] channel = "beta"` moves to `beta` at its next update (Sync with git, or the nightly one), and follows it from
+then on; back on `stable` only once `stable` has everything it runs (it never goes to older code). **Run another
+branch** overrides the channel until another branch is picked.
 
 ## 1. Build the app
 

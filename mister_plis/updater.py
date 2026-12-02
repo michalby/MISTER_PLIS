@@ -62,12 +62,35 @@ def _choice_file():
 
 
 def chosen_branch() -> str:
-    """The branch this server follows: the one picked on Settings → Server & updates, else ``git_branch`` in config.toml."""
+    """The branch this server follows: the one picked on Settings → Server & updates (Run another branch), else
+    ``git_branch`` in config.toml, else the branch of the lab's update channel (:func:`channel_branch`)."""
     try:
         b = json.loads(_choice_file().read_text(encoding="utf-8")).get("branch", "")
     except (OSError, ValueError, AttributeError):
         b = ""
-    return b if isinstance(b, str) and BRANCH_NAME.match(b) else settings.git_branch
+    return b if isinstance(b, str) and BRANCH_NAME.match(b) else (settings.git_branch or channel_branch())
+
+
+def channel_branch() -> str:
+    """The branch of the update channel the lab chose (``[updates] channel``: stable or beta, branches of the same
+    names), while this checkout runs one of those branches: a new Mac app starts on ``stable`` (GitHub's default
+    branch) and moves to ``beta`` at its next update when the lab follows beta. It never goes back: from beta to
+    stable only once stable has everything this checkout runs (beta moved to stable); until then it keeps following
+    its own branch. A checkout on a branch of its own (a developer's, a fork's ``main``) is never moved, nor one whose
+    remote has no such branch."""
+    from .updates import CHANNELS, chosen_channel
+
+    ch = chosen_channel()
+    if not ch:
+        return ""
+    code, current = git("rev-parse", "--abbrev-ref", "HEAD")
+    if code != 0 or current not in CHANNELS:
+        return ""
+    if ch == current:
+        return ch
+    if git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{ch}")[0] != 0:
+        return ""
+    return ch if git("merge-base", "--is-ancestor", "HEAD", f"origin/{ch}")[0] == 0 else ""
 
 
 def upstream() -> str:
@@ -142,6 +165,9 @@ def sync() -> dict:
 
     old = head_info()["commit"]
     branch = chosen_branch()
+    _, current = git("rev-parse", "--abbrev-ref", "HEAD")
+    if branch and branch != current and branch == channel_branch():  # the lab moved to the other channel
+        return switch(branch, remember=False)
     pull_args = ["pull", "--ff-only", "origin", branch] if branch else ["pull", "--ff-only"]
     if not step("git pull", *git(*pull_args, timeout=120)):
         return {"ok": False, "steps": steps, "changed": False}
@@ -332,8 +358,10 @@ def branches() -> dict:
             "pinned": settings.git_branch, "branches": names}
 
 
-def switch(branch: str) -> dict:
-    """Check out another branch from GitHub (refuses when files were edited on this machine). The caller restarts."""
+def switch(branch: str, remember: bool = True) -> dict:
+    """Check out another branch from GitHub (refuses when files were edited on this machine). The caller restarts.
+    ``remember``: the branch is this server's own choice from now on (Run another branch); a move to the update
+    channel's branch isn't, so a later change of channel still applies."""
     steps: list[dict] = []
     if not BRANCH_NAME.match(branch or "") or ".." in branch:
         return {"ok": False, "steps": [{"name": "Not a branch name", "ok": False, "output": branch}]}
@@ -358,9 +386,10 @@ def switch(branch: str) -> dict:
         steps.append({"name": "git checkout", "ok": code == 0, "output": out})
     if code != 0:
         return {"ok": False, "steps": steps}
-    f = _choice_file()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"branch": branch, "switched": time.time()}), encoding="utf-8")
+    if remember:
+        f = _choice_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"branch": branch, "switched": time.time()}), encoding="utf-8")
     return _finish(old, steps)
 
 

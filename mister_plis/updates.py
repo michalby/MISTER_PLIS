@@ -142,14 +142,24 @@ def make_feed(channel: str, releases: list[dict]) -> dict:
 
 # ---- [updates] channel and feed: stored with the nightly update's settings --------------------------------------------
 
-def update_settings() -> dict:
-    """``{"channel": "beta"|"stable", "feed": str}`` (auto_update.json; older files lack them)."""
+def _stored() -> dict:
     try:
         d = json.loads((settings.data_path / "auto_update.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         d = {}
-    d = d if isinstance(d, dict) else {}
-    ch = d.get("channel") if d.get("channel") in CHANNELS else "beta"
+    return d if isinstance(d, dict) else {}
+
+
+def chosen_channel() -> str:
+    """The channel the lab chose (the lab file's ``[updates] channel``, or Settings), or "" when it never chose one."""
+    ch = _stored().get("channel")
+    return ch if ch in CHANNELS else ""
+
+
+def update_settings() -> dict:
+    """``{"channel": "beta"|"stable", "feed": str}`` (auto_update.json; older files lack them)."""
+    d = _stored()
+    ch = chosen_channel() or "beta"
     feed = d.get("feed") if isinstance(d.get("feed"), str) else ""
     return {"channel": ch, "feed": feed}
 
@@ -162,11 +172,7 @@ def set_update_settings(channel: str | None = None, feed: str | None = None) -> 
         if feed and not feed.startswith(("https://", "file://")):
             raise ToolError("A release feed's address starts with https://.")
     f = settings.data_path / "auto_update.json"
-    try:
-        d = json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        d = {}
-    d = d if isinstance(d, dict) else {}
+    d = _stored()
     if channel is not None:
         d["channel"] = channel
     if feed is not None:

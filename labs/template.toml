@@ -75,7 +75,8 @@ format = 1
 # ---- updates ------------------------------------------------------------------------------------------------------
 # [updates]
 # auto = "off"                # "night" = pull new code and restart at night; "off" = only with Sync with git
-# channel = "beta"            # which releases this server follows: "beta" (first) or "stable"
+# channel = "beta"            # which releases this server follows: "beta" (first) or "stable"; a server updated with
+#                             # git (the Mac app) follows the branch of the same name from its next update
 # feed = ""                   # the release feed's https:// address (Settings → Server & updates shows what is newer)
 
 # ---- tools beyond the sources above ----------------------------------------------------------------------------------

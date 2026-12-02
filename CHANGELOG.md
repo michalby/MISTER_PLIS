@@ -4,6 +4,13 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.38.1 — 2026-12-02
+
+- **A server updated with git follows the lab's release channel:** with `[updates] channel = "beta"` (the lab file or
+  Settings), a new Mac app — which starts on `stable` — moves to the `beta` branch at its next update, Sync with git or
+  the nightly one, and follows it from then on. Back to `stable` only once `stable` has everything it runs; never to
+  older code. A branch picked with **Run another branch** still wins.
+
 ## 0.38.0 — 2026-12-02
 
 - **A note of the lab notebook as a PDF:** the **PDF** button beside a note (on its page and in the Notes panel)
