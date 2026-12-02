@@ -12,7 +12,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="rg{% if cons %} rg-cons{% endif %}" id="rg" data-view="{{ reagents_view }}" data-id="{{ reagent_id }}" data-kind="{{ space.kind }}" data-base="{{ base }}" data-api="{{ space.api }}">
+<div class="rg{% if cons %} rg-cons{% endif %}" id="rg" data-view="{{ reagents_view }}" data-id="{{ reagent_id }}" data-kind="{{ space.kind }}" data-base="{{ base }}" data-api="{{ space.api }}" data-client="{{ 1 if client_role else '' }}">
   <header class="rg-head">
     <div class="rg-head-mark" aria-hidden="true">
       {% if cons %}
@@ -48,6 +48,7 @@
       {{ icon("info", 15) }}<span id="rg-info-btn-text">{{ _("Add info") }}</span>
     </button>
   </header>
+  <div class="alert alert-warning" id="rg-sync-alert" role="status" hidden></div>
 
   {% if reagents_view == "list" %}
   <section class="rg-list-view">

@@ -76,7 +76,6 @@ PL: dict[str, str] = {
     '{n} update in the folder|{n} updates in the folder': '{n} zmiana w folderze|{n} zmiany w folderze|{n} zmian w folderze',
     "Couldn't read the notebook's folder": 'Nie udało się odczytać folderu notatnika',
     # the repository, changed on the Settings tab or by the lab's setup (docs/LAB_SETUP_PLAN.md)
-    'Repository': 'Repozytorium',
     'A GitHub address, or a folder on this computer with git in it; empty turns the notebook off. The current copy is kept on the server, set aside, and the new notebook is downloaded at the next sync.':
         'Adres na GitHubie albo folder na tym komputerze z gitem; puste pole wyłącza notatnik. Obecna kopia zostaje na serwerze, odłożona na bok, a nowy notatnik pobiera się przy następnej synchronizacji.',
     'Use this repository': 'Użyj tego repozytorium',
@@ -101,8 +100,6 @@ PL: dict[str, str] = {
         'Wybrane foldery sejfu Obsidiana laboratorium, tylko do odczytu: osobna strona i panel obok każdej strony.',
     'Where the notebook is': 'Gdzie jest notatnik',
     'What the lab sees': 'Co widzi laboratorium',
-    "The Obsidian vault's git repository: on GitHub, or a folder on this computer with git in it. Empty: the notebook is off.":
-        'Repozytorium git sejfu Obsidiana: na GitHubie albo folder na tym komputerze z gitem. Puste: notatnik wyłączony.',
     "The vault's folders, one per line (e.g. Protocols/Methods). Once it has synced, they can also be ticked on Settings → Lab notebook.":
         'Foldery sejfu, jeden w linii (np. Protokoły/Metody). Po synchronizacji można je też zaznaczyć w Ustawienia → Notatnik laboratoryjny.',
     # a client's copy (sync.py)

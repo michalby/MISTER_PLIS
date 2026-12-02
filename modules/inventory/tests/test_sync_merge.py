@@ -24,6 +24,7 @@ def both(tmp_path):
     _git(other, "commit", "-qm", "start")
     _git(other, "push", "-q", "origin", "HEAD:main")
     inv = Inventory(tmp_path / "data", str(remote), "main")
+    inv._push_soon = lambda: None  # the tests sync by hand
     assert inv.sync("Ola")["ok"]
     return inv, other
 
@@ -179,6 +180,25 @@ def test_an_edit_is_refused_only_for_cells_someone_else_changed(inv_here):
     assert inv.get("1")["cas_no"] == "67-64-1 (checked)" and inv.get("1")["storage_exact_location"] == "szafa A"
     with pytest.raises(ToolError, match="changed “Exact location” of this reagent"):
         inv.save({"storage_exact_location": "szafa B"}, "Ola", "1", base={"storage_exact_location": before["storage_exact_location"]})
+
+
+def test_sync_messages_and_checks_are_translated(both):
+    """What the sync and the value checks say reaches a Polish page in Polish (pattern keys in locale/pl.py), and the
+    status says since when changes wait to be sent (the banner on the inventory pages)."""
+    import time
+
+    from mister_plis.i18n import tr, tr_text
+
+    inv, other = both
+    with pytest.raises(ToolError) as e:
+        inv.save({"producer_1_container_size": "a lot"}, "Ola", "1")
+    assert tr(str(e.value), "pl").startswith("„container_size 1” musi być liczbą")
+    inv.save({"storage_exact_location": "szafa B"}, "Ola", "3")
+    st = inv.status()
+    assert st["ahead"] == 1 and 0 < st["waiting_since"] <= time.time()
+    _github(other, lambda ws: setattr(ws.cell(row=4, column=_col(ws, "storage_exact_location")), "value", "szafa C"))
+    pl = tr_text(inv.sync("Ola")["steps"][-1]["output"], "pl")
+    assert pl.startswith("Te same komórki zmieniono tutaj i w folderze") and "tutaj „szafa B”, w folderze „szafa C”" in pl
 
 
 @pytest.fixture
