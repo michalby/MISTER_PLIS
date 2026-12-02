@@ -32,7 +32,7 @@
       if (!d.jobs.length) return;
       $("#recent").hidden = false;
       $("#recent-list").replaceChildren(...d.jobs.map(MP.jobRow));
-    }).catch(() => { });
+    }).catch((e) => MP.toast(MP.t("The recent results couldn't be loaded.") + " " + (e.message || ""), 6000));
   }
 
   // Jobs page
@@ -116,14 +116,19 @@
     };
 
     let timer = null;
+    let failing = false;  // the list couldn't be loaded: said once, until it loads again
     const load = async () => {
       clearTimeout(timer);
       try {
         const d = await api("/api/jobs?limit=2000");
         all = d.jobs;
+        failing = false;
         fillSelects();
         render();
-      } catch (_) { }
+      } catch (e) {
+        if (!failing) MP.toast(MP.t("The list of jobs couldn't be loaded — it may be out of date.") + " " + (e.message || ""), 6000);
+        failing = true;
+      }
       // poll fast while something runs, slowly otherwise
       const busy = all.some((j) => j.status === "running" || j.status === "queued");
       timer = setTimeout(() => { if (!document.hidden) load(); else timer = setTimeout(load, 4000); }, busy ? 4000 : 20000);

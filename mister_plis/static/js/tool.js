@@ -179,12 +179,15 @@
       get: () => items.filter((i) => i.status === "done").map((i) => i.id),
       set: async (list) => {
         // list: [{id, name}] from a previous job — keep the ones still on the server
-        const kept = [];
+        const kept = [], gone = [];
         for (const f of list || []) {
-          try { const info = await api(`/api/uploads/${f.id}`); kept.push({ ...info, status: "done" }); } catch (_) { }
+          try { const info = await api(`/api/uploads/${f.id}`); kept.push({ ...info, status: "done" }); } catch (_) { gone.push(f.name || f.id); }
         }
         items = kept;
         changed();
+        if (gone.length) {  // the job's files are no longer kept: say so, rather than run without them
+          MP.toast(MP.t("These files of the earlier run are no longer kept — upload them again: {files}", { files: gone.join(", ") }), 8000);
+        }
       },
       busy: () => items.some((i) => i.status === "uploading"),
       first: () => items.find((i) => i.status === "done"),
@@ -477,7 +480,15 @@
       showStatus(job, my);
       pollTimer = setTimeout(async () => {
         try { handle(await api(`/api/jobs/${job.id}`), my); }
-        catch (e) { if (my === seq) pollTimer = setTimeout(() => handle(job, my), 2000); }
+        catch (e) {
+          if (my !== seq) return;
+          if (e.status === 404) {  // the job is gone (deleted, or cleared from the history): nothing more will come
+            setBusy(false);
+            showFatal(new Error(MP.t("This job is no longer there — it was deleted.")));
+            return;
+          }
+          pollTimer = setTimeout(() => handle(job, my), 2000);
+        }
       }, job.status === "waiting" ? 5000 : 700);  // a client's job for the server: it comes back after a sync
       return;
     }
@@ -573,7 +584,9 @@
       const d = await api(`/api/jobs?tool=${encodeURIComponent(spec.id)}&limit=6`);
       box.hidden = d.jobs.length === 0;
       $("#history-list").replaceChildren(...d.jobs.map(MP.jobRow));
-    } catch (_) { }
+    } catch (e) {
+      MP.toast(MP.t("The earlier runs couldn't be loaded.") + " " + (e.message || ""), 6000);
+    }
   }
 
   // ------------------------------------------------------------------ init
