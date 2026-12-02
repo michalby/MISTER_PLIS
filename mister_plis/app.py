@@ -85,6 +85,8 @@ def create_app(*, with_modules: bool = True) -> FastAPI:
     routers = [pages.router, jobs.router, labels.router]
     if role.can("feedback_store"):
         routers.append(pages.feedback)
+    elif role.can("sync_client"):  # a client: feedback goes to the lab's server with the sync
+        routers.append(pages.feedback_client)
     if role.can("lab_settings"):  # the lab's server: its accounts, settings, setup, tools and updates
         routers += [accounts.router, lab.router, system.router, toolsources.router, setup.router]
     if role.can("sync_client"):

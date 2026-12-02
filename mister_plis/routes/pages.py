@@ -1,9 +1,10 @@
 """The pages both a server and a client have (home, a tool, the jobs, Settings, the guide), what the browser loads with
 them, and the version (``/api/version``, the health check and the client app's contract: docs/CLIENT.md). The feedback
-list is the lab's server's (:data:`feedback`)."""
+list is the lab's server's (:data:`feedback`); a client sends what is written there to it (:data:`feedback_client`)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from pathlib import Path
@@ -24,6 +25,7 @@ from . import SETTINGS, WORK
 
 router = APIRouter()
 feedback = APIRouter()  # the lab's feedback list: on its server only (role.can("feedback_store"))
+feedback_client = APIRouter()  # …on a client, the button sends to it through the sync (role.can("sync_client"))
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -194,6 +196,17 @@ def api_feedback_add(request: Request, body: dict = Body(default={})):
     except ToolError as e:
         return JSONResponse({"error": tr(str(e))}, status_code=422)
     return item
+
+
+@feedback_client.post("/api/feedback", dependencies=WORK)
+async def api_feedback_send(request: Request, body: dict = Body(default={})):
+    try:
+        sent = await asyncio.to_thread(svc.sync_client.send_feedback, str(body.get("kind") or ""), str(body.get("text") or ""),
+                                       from_cookies(request.cookies)["name"], str(body.get("page") or ""), str(body.get("where") or ""))
+    except ToolError as e:
+        return JSONResponse({"error": tr(str(e))}, status_code=422)
+    return {"sent": sent, "message": tr("It's on the Feedback page of the lab's server.") if sent
+            else tr("It goes to the lab's server with the next sync.")}
 
 
 @feedback.post("/api/feedback/{item_id}", dependencies=SETTINGS)

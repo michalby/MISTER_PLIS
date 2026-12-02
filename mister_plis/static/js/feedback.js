@@ -69,7 +69,9 @@
     if (!text.value.trim()) { text.focus(); MP.toast(MP.t("Write a few words first.")); return; }
     send.disabled = true;
     try {
-      await api("/api/feedback", { json: { kind, text: text.value, page: location.pathname + location.search, where: where() } });
+      const r = await api("/api/feedback", { json: { kind, text: text.value, page: location.pathname + location.search, where: where() } });
+      const said = $("#fb-thanks-text");  // a client: sent now, or with the next sync
+      if (said && r && r.message) said.textContent = r.message;
       text.value = "";
       try { localStorage.removeItem(DRAFT); } catch (_) { }
       const count = $("#feedback-count");

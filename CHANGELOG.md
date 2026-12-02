@@ -4,6 +4,19 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.38.0 — 2026-12-02
+
+- **A note of the lab notebook as a PDF:** the **PDF** button beside a note (on its page and in the Notes panel)
+  makes a printable document in the style of the other reports — the same header and footer, with the note's
+  headings, lists and tick boxes, callouts, tables, code, embedded notes and pictures.
+- **Feedback from the MISTER PLIS app:** the Feedback button is in the app too. What is written there goes onto the
+  lab's server's Feedback list — at once, or with the next sync when the server can't be reached (until then it is
+  in the *Lab server* page's queue).
+- **Several rows of a sample table at once:** tick rows in the new first column (shift-click for a range, the box in
+  the title row for all), then change a cell in one of them — e.g. the excitation in the 77 K tool — or click a column
+  title, and all the ticked rows change.
+- The sidebar stays in place when a long tool form (SPIRE, Blender) is scrolled to the bottom.
+
 ## 0.37.0 — 2026-12-02
 
 The December audit's fixes (docs/AUDIT_2026-12.md). **To act on:** if Settings → Jobs & backup says the backup folder

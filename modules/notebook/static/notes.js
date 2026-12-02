@@ -146,7 +146,8 @@
     body.replaceChildren(...[
       el("div", { class: "note-crumbs" },
         el("button", { type: "button", class: "link-btn note-back", onclick: () => { qIn.value = ""; showTree(); } }, icon("chevron-left", 14), MP.t("All notes")),
-        el("span", {}, "/ " + prettyFolder(note.folder))),
+        el("span", {}, "/ " + prettyFolder(note.folder)),
+        MP.exportBtn("pdf", { href: "/api/notes/note.pdf?id=" + encodeURIComponent(note.id), title: MP.t("This note as a PDF, to print or keep") })),
       el("h2", { class: "note-title" }, note.title),
       content,
       note.backlinks.length ? el("div", { class: "note-backlinks" },

@@ -116,6 +116,12 @@ def test_what_a_client_does_have(client_process):
     assert 'href="/reagents"' not in home.text and 'href="/feedback"' not in home.text
     assert client_process.get("/sync").status_code == 200 and client_process.get("/settings").status_code == 200
     assert client_process.get("/api/jobs").status_code == 200
+    # the Feedback button is there; what is written waits for the lab's server (out of reach here)
+    assert 'id="fb-btn"' in home.text
+    r = client_process.post("/api/feedback", json={"kind": "bug", "text": "The plot is empty", "page": "/tool/x"})
+    assert r.status_code == 200 and r.json()["sent"] is False and "next sync" in r.json()["message"]
+    q = client_process.get("/api/client/queue").json()["items"]
+    assert [(i["kind"], i["title"]) for i in q] == [("feedback", "The plot is empty")]
 
 
 def test_the_server_has_them_all(client):

@@ -85,7 +85,7 @@
       </div>
 
       <div class="top-mid">
-        {% if can("feedback_store") %}<button type="button" class="fb-btn" id="fb-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="fb-pop"
+        {% if can("feedback_store") or can("sync_client") %}<button type="button" class="fb-btn" id="fb-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="fb-pop"
                 title="{{ _('Report a bug, an inconvenience or an idea') }}">
           <span class="fb-btn-aura" aria-hidden="true"></span>
           <span class="fb-btn-ring" aria-hidden="true"></span>
@@ -122,8 +122,9 @@
   {% for s in shells if s.aside %}{% include s.aside %}{% endfor %}
 </div>
 
-{% if can("feedback_store") %}
-<!-- Feedback: a bubble under the button in the top bar; the list is on the Feedback page (/feedback) -->
+{% if can("feedback_store") or can("sync_client") %}
+<!-- Feedback: a bubble under the button in the top bar; the list is on the Feedback page (/feedback), on the lab's
+     server (a client sends it there with the sync) -->
 <div class="fb-pop" id="fb-pop" role="dialog" aria-modal="false" aria-labelledby="fb-title" hidden>
   <div class="fb-glow" aria-hidden="true"></div>
   <div class="fb-ring" aria-hidden="true"></div>
@@ -150,7 +151,8 @@
     <div class="fb-thanks" aria-live="polite">
       <span class="fb-thanks-icon">{{ icon("check", 22) }}</span>
       <b>{{ _("Thank you!") }}</b>
-      <span>{{ _("It's on the list on the Feedback page.") }} <a class="link" href="/feedback">{{ _("See all feedback") }}</a></span>
+      {% if can("feedback_store") %}<span>{{ _("It's on the list on the Feedback page.") }} <a class="link" href="/feedback">{{ _("See all feedback") }}</a></span>
+      {% else %}<span id="fb-thanks-text">{{ _("It's on the Feedback page of the lab's server.") }}</span>{% endif %}
     </div>
   </form>
 </div>
@@ -164,7 +166,7 @@
 </div>
 
 <script src="/static/js/app.js?v={{ asset_v }}"></script>
-{% if can("feedback_store") %}<script src="/static/js/feedback.js?v={{ asset_v }}"></script>{% endif %}
+{% if can("feedback_store") or can("sync_client") %}<script src="/static/js/feedback.js?v={{ asset_v }}"></script>{% endif %}
 {% for src in module_scripts(self.page()) %}<script src="{{ src }}?v={{ asset_v }}"></script>
 {% endfor %}{% block scripts %}{% endblock %}
 </body>

@@ -497,6 +497,22 @@ def register(app, svc: SimpleNamespace) -> None:
                 svc.printed.add(lid)
         return {"message": message}
 
+    # ---- feedback written on a client: onto the lab's Feedback list ----
+    @app.post(f"{PREFIX}/feedback", dependencies=SYNC)
+    def feedback(request: Request, body: dict = Body(default={})):
+        if getattr(svc, "feedback", None) is None:
+            raise HTTPException(404, tr("No feedback list here."))
+        person = person_of(request)
+        try:
+            item = svc.feedback.add(str(body.get("kind") or ""), str(body.get("text") or ""),
+                                    user=person.name or str(body.get("user") or ""), page=str(body.get("page") or ""),
+                                    where=str(body.get("where") or ""), account=person.account,
+                                    item_id=str(body.get("id") or ""), created=body.get("created"),
+                                    device=str(body.get("device") or ""))
+        except ToolError as e:
+            raise HTTPException(422, tr(str(e))) from None
+        return {"id": item["id"]}
+
     # ---- the modules' data (Module.sync, §4.5) ----
     def spec_of(mid: str):
         for m, spec, service in svc.modules.sync_specs():

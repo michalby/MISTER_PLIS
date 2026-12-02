@@ -383,7 +383,6 @@ in its repository (setup, update and rollback against a local copy of the code).
 copy until the server has them); the client app notifies when jobs that ran on the server have come back.
 
 **Left to do:** phase 6 (a cloud folder, §7: after the university's rules are checked, C9); signing the apps
-(optional); certificate pinning and Bonjour (above); **feedback from a client** (0.37.0 hides the Feedback button and
-page on a client: sending it through the sync is not built); **renaming or deleting a job synced both ways** (a rename
+(optional); certificate pinning and Bonjour (above); **renaming or deleting a job synced both ways** (a rename
 on the server reaches the client; a rename on the client, and deleting a job on either side, don't travel); the shell's
 tray reading `conflicts` and `held` (mister-plis-client), and the shell setting `MISTER_PLIS_COMMIT_DATE`.

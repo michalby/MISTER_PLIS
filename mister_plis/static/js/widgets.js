@@ -11,6 +11,8 @@
     let sel = null;        // cells picked in one text/number column: { key, from, to } (row indexes)
     let dragging = false;
     let boxes = {};        // column key → the row inputs, to mirror edits made to a selection
+    let picked = new Set(); // rows ticked in the first column (any of them, not only a run): edits and column titles go to all
+    let lastPick = null;    // the row ticked last, for shift-click ranges
     const editable = inp.columns.filter((c) => !["readonly", "image"].includes(c.kind)).map((c) => c.key);
     const info = el("div", { class: "st-info" });
     const scroll = el("div", { class: "st-scroll" });
@@ -19,6 +21,24 @@
 
     const selRows = () => sel ? [Math.min(sel.from, sel.to), Math.max(sel.from, sel.to)] : null;
     const inSel = (ri, key) => { const r = selRows(); return !!r && sel.key === key && ri >= r[0] && ri <= r[1] && r[0] !== r[1]; };
+    const span = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+    const pickedRows = () => [...picked].sort((a, b) => a - b);
+    // The rows an edit made in row ri goes to: every ticked row when ri is one of them, else the run of cells
+    // selected in that column, else ri alone.
+    function targetsOf(ri, key) {
+      if (picked.size > 1 && picked.has(ri)) return pickedRows();
+      if (inSel(ri, key)) { const r = selRows(); return span(r[0], r[1]); }
+      return [ri];
+    }
+    function apply(key, idx, val, except) {
+      idx.forEach((k) => {
+        rows[k][key] = val;
+        const b = (boxes[key] || [])[k];
+        if (b && b !== except) { if (b.type === "checkbox") b.checked = !!val; else b.value = val; }
+      });
+      dimRows();
+      ctx.onChange();
+    }
 
     function paintSel() {
       Object.entries(boxes).forEach(([key, list]) => list.forEach((b, ri) => b.closest("td").classList.toggle("st-sel", inSel(ri, key))));
@@ -47,27 +67,20 @@
         i.select();
         paintSel();
       });
-      i.addEventListener("input", () => {
-        const r = selRows();
-        const targets = inSel(ri, c.key) ? rows.slice(r[0], r[1] + 1) : [row];
-        targets.forEach((t) => { t[c.key] = i.value; });
-        if (targets.length > 1) boxes[c.key].slice(r[0], r[1] + 1).forEach((b) => { if (b !== i) b.value = i.value; });
-        dimRows();
-        ctx.onChange();
-      });
+      i.addEventListener("input", () => apply(c.key, targetsOf(ri, c.key), i.value, i));
       i.addEventListener("keydown", (e) => { if (e.key === "Escape") clearSel(); });
       return i;
     }
 
     function cell(row, c, ri) {
       const v = row[c.key];
-      const set = (val) => { row[c.key] = val; dimRows(); ctx.onChange(); };
       if (c.kind === "readonly") return el("span", { class: "st-ro", title: v ?? "" }, v ?? "");
       if (c.kind === "image") return v ? el("img", { src: v, class: "st-img", alt: "" }) : el("span", { class: "muted" }, "—");
       if (c.kind === "checkbox") {
         const cb = el("input", { type: "checkbox" });
         cb.checked = !!v;
-        cb.addEventListener("change", () => set(cb.checked));
+        (boxes[c.key] ||= [])[ri] = cb;
+        cb.addEventListener("change", () => apply(c.key, targetsOf(ri, c.key), cb.checked, cb));
         return cb;
       }
       if (c.kind === "select") {
@@ -81,22 +94,15 @@
           else if (!inSel(ri, c.key)) sel = { key: c.key, from: ri, to: ri };
           paintSel();
         });
-        s.addEventListener("change", () => {
-          const r = selRows();
-          const targets = inSel(ri, c.key) ? rows.slice(r[0], r[1] + 1) : [row];
-          targets.forEach((t) => { t[c.key] = s.value; });
-          if (targets.length > 1) boxes[c.key].slice(r[0], r[1] + 1).forEach((b) => { b.value = s.value; });
-          dimRows();
-          ctx.onChange();
-        });
+        s.addEventListener("change", () => apply(c.key, targetsOf(ri, c.key), s.value, s));
         s.addEventListener("keydown", (e) => { if (e.key === "Escape") clearSel(); });
         return s;
       }
       return textCell(row, c, ri, v);
     }
 
-    // A dropdown column's title opens its choices; the one picked goes into every row
-    // (or only the selected cells of that column, when some are selected).
+    // A dropdown column's title opens its choices; the one picked goes into every row (or only the ticked rows,
+    // or the selected cells of that column, when some are).
     let menu = null;
     function closeMenu() { if (menu) { menu.remove(); menu = null; } }
     document.addEventListener("pointerdown", (e) => { if (menu && !menu.contains(e.target)) closeMenu(); });
@@ -105,9 +111,9 @@
     function pickFor(c, button) {
       closeMenu();
       const r = sel && sel.key === c.key && sel.from !== sel.to ? selRows() : null;
-      const target = r ? rows.slice(r[0], r[1] + 1) : rows;
+      const target = picked.size ? pickedRows().map((k) => rows[k]) : r ? rows.slice(r[0], r[1] + 1) : rows;
       menu = el("div", { class: "st-menu", role: "menu" },
-        el("div", { class: "st-menu-head" }, r ? MP.tn(target.length, "Set for the {n} selected row", "Set for the {n} selected rows")
+        el("div", { class: "st-menu-head" }, picked.size || r ? MP.tn(target.length, "Set for the {n} selected row", "Set for the {n} selected rows")
                                                : MP.tn(target.length, "Set for the {n} row", "Set for all {n} rows")),
         c.options.map(([val, lab]) => el("button", { type: "button", role: "menuitem", onclick: () => {
           target.forEach((t) => { t[c.key] = val; });
@@ -125,15 +131,16 @@
     async function setAll(c, button) {
       if (!rows.length) return;
       if (c.kind === "select") { pickFor(c, button); return; }
+      const target = picked.size ? pickedRows().map((k) => rows[k]) : rows;
       let val;
-      if (c.kind === "checkbox") val = !rows.every((r) => r[c.key]);
+      if (c.kind === "checkbox") val = !target.every((r) => r[c.key]);
       else {
-        const hint = c.kind === "select" ? `\n(${c.options.map((o) => o[0]).join(", ")})` : "";
-        val = await MP.ask(MP.tn(rows.length, "Set “{label}” for the {n} row to:", "Set “{label}” for all {n} rows to:", { label: c.label }) + hint, rows[0][c.key] ?? "");
+        val = await MP.ask(picked.size ? MP.tn(target.length, "Set “{label}” for the {n} selected row to:", "Set “{label}” for the {n} selected rows to:", { label: c.label })
+                                       : MP.tn(rows.length, "Set “{label}” for the {n} row to:", "Set “{label}” for all {n} rows to:", { label: c.label }),
+                           target[0][c.key] ?? "");
         if (val === null) return;
-        if (c.kind === "select" && !c.options.some((o) => String(o[0]) === val)) { MP.toast(MP.t("Not one of the options")); return; }
       }
-      rows.forEach((r) => { r[c.key] = val; });
+      target.forEach((r) => { r[c.key] = val; });
       render();
       ctx.onChange();
     }
@@ -152,23 +159,61 @@
         ? el("span", {}, el("span", { class: "spinner", style: "width:13px;height:13px" }), " " + MP.t("Reading files…"))
         : status ? el("span", { class: "field-error" }, status)
         : r && r[0] !== r[1] ? el("span", {}, el("b", {}, MP.tn(r[1] - r[0] + 1, "{n} cell selected", "{n} cells selected")), " — " + MP.t("type or paste to change them all · Esc to cancel"))
-        : rows.length ? el("span", {}, MP.tn(rows.length, "{n} row", "{n} rows") + " — " + MP.t("edit any cell; drag down a column (or shift-click) to change several at once; click a column title to set it for every row."))
+        : picked.size ? el("span", {}, el("b", {}, MP.tn(picked.size, "{n} row selected", "{n} rows selected")),
+            " — " + MP.t("change a cell in one of them, or click a column title, to change them all") + " · ",
+            el("button", { type: "button", class: "link-btn", onclick: () => { picked.clear(); paintPicked(); } }, MP.t("Clear the selection")))
+        : rows.length ? el("span", {}, MP.tn(rows.length, "{n} row", "{n} rows") + " — " + MP.t("edit any cell; tick rows (or drag down a column) to change several at once; click a column title to set it for every row."))
         : el("span", { class: "muted" }, MP.t("Upload files — they'll be listed here to arrange.")));
+    }
+
+    // The tick boxes of the first column: shift-click ticks (or unticks) every row from the last one clicked.
+    let pickAll = null;
+    function paintPicked() {
+      scroll.querySelectorAll("tbody tr").forEach((tr, i) => {
+        tr.classList.toggle("st-picked", picked.has(i));
+        const cb = tr.querySelector(".st-pick input");
+        if (cb) cb.checked = picked.has(i);
+      });
+      if (pickAll) {
+        pickAll.checked = rows.length > 0 && picked.size === rows.length;
+        pickAll.indeterminate = picked.size > 0 && picked.size < rows.length;
+      }
+      showInfo();
+    }
+    function pickBox(ri) {
+      const cb = el("input", { type: "checkbox", "aria-label": MP.t("Select this row") });
+      cb.addEventListener("click", (e) => {
+        const on = cb.checked;
+        const idx = e.shiftKey && lastPick !== null ? span(Math.min(lastPick, ri), Math.max(lastPick, ri)) : [ri];
+        idx.forEach((k) => (on ? picked.add(k) : picked.delete(k)));
+        lastPick = ri;
+        clearSel();
+        paintPicked();
+      });
+      return cb;
     }
 
     function render() {
       sel = null;
       showInfo();
       if (!rows.length) { scroll.replaceChildren(); return; }
-      const head = el("tr", {}, inp.columns.map((c) => {
+      pickAll = el("input", { type: "checkbox", "aria-label": MP.t("Select all"), title: MP.t("Select all") });
+      pickAll.addEventListener("click", () => {
+        if (picked.size === rows.length) picked.clear(); else rows.forEach((_, k) => picked.add(k));
+        lastPick = null;
+        paintPicked();
+      });
+      const head = el("tr", {}, el("th", { class: "st-pick" }, pickAll), inp.columns.map((c) => {
         const canSet = !["readonly", "image"].includes(c.kind);
         return el("th", { style: c.width ? `width:${c.width}px` : null, title: c.help || (canSet ? MP.t("Set for all rows") : "") },
           canSet ? el("button", { type: "button", class: "st-head", onclick: (e) => setAll(c, e.currentTarget) }, c.label) : c.label);
       }));
       boxes = {};
-      const body = rows.map((r, ri) => el("tr", {}, inp.columns.map((c) => el("td", { class: `st-${c.kind}` }, cell(r, c, ri)))));
+      const body = rows.map((r, ri) => el("tr", {}, el("td", { class: "st-pick" }, pickBox(ri)),
+        inp.columns.map((c) => el("td", { class: `st-${c.kind}` }, cell(r, c, ri)))));
       scroll.replaceChildren(el("table", { class: "st" }, el("thead", {}, head), el("tbody", {}, body)));
       dimRows();
+      paintPicked();
     }
 
     let seq = 0;              // only the latest request may fill the table (they can finish out of order)
@@ -181,13 +226,15 @@
       reset ||= resetLater;
       resetLater = false;
       const ids = src ? src.get() : [];
-      if (!ids.length) { rows = []; status = ""; render(); ctx.onChange(); return; }
+      if (!ids.length) { rows = []; picked = new Set(); status = ""; render(); ctx.onChange(); return; }
       status = "loading";
       render();
       try {
         const d = await api(`/api/tools/${ctx.spec.id}/suggest/${inp.name}`, { json: { files: ids, params: ctx.values() } });
         if (me !== seq) return;
         const old = new Map(reset ? [] : rows.map((r) => [r.key, r]));
+        picked = new Set();
+        lastPick = null;
         rows = d.result.map((r) => {
           const o = old.get(r.key);
           if (!o) return r;
@@ -215,7 +262,7 @@
         for (const [k, v] of Object.entries(r)) if (!(typeof v === "string" && v.startsWith("data:"))) out[k] = v;
         return out;
       }),
-      set: (v) => { if (Array.isArray(v) && v.length) { rows = v.map((r) => ({ ...r })); render(); } },
+      set: (v) => { if (Array.isArray(v) && v.length) { rows = v.map((r) => ({ ...r })); picked = new Set(); lastPick = null; render(); } },
     };
   };
 

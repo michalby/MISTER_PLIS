@@ -26,7 +26,7 @@ CAPABILITIES: dict[str, frozenset[str]] = {
     "updates": frozenset({SERVER}),  # git sync, branches, the nightly auto-update, snapshots, restart
     "transfer": frozenset({SERVER}),  # moving a whole server
     "sync_server": frozenset({SERVER}),  # /api/sync/v1, devices, the journal
-    "feedback_store": frozenset({SERVER}),  # the lab's feedback list (a client's would never reach the lab)
+    "feedback_store": frozenset({SERVER}),  # the lab's feedback list (a client sends its feedback there with the sync)
     "printer": frozenset({SERVER}),  # the label printer itself (a client prints through the server)
     "announce": frozenset({SERVER}),  # Bonjour on the local network
     "git": frozenset({SERVER}),  # a client has no git (gitutil.run)

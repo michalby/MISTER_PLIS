@@ -25,7 +25,11 @@
 
   <article class="panel notes-article">
     {% if note %}
-    <p class="eyebrow">{{ note.folder|replace("/", " / ") }}</p>
+    <div class="note-head">
+      <p class="eyebrow">{{ note.folder|replace("/", " / ") }}</p>
+      <a class="btn btn-small btn-primary export-btn" href="/api/notes/note.pdf?id={{ note.id|urlencode }}" target="_blank" rel="noopener"
+         title="{{ _('This note as a PDF, to print or keep') }}">{{ icon("file", 14) }}PDF</a>
+    </div>
     <h1 class="note-title">{{ note.title }}</h1>
     <div class="prose note-body">{{ note.html|safe }}</div>
     {% if note.backlinks %}

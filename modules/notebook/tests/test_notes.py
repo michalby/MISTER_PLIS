@@ -70,6 +70,39 @@ def test_a_note_that_cant_be_rendered_doesnt_empty_the_notebook(monkeypatch):
     assert "<h1" in notes["good"].html and notes["bad"].html.startswith('<pre class="note-raw">')
 
 
+def test_a_note_becomes_a_printable_document():
+    """Everything a note shows has its place in the PDF: headings, a callout, tasks, a table, code, a nested list, an
+    embedded note and the vault's pictures (a picture from the web isn't fetched); a note's text never becomes markup."""
+    from reportlab.platypus import Image, Paragraph, Table
+
+    from modules.notebook.pdf import note_flowables
+
+    text = ("# Gel\n> [!warning] Hot\n> Boil <b>first</b>\n\n- [x] pour\n- [ ] run\n    1. 100 V\n\n"
+            "| a | b |\n|---|---|\n| 1 | 2 |\n\n```\nx = 1\n```\n\n![[gel.png]]\n![web](https://x.org/a.png)\n\n![[TBS]]\n")
+    import io
+
+    from PIL import Image as PILImage
+
+    buf = io.BytesIO()
+    PILImage.new("RGB", (40, 20), "red").save(buf, format="PNG")
+    html = _renderer().render(text, "Gel").html
+    asked = []
+    flow = note_flowables(html, lambda path: asked.append(path) or buf.getvalue(), 500)
+
+    def texts(items):
+        for f in items:
+            if isinstance(f, Paragraph):
+                yield f.text
+            elif isinstance(f, Table):
+                for row in f._cellvalues:
+                    for cell in row:
+                        yield from texts(cell if isinstance(cell, list) else [cell])
+    words = " ".join(texts(flow))
+    assert "Gel" in words and "&lt;b&gt;first&lt;/b&gt;" in words and "100 V" in words and "pour" in words
+    assert asked == ["Pliki/gel.png"] and sum(isinstance(f, Image) for f in flow) == 1
+    assert sum(isinstance(f, Table) for f in flow) == 6  # the callout, two tasks (box + text), the table, the code, the embed
+
+
 def test_list_right_after_text():
     h = _renderer().render("TBS x5 na 1:\n- NaCl 146 g\n- Tris\n", "A").html
     assert "<ul>" in h and "<li>NaCl 146 g</li>" in h
@@ -193,6 +226,10 @@ def test_pages_and_api(client, vault, monkeypatch):
     assert r.status_code == 200 and "Elfo i transfer" in r.text and 'id="notes-panel"' not in r.text
     assert "There is no note" in client.get("/notes/Osoby/Ala/Secret").text
     assert client.get("/notes").status_code == 200
+
+    pdf = client.get("/api/notes/note.pdf", params={"id": "Protokoły/Metody/Elfo i transfer"})
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and pdf.headers["content-type"] == "application/pdf"
+    assert client.get("/api/notes/note.pdf", params={"id": "Osoby/Ala/Secret"}).status_code == 404
 
     img = client.get("/notes/files/Pliki/gel.png")
     assert img.status_code == 200 and img.headers["content-type"] == "image/png" and "sandbox" in img.headers["content-security-policy"]

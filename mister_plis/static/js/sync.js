@@ -77,7 +77,7 @@
   }
 
   // what waits for the lab's server (/api/client/queue): jobs to run there, jobs to send, labels, changes
-  const KIND = { run: "Run on the server", sync: "Send", label: "Labels", change: "Change" };
+  const KIND = { run: "Run on the server", sync: "Send", label: "Labels", change: "Change", feedback: "Feedback item" };
   function queueState(i) {
     if (i.kind === "run" && i.state === "on_server") return i.message || MP.t("On the lab's server.");
     if (i.state === "held") return MP.t("Kept for a long time: print it now?");
@@ -86,7 +86,7 @@
   }
   function queueName(i) {
     if (i.kind === "label") return MP.tn(i.count || 1, "{n} label", "{n} labels") + (i.title ? ` — ${i.title}` : "");
-    if (i.kind === "change") return i.title || i.id;
+    if (i.kind === "change" || i.kind === "feedback") return i.title || i.id;
     return MP.t(i.tool_name || i.tool_id) + (i.title ? ` — ${i.title}` : "");
   }
   function showQueue(items) {

@@ -514,6 +514,29 @@ def test_labels_wait_in_the_queue_while_the_server_cant_be_reached(computer, ser
     assert computer.queue() == [] and len(printed) == 3
 
 
+def test_feedback_from_a_computer_reaches_the_labs_list_once(computer, server, client):
+    """Feedback written on a computer goes onto the lab's Feedback list, under the device's person: at once when the
+    server answers, else with the next sync; sent twice (a lost answer), it is kept once."""
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    real = computer.connect
+    assert computer.send_feedback("bug", "Drop doesn't work", user="someone", page="/tool/x", where="Tools / X") is True
+    items = server.feedback.all()
+    assert [(i["text"], i["user"], i["page"], i["device"]) for i in items] == [("Drop doesn't work", "Ola", "/tool/x", "Ola's MacBook")]
+
+    computer.connect = lambda address, token: real("http://nowhere:1", token)  # the network is gone
+    assert computer.send_feedback("idea", "Print notes") is False
+    assert [(i["kind"], i["title"], i["state"]) for i in computer.queue()] == [("feedback", "Print notes", "waiting")]
+    with pytest.raises(Exception, match="few words"):
+        computer.send_feedback("idea", "  ")
+    waiting = computer.state()["feedback"][0]
+    computer.connect = real
+    assert computer.sync_once()["ok"] and computer.queue() == []
+    assert [i["text"] for i in server.feedback.all()] == ["Print notes", "Drop doesn't work"]
+
+    r = client.post("/api/sync/v1/feedback", json=waiting, headers={"Authorization": f"Bearer {computer._token()}"})
+    assert r.status_code == 200 and r.json()["id"] == waiting["id"] and len(server.feedback.all()) == 2
+
+
 def test_a_label_the_server_cant_print_waits_for_the_person(computer, server, client, monkeypatch, client_app):
     from mister_plis.errors import ToolError
 

@@ -217,6 +217,14 @@ UI: dict[str, str] = {
     "Unknown status.": "Nieznany status.",
     "That feedback is gone — someone may have deleted it.": "To zgłoszenie nie istnieje — mogło zostać usunięte.",
     "Feedback from the lab": "Zgłoszenia użytkowników",
+    "It's on the Feedback page of the lab's server.": "Zgłoszenie trafiło na listę Zgłoszenia na serwerze laboratorium.",
+    "It goes to the lab's server with the next sync.": "Zgłoszenie trafi na serwer laboratorium przy następnej synchronizacji.",
+    "Feedback goes to the lab's server: connect this computer to it first.":
+        "Zgłoszenia trafiają na serwer laboratorium: najpierw połącz z nim ten komputer.",
+    "Too much feedback waits for the lab's server already: sync first.":
+        "Na wysłanie do serwera laboratorium czeka już za dużo zgłoszeń: najpierw zsynchronizuj.",
+    "No feedback list here.": "Tutaj nie ma listy zgłoszeń.",
+    "Feedback item": "Zgłoszenie",
     "Bugs, inconveniences and feature ideas sent with the glowing button at the top of every page — a to-do list for future work. Mark what is done; it stays here, crossed out, until you delete it.":
         "Błędy, utrudnienia i pomysły przesłane przyciskiem „Zgłoś uwagę” u góry każdej strony — lista zadań do realizacji. "
         "Zgłoszenia oznaczone jako zrealizowane pozostają na liście (przekreślone) do czasu ich usunięcia.",
@@ -735,13 +743,19 @@ UI: dict[str, str] = {
     # --- sample table & plate ------------------------------------------------------------------
     "Set “{label}” for the {n} row to:|Set “{label}” for all {n} rows to:":
         "Nowa wartość w kolumnie „{label}” (wiersze: {n}):|Nowa wartość w kolumnie „{label}” (wiersze: {n}):|Nowa wartość w kolumnie „{label}” (wiersze: {n}):",
-    "Not one of the options": "Ta wartość nie jest dostępną opcją",
     "Reading files…": "Wczytywanie plików…",
     "{n} cell selected|{n} cells selected": "zaznaczono {n} komórkę|zaznaczono {n} komórki|zaznaczono {n} komórek",
     "type or paste to change them all · Esc to cancel": "wpisz lub wklej wartość, aby zmienić wszystkie · Esc — anuluj",
-    "edit any cell; drag down a column (or shift-click) to change several at once; click a column title to set it for every row.":
-        "każdą komórkę można edytować; aby zmienić kilka naraz, przeciągnij w dół kolumny (lub kliknij z klawiszem Shift); "
+    "edit any cell; tick rows (or drag down a column) to change several at once; click a column title to set it for every row.":
+        "każdą komórkę można edytować; aby zmienić kilka naraz, zaznacz wiersze (lub przeciągnij w dół kolumny); "
         "kliknięcie nagłówka kolumny ustawia wartość we wszystkich wierszach.",
+    "{n} row selected|{n} rows selected": "zaznaczono {n} wiersz|zaznaczono {n} wiersze|zaznaczono {n} wierszy",
+    "change a cell in one of them, or click a column title, to change them all":
+        "zmień komórkę w jednym z nich lub kliknij nagłówek kolumny, aby zmienić wszystkie",
+    "Clear the selection": "Usuń zaznaczenie",
+    "Select this row": "Zaznacz ten wiersz",
+    "Set “{label}” for the {n} selected row to:|Set “{label}” for the {n} selected rows to:":
+        "Nowa wartość w kolumnie „{label}” (zaznaczone wiersze: {n}):|Nowa wartość w kolumnie „{label}” (zaznaczone wiersze: {n}):|Nowa wartość w kolumnie „{label}” (zaznaczone wiersze: {n}):",
     "Upload files — they'll be listed here to arrange.": "Prześlij pliki — pojawią się tutaj do uporządkowania.",
     "Set for all rows": "Ustaw we wszystkich wierszach",
     "Set for the {n} selected row|Set for the {n} selected rows":

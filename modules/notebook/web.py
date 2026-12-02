@@ -59,6 +59,33 @@ def register(app, ctx, _notebook) -> None:
         return FileResponse(p, filename=p.name, headers=headers)  # anything else: download only
 
 
+    @app.get("/api/notes/note.pdf")
+    async def api_note_pdf(request: Request, id: str):
+        """One note as a PDF to print, in the style of the other documents (pdf.py)."""
+        from mister_plis.toolkit import safe_filename
+
+        from .pdf import note_pdf
+
+        note = ctx.service.index.note(id)
+        if not note:
+            raise HTTPException(404, tr("Note not found — it may be in a folder that isn't shown, or was renamed."))
+        note = _shown(note)
+        info = ctx.report_info(request, note["title"])
+        info.tool = tr("Lab notebook")
+        info.params = [(tr("Folder"), note["folder"].replace("/", " / ")), (tr("File"), note["path"])]
+        info.params_caption = "NOTE"
+
+        def picture(path: str) -> bytes | None:
+            p = ctx.service.file(path)
+            try:
+                return p.read_bytes() if p else None
+            except OSError:
+                return None
+
+        pdf = await asyncio.to_thread(note_pdf, note, info, picture)
+        return ctx.pdf_response(pdf, f"{safe_filename(note['title'])}.pdf")
+
+
     @app.get("/notes/{note_id:path}", response_class=HTMLResponse)
     def notes_page(request: Request, note_id: str):
         if not ctx.service.enabled:

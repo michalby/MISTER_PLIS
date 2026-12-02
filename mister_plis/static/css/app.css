@@ -418,6 +418,9 @@ table.st th { position: sticky; top: 0; z-index: 1; background: var(--surface-2)
 table.st td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 table.st tr.dim td { opacity: .45; }
 table.st tr.is-blank td { background: var(--surface-2); }
+table.st .st-pick { width: 30px; padding-left: 10px; padding-right: 2px; }
+table.st .st-pick input { display: block; margin: 0; accent-color: var(--accent); cursor: pointer; }
+table.st tr.st-picked td { background: var(--grad-soft); }
 table.st input[type="text"], table.st input[type="number"], table.st select { width: 100%; min-width: 60px; border: 1px solid transparent; background: transparent; border-radius: 5px; padding: 4px 6px; font-size: 13px; }
 table.st input:hover, table.st select:hover { border-color: var(--line-2); }
 table.st input:focus, table.st select:focus { border-color: var(--focus); background: var(--surface); outline: none; }

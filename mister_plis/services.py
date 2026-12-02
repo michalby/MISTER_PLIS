@@ -455,6 +455,7 @@ def build() -> Services:
             registry=registry, toolsources=toolsources, modules=svc.modules, printer=svc.printer, uploads=svc.uploads,
             lab_profile=lambda: lab_profile(svc),
             tool_where=lambda: {i: "server" for i in toolsources.on_server()},
+            feedback=svc.feedback,
             print_labels=lambda body: svc.printer.print(svc.labels_from(body), svc.label_options(body))))
 
         def revoke(acct: dict) -> None:  # a reset or changed password: the account's computers sign in again (S4)

@@ -2,7 +2,7 @@
 
 The client always starts the sync, and only when it can reach the lab's server: it sends the jobs it ran (their files
 in pieces that resume after a broken connection, then the record), sends the jobs it keeps for the server to run and
-the labels it keeps for the lab's printer, takes in its person's jobs from the server, and keeps the newest
+the labels it keeps for the lab's printer and the feedback written here, takes in its person's jobs from the server, and keeps the newest
 :attr:`keep_jobs` of them. Everything that waits to be sent is listed by :meth:`SyncClient.queue`. The steps of the tool sources and
 the modules join in through :attr:`SyncClient.steps`.
 
@@ -34,6 +34,7 @@ INTERVAL = 120  # seconds between syncs while nothing asks for one sooner
 WATCHING = 15  # …while a job of this client is out on the server: its results come back soon after it finishes
 LABEL_STALE = 12 * 3600  # labels kept longer than this wait for the person ("print anyway?"): a late print surprises
 LABELS_MAX = 200  # labels prints kept at most
+FEEDBACK_MAX = 200  # feedback items waiting for the server, at most
 
 
 class Offline(Exception):
@@ -117,7 +118,8 @@ class SyncClient:
         self.packages_dir = self.dir / "tool-packages"  # …and their own packages
         self.on_tools: Callable[[], None] | None = None  # the tools changed: load them again (set by the app)
         # (phase "push"/"pull", conn, client) → None: the server's jobs this client sends, the tools, the modules
-        self.steps: list[Callable] = [self._remote_step, self._labels_step, self._tools_step, self._modules_step]
+        self.steps: list[Callable] = [self._remote_step, self._labels_step, self._feedback_step, self._tools_step,
+                                      self._modules_step]
         self.modules = None  # the app's modules (Module.sync: their data on this client)
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
@@ -137,7 +139,7 @@ class SyncClient:
                          ("pinned", []), ("keep_jobs", 100), ("keep_gb", 20), ("cursor", None), ("last_sync", None),
                          ("last_ok", None), ("last_error", ""), ("offline_why", ""), ("tool_where", {}), ("tool_server_ok", {}),
                          ("tool_versions", {}), ("tool_requirements", {}), ("tool_order", []), ("tool_bundled", []),
-                         ("remote", {}), ("modules", {}), ("labels", []), ("lab", {}), ("held", {}), ("update_needed", "")):
+                         ("remote", {}), ("modules", {}), ("labels", []), ("feedback", []), ("lab", {}), ("held", {}), ("update_needed", "")):
                 d.setdefault(k, v)
             return d
 
@@ -939,12 +941,65 @@ class SyncClient:
         else:
             raise ToolError("Choose print or remove.")
 
+    # ---- feedback for the lab's Feedback list: sent with the sync ----
+    def send_feedback(self, kind: str, text: str, user: str = "", page: str = "", where: str = "") -> bool:
+        """Feedback written on this computer goes onto the lab's server's Feedback list: at once when the server can be
+        reached, else with the next sync. Returns whether it was sent now."""
+        from ..feedback import make_item
+
+        if not self.paired:
+            raise ToolError("Feedback goes to the lab's server: connect this computer to it first.")
+        item = make_item(kind, text, user, page, where)
+        item["device"] = self.device_name
+        with self.state_lock:
+            st = self.state()
+            if len(st["feedback"]) >= FEEDBACK_MAX:
+                raise ToolError("Too much feedback waits for the lab's server already: sync first.")
+            st["feedback"].append(item)
+            self.save(st)
+        try:
+            c, _ = self._open()
+        except (Offline, ToolError):
+            return False
+        try:
+            return self._send_feedback(c, item)
+        except Offline:
+            return False
+        finally:
+            _close(c)
+
+    def _send_feedback(self, c, item: dict) -> bool:
+        try:
+            self._call(c, "POST", "/feedback", json=item)
+        except ToolError as e:  # a server too old to take it, or it refused: it waits, the reason shown in the queue
+            self._feedback_set(item["id"], error=str(e))
+            return False
+        with self.state_lock:
+            st = self.state()
+            st["feedback"] = [i for i in st["feedback"] if i.get("id") != item["id"]]
+            self.save(st)
+        return True
+
+    def _feedback_set(self, fid: str, **changes) -> None:
+        with self.state_lock:
+            st = self.state()
+            for i in st["feedback"]:
+                if i.get("id") == fid:
+                    i.update(changes)
+            self.save(st)
+
+    def _feedback_step(self, phase: str, c, _client) -> None:
+        if phase != "push":
+            return
+        for item in list(self.state()["feedback"]):
+            self._send_feedback(c, {k: v for k, v in item.items() if k != "error"})
+
     # ---- what waits to be sent ----
     def queue(self) -> list[dict]:
         """Everything on this client that waits for the lab's server, oldest first: ``run`` (a job kept for the server
         to run; ``state`` ``waiting`` until sent, then ``on_server``), ``sync`` (a finished job not yet received),
         ``label`` (labels for the lab's printer: ``waiting``, ``held`` when older than :data:`LABEL_STALE`, or
-        ``failed``), ``change`` (a module's change, e.g. a reagent edit)."""
+        ``failed``), ``feedback`` (for the lab's Feedback list), ``change`` (a module's change, e.g. a reagent edit)."""
         st = self.state()
         out: list[dict] = []
         for j in self.waiting():
@@ -957,6 +1012,9 @@ class SyncClient:
             out.append({"kind": "label", "id": i.get("id", ""), "title": i.get("title", ""), "count": i.get("count", 0),
                         "at": i.get("at", 0), "message": i.get("error", ""),
                         "state": "failed" if i.get("error") else "held" if i.get("held") else "waiting"})
+        for i in st["feedback"]:
+            out.append({"kind": "feedback", "id": i.get("id", ""), "title": " ".join(str(i.get("text") or "").split())[:120],
+                        "at": i.get("created", 0), "state": "waiting", "message": i.get("error", "")})
         for mid, spec, service in self.modules.sync_specs() if self.modules is not None else []:
             if spec.queue_items is not None:
                 items = spec.queue_items(service) or []

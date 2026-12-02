@@ -259,7 +259,7 @@ notes/
 
 | File | Written by | Content |
 |---|---|---|
-| `feedback.json` | `feedback.py` | list of `{id (12 hex), kind: bug\|inconvenience\|idea, text, user, page, where, created, status: new\|done}` (at most 5,000); from 0.15.0 also `account` (the sender's account id, §18) |
+| `feedback.json` | `feedback.py` | list of `{id (12 hex), kind: bug\|inconvenience\|idea, text, user, page, where, created, status: new\|done}` (at most 5,000); from 0.15.0 also `account` (the sender's account id, §18); from 0.38.0 `device` (written on that client, sent with the sync) |
 | `people.json` | `people.py` | `{"merged": {old name casefolded: kept name}, "log": [up to 500 merge records]}` |
 | `lab_settings.json` | `backup.py` | `{"backup_dir": str, "backup_after_days": 0\|1\|3\|7, "lab_name": str}`; `lab_name` from November 2026 (Settings → Server & updates; empty or missing = `lab_name` in config.toml). From the lab setup (§12) also `"language": ""\|"en"\|"pl"` (for a browser that hasn't chosen; "" = English), `"keep_days"`, `"keep_uploads_days"` (0 or missing = config.toml's `job_retention_days` / `upload_retention_days`, which win when they are set there). From November 2026 (R10) `"services": {"model": "http://…", "facility": "http://…"}` — the addresses of the computers this instance talks to; a name without an address is left out. **No longer set from 0.19.0**: still read and kept (the inventory takes `model` over once as its own `ollama_url`). Missing keys read as these defaults. From 0.12.0 also `"server_names": [str]` (other names the server answers to, lower case; `["*"]` = any; no longer set from 0.19.0 — `server_names` in config.toml instead — but still read and kept) and `"max_upload_mb": int` (0 or missing = 2048); older versions ignore both. |
 | `tool-settings/<tool id>.json` | `toolsettings.py` | from November 2026 (toolkit 1.1): `{"format": 1, "values": {name: value}, "changed_by": str, "changed_at": float}`, a tool's own settings for this server (Settings → Tools); kept when the tool is gone |
@@ -700,7 +700,8 @@ it only makes clients start over.
 
 **On the server: `<data>/sync/labels-printed.json`** (from 0.31.0) — `{"format": 1, "ids": ["<print id>", …]}`: the
 newest 2000 label prints clients sent, so a print sent again isn't printed twice. `labels` in a client's `client.json`
-(below) are the prints waiting for the server (missing in older files = none).
+(below) are the prints waiting for the server (missing in older files = none); `feedback` (from 0.38.0) the feedback
+written there, waiting to go onto the server's list (`POST /api/sync/v1/feedback`; sent again, an id is kept once).
 
 **On the server: `<data>/sync/incoming/<upload id>/`** — a file a client is sending, in pieces: `meta.json`
 (`{"id", "device", "name", "size", "sha256", "started", "done"}`) and `data`. Removed once used, or after 7 days.
@@ -726,6 +727,7 @@ each side's own business (the server's NAS backup).
  "tool_versions": {"<source>": "<commit or folder hash>"}, "tool_requirements": {…}, "modules": {"<module>": "<revision>"},
  "tool_order": ["<source>", …], "tool_bundled": ["<source>"],
  "labels": [{"id", "at", "body": {"labels": […], "options": {…}}, "count", "title", "error", "held", "confirmed"}],
+ "feedback": [{"id", "kind", "text", "user", "page", "where", "created", "status", "device", "error"}],
  "last_sync": …, "last_ok": …, "last_error": "", "offline_why": ""}
 ```
 

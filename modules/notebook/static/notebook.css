@@ -57,6 +57,9 @@ details[open] > summary.notes-folder::before { transform: rotate(45deg); margin-
 .notes-empty a { color: var(--accent); }
 
 .note-crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 0 2px; font-size: 13px; color: var(--ink-3); }
+.note-crumbs .export-btn { margin-left: auto; }
+.note-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.note-head .eyebrow { margin: 0; }
 .note-back { display: inline-flex; align-items: center; gap: 2px; padding: 4px 0; border: 0; background: none; color: var(--accent); font-size: 13px; cursor: pointer; }
 .note-title { font-size: 22px; font-weight: 750; margin: 4px 0 12px; overflow-wrap: anywhere; }
 .note-body { font-size: 14.5px; overflow-wrap: anywhere; }

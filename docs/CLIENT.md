@@ -70,7 +70,8 @@ In the client role (`mister_plis/role.py`) the routes that change the lab's sett
 its setup (`/setup`), moving a server, the sync API and the devices list don't exist (404), and a module's
 `settings_access` routes answer 404 too. The lab's profile — its name, its language (the default for a browser that
 hasn't chosen one) and the modules it has on (only those are loaded) — comes with the server's `hello` and each sync,
-and is kept in the client's sync state. Feedback isn't offered on a client (it would never reach the lab). Labels and
+and is kept in the client's sync state. Feedback written on a client goes onto the lab's server's Feedback list (at once, or with the next sync; until
+then it is in the *Lab server* page's queue); the list itself is the server's. Labels and
 modules' changes made while paired with one lab's server are held, not sent, after pairing with another: the *Lab
 server* page asks whether to send them there or remove them.
 
