@@ -121,9 +121,40 @@ mostly keep the inventory up to date ("add another two bottles of acetone"), so 
 newest run, with the note or reagent it was about, how long it took, what it was told before a second try, and its
 reasoning when thinking is on (`tidy/model_log.json`). The place to see why a note ended up unclear.
 
+## 6b. How the model is asked now (0.37.0), and a benchmark
+
+Since 0.37.0 (`modules/inventory/reader.py`) a note is read like this:
+
+1. **Its items are found without the model**: the note's words matched with every reagent's and consumable's names
+   (Polish endings ignored, rare and exact words weigh more; CAS, label and item numbers; the page it was sent from),
+   clause by clause. Items sharing a name all come along, so an ambiguous note shows as such.
+2. The model sees only those items (`R85`, `C3`), each with its slots, counts and next free slot, the columns, and
+   worked examples — not the whole inventory.
+3. It answers with **operations** (`"op": "add", "value": "2"`); the code adds, refuses a count below zero, and "two
+   more" of a count nobody filled in sets it to 2 (`tidy.ADD_TO_EMPTY`; "one less" of it is asked).
+4. The answer starts with `summary` and ends with `question`: a partly clear note makes its clear changes and asks
+   about the rest. The same change made to several items the note names alike (three SDS), or a slot picked when the
+   note names none of an item's producers, is refused and asked.
+5. Reagents and consumables in one reading; recent edits are checked for the obvious without the model first (a brand
+   typed as a place, a 2500 L bottle, a negative count, an opened date to come).
+6. A note that came through git (not made on this server or one of its computers) is never applied by itself.
+
+**Benchmark** (`scripts/bench_tidy.py <inventory repo> <work folder>`): the lab's 167 reagents with a few counts
+filled in, 14 consumables, 16 notes (Polish and English; three that must be asked about, one for the web agent, one
+about a reagent and a consumable together) and 3 edits (two wrong). MacBook M3 Pro, 18 GB, qwen3:8b:
+
+| | notes right | edits right | time |
+|---|---|---|---|
+| 0.36.0 (the whole inventory in every prompt) | 3 / 16 (the 3 by answering "unclear" to everything) | 2 / 3 | 17.5 min |
+| 0.37.0, thinking off | **16 / 16** | **3 / 3** | **2.7 min** |
+| 0.37.0, thinking on | 15 / 16 | 3 / 3 | 25 min |
+
+Thinking stays off by default: no better here, ten times slower.
+
 ## 7. Left to do
 
 - Try qwen3:32b on the Mac Studio with the same notes; compare thinking on and off.
 
 - Merging a duplicate is left to a person (the check only lists them).
-- B's answers about the consumables: the consumables are not tidied at all yet.
+- Web tasks for consumables (B looks up reagents only; a consumables note that needs the web is asked of a person).
+- Run the benchmark with qwen3:32b on the Mac Studio.
