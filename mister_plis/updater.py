@@ -173,11 +173,15 @@ def _install_requirements(steps: list) -> bool:
 
 
 def _imports_ok() -> tuple[bool, str]:
-    """Does the code on disk start? ``import mister_plis.app`` in a fresh Python, from the code folder (nothing is
-    served: the app starts its work only when uvicorn runs it)."""
+    """Does the code on disk start? ``import mister_plis.app`` in a fresh Python, from the code folder, with an empty
+    home folder of its own (so the check never touches the lab's data while the server runs; nothing is served)."""
+    import tempfile
+
     try:
-        r = subprocess.run([sys.executable, "-c", "import mister_plis.app"], cwd=ROOT, capture_output=True, text=True,
-                           timeout=300, encoding="utf-8", errors="replace")
+        with tempfile.TemporaryDirectory(prefix="mister-plis-check-") as home:
+            env = {k: v for k, v in os.environ.items() if not k.startswith("MISTER_PLIS_")}
+            r = subprocess.run([sys.executable, "-c", "import mister_plis.app"], cwd=ROOT, capture_output=True, text=True,
+                               timeout=300, encoding="utf-8", errors="replace", env={**env, "MISTER_PLIS_HOME": home})
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
     return r.returncode == 0, "\n".join((r.stdout + r.stderr).strip().splitlines()[-30:])
