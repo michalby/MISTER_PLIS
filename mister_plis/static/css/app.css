@@ -355,7 +355,7 @@ html.js .tabpanel:not(.is-active) { display: none; }
 .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
 .slider-row output { min-width: 56px; text-align: right; font-family: var(--mono); font-size: 13.5px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 6px; padding: 3px 8px; }
 
-.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; font-weight: 550; }
+.switch { position: relative; display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; font-weight: 550; }  /* relative: its hidden input stays inside a scrolling form, never below the page (it made the page taller than the sidebar) */
 .switch input { position: absolute; opacity: 0; pointer-events: none; }
 .switch .track { flex: none; width: 36px; height: 21px; border-radius: 11px; background: var(--line-2); position: relative; transition: background .15s; }
 .switch .track::after { content: ""; position: absolute; top: 2.5px; left: 2.5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
