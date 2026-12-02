@@ -13,8 +13,6 @@ The December audit's fixes (docs/AUDIT_2026-12.md). **To act on:** if Settings �
   a branch bring in their new commits too, and the server restarts to load them (Settings → Server & updates says
   which). A pinned or untrusted source still waits for a person. Computers with the MISTER PLIS app get the server's
   tools at their next sync.
-- **A test build of the server app for another branch:** `MISTER_PLIS_BRANCH=beta ./scripts/build_app.sh` (or
-  `alpha`) makes a new install start on that branch instead of `stable`; its updates follow it.
 - **The reagents' tidy-up by a local model is gone** (with its PubChem lookups and tasks for a web agent): it wasn't
   reliable enough. **Notes from the lab stay** — left on any reagent's or consumable's page, kept in the inventory
   repository and synced with GitHub, marked dealt with by a person. A lab file that still names `ollama_url` or

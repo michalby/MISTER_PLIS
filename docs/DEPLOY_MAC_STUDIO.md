@@ -60,9 +60,6 @@ bakes that lab file (a path in the repository, or an `https://` address) into th
 server applies it — tool sources, modules and their repositories, folders, printer — and skips the setup page. Without
 it, the browser opens on the setup page (step 4 below). Either way it holds no token.
 
-**A test build of another branch:** `MISTER_PLIS_BRANCH=alpha ./scripts/build_app.sh` makes a new install start on that
-branch instead of the repository's default one; its updates then follow it.
-
 It needs Apple's Command Line Tools (you have them if you use git) and, the first time, internet to
 download Python (≈ 24 MB, checked against its published checksum). It makes `dist/MISTER PLIS Server.app`
 and `dist/MISTER PLIS Server.zip` (≈ 26 MB). The app remembers this repository's GitHub address — never a

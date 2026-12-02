@@ -26,9 +26,6 @@ let testMode = env["MISTER_PLIS_HOME"] != nil
 let homeDir = env["MISTER_PLIS_HOME"].map { URL(fileURLWithPath: $0) }
     ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MISTER PLIS")
 let repoURL = env["MISTER_PLIS_REPO_URL"] ?? (info["MPRepoURL"] as? String ?? "")
-/// The branch a new install starts on (a test build: scripts/build_app.sh with MISTER_PLIS_BRANCH); empty = the
-/// repository's default branch. Updates then follow the branch the checkout is on.
-let repoBranch = env["MISTER_PLIS_BRANCH"] ?? (info["MPBranch"] as? String ?? "")
 let runtimeDir = homeDir.appendingPathComponent("python")
 let runtimePython = runtimeDir.appendingPathComponent("bin/python3")
 let runtimeMarker = runtimeDir.appendingPathComponent("BUNDLED_VERSION")
@@ -377,8 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             progress("Downloading \(repoName)…", repoURL)
             try? fm.removeItem(at: partial)
-            let branchArgs = repoBranch.isEmpty ? [] : ["--branch", repoBranch]
-            let r = run(git, keychainOnly + ["clone"] + branchArgs + [repoURL, partial.path])
+            let r = run(git, keychainOnly + ["clone", repoURL, partial.path])
             if r.code == 0 { break }
             let failure = usesToken ? describeGitFailure(r.out) : nil
             if let f = failure, !f.isToken { throw SetupError.failed(f.message) }

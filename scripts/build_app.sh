@@ -5,7 +5,6 @@
 # from this repository's GitHub remote and installs the packages. See docs/DEPLOY_MAC_STUDIO.md.
 #   ./scripts/build_app.sh
 #   MISTER_PLIS_REPO_URL=https://github.com/you/fork.git ./scripts/build_app.sh   # other repo
-#   MISTER_PLIS_BRANCH=alpha ./scripts/build_app.sh   # a test build: a new install starts on that branch and follows it
 #   MISTER_PLIS_LAB_FILE=labs/ourlab.toml ./scripts/build_app.sh   # set a new Mac up from this lab file on first launch
 #                                          # (a path in the repository, or an https:// address; docs/LAB_SETUP_PLAN.md)
 set -euo pipefail
@@ -42,8 +41,6 @@ REPO_URL="${REPO_URL:-https://github.com/michalby/mister-plis.git}"
 REPO_URL="$(printf %s "$REPO_URL" | sed -E 's#://[^/@]+@#://#')"   # never bake a token into the app
 VERSION="$(sed -nE 's/^__version__ = "(.*)"/\1/p' mister_plis/__init__.py)"
 LAB_FILE="${MISTER_PLIS_LAB_FILE:-}"
-BRANCH="${MISTER_PLIS_BRANCH:-}"
-case "$BRANCH" in ""|[A-Za-z0-9]*) ;; *) echo "MISTER_PLIS_BRANCH is not a branch name."; exit 1 ;; esac
 case "$LAB_FILE" in *://*@*) echo "MISTER_PLIS_LAB_FILE must not hold a user name or token."; exit 1 ;; esac
 xml() { printf %s "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
@@ -96,7 +93,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHumanReadableCopyright</key><string>Lab toolbox server</string>
   <key>MPRepoURL</key><string>$(xml "$REPO_URL")</string>
   <key>MPLabFile</key><string>$(xml "$LAB_FILE")</string>
-  <key>MPBranch</key><string>$(xml "$BRANCH")</string>
 </dict>
 </plist>
 PLIST
@@ -108,6 +104,5 @@ ditto -c -k --keepParent "$APP" "$ZIP"
 echo
 echo "Built: dist/MISTER PLIS Server.app  ($(du -sh "$APP" | cut -f1); zip $(du -sh "$ZIP" | cut -f1))"
 echo "  repository: $REPO_URL"
-[ -n "$BRANCH" ] && echo "  branch:     $BRANCH (a new install starts on it)"
 [ -n "$LAB_FILE" ] && echo "  lab file:   $LAB_FILE (applied when a new Mac first starts the server)"
 echo "Copy it into /Applications on the Mac Studio and open it — see docs/DEPLOY_MAC_STUDIO.md."
