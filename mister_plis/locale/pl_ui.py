@@ -9,6 +9,30 @@ verbal nouns for progress ("Zapisywanie…"), infinitives in lab protocols ("Odp
 """
 
 UI: dict[str, str] = {
+    # ---- 0.37: role, client, security
+    "This is changed on the lab's server, not on this computer.": "To zmienia się na serwerze laboratorium, nie na tym komputerze.",
+    "There is a problem with this source: an admin sees what.": "Z tym źródłem jest problem: administrator widzi jaki.",
+    "This computer has too many files on their way already: they are sent first.": "Ten komputer wysyła już zbyt wiele plików: najpierw zostaną wysłane te.",
+    "Choose your own password first: sign in on the lab's server in a browser, then connect this computer.": "Najpierw wybierz własne hasło: zaloguj się na serwerze laboratorium w przeglądarce, potem połącz ten komputer.",
+    "This request isn't what the server expects: {what}": "To żądanie nie jest tym, czego oczekuje serwer: {what}",
+    "This computer works as the account it was connected with: its name is on your results, here and on the lab's server.": "Ten komputer działa jako konto, z którym został połączony: jego nazwa jest na Twoich wynikach, tutaj i na serwerze laboratorium.",
+    "Signed in on the lab server as {name}.": "Zalogowano na serwerze laboratorium jako {name}.",
+    "Choose send or drop.": "Wybierz: wyślij lub odrzuć.",
+    "This computer is now connected to another lab's server. Labels and changes made for the one before wait here: they aren't sent to this lab by themselves.": "Ten komputer jest teraz połączony z serwerem innego laboratorium. Etykiety i zmiany zrobione dla poprzedniego czekają tutaj: nie zostaną same wysłane do tego laboratorium.",
+    "Send them to this server": "Wyślij je do tego serwera",
+    "Remove them": "Usuń je",
+    "{n} change needs your choice.|{n} changes need your choice.": "{n} zmiana czeka na Twój wybór.|{n} zmiany czekają na Twój wybór.|{n} zmian czeka na Twój wybór.",
+    "Update needed: the lab's server runs a newer MISTER PLIS. The app installs it by itself; restart the app if it doesn't.": "Potrzebna aktualizacja: serwer laboratorium ma nowszy MISTER PLIS. Aplikacja zainstaluje go sama; jeśli nie, uruchom ją ponownie.",
+    "Update needed: the lab's server runs an older MISTER PLIS. Ask its admin to update it.": "Potrzebna aktualizacja: serwer laboratorium ma starszy MISTER PLIS. Poproś jego administratora o aktualizację.",
+    "Stop syncing with this server? {n} things still wait to be sent (jobs, labels, changes): they stay on this computer and aren't sent. Your jobs here stay readable.": "Przestać synchronizować z tym serwerem? Do wysłania wciąż czeka {n} (zadania, etykiety, zmiany): zostaną na tym komputerze i nie zostaną wysłane. Twoje zadania tutaj nadal będzie można otworzyć.",
+    "Stop syncing with this server? The jobs on this computer stay, and you can still open them.": "Przestać synchronizować z tym serwerem? Zadania na tym komputerze zostaną i nadal będzie można je otworzyć.",
+    "This computer gets its tools from the lab's server at each sync. Its admin adds them there.": "Ten komputer dostaje narzędzia z serwera laboratorium przy każdej synchronizacji. Dodaje je tam administrator serwera.",
+    "On this computer the tools come from the lab's server: a tool added there reaches this computer at its next sync. How a tool is written is below, for whoever adds it on the server.": "Na tym komputerze narzędzia pochodzą z serwera laboratorium: narzędzie dodane tam trafi na ten komputer przy następnej synchronizacji. Jak napisać narzędzie, opisano poniżej — dla osoby, która doda je na serwerze.",
+    "Your jobs on this computer — open any to see and download its results. Each is sent to the lab's server, which keeps it and copies it to the lab's backup; this computer keeps your newest ones.": "Twoje zadania na tym komputerze — otwórz dowolne, aby zobaczyć i pobrać jego wyniki. Każde jest wysyłane na serwer laboratorium, który je przechowuje i kopiuje do kopii zapasowej laboratorium; ten komputer trzyma Twoje najnowsze.",
+    "The MISTER PLIS app speaks version {given} of its contract with MISTER PLIS; this MISTER PLIS speaks {have}. Update the app.": "Aplikacja MISTER PLIS używa wersji {given} umowy z MISTER PLIS; ten MISTER PLIS używa {have}. Zaktualizuj aplikację.",
+    "Fetching the tool sources after the start… The tools appear when it is done.": "Pobieranie źródeł narzędzi po uruchomieniu… Narzędzia pojawią się, gdy się skończy.",
+    "Fetching the tool sources after the start had a problem: {why}": "Pobieranie źródeł narzędzi po uruchomieniu napotkało problem: {why}",
+    # ---- end of 0.37
     "{0} · {1}": "{0} · {1}",  # headings: what was made · how much (Tool.heading); each part translated on its own
     # --- frame: sidebar, top bar -------------------------------------------------------------------
     "lab toolbox": "narzędzia laboratoryjne",

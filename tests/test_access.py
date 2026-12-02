@@ -68,11 +68,18 @@ def test_a_change_from_another_web_site_is_refused(client, monkeypatch):
                         {"Origin": "http://testserver.evil.example"}, {"Sec-Fetch-Site": "same-site"}):
             r = client.post("/api/system/restart", headers=headers)
             assert r.status_code == 403 and "another web site" in r.json()["error"], headers
+        # a browser's request without a body (what a plain HTML form sends, S2) must say it is the app's own (MP.api)
+        for headers in ({"Origin": f"http://{host}", "Sec-Fetch-Site": "same-origin"}, {"User-Agent": "Mozilla/5.0"}):
+            assert client.post("/api/system/restart", headers=headers).status_code == 403, headers
+        assert client.post("/api/system/restart", headers={"Origin": f"http://{host}"},
+                           data={"a": "1"}).status_code == 403  # a form's own kind of body
         assert not calls
-        for headers in ({}, {"Origin": f"http://{host}", "Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"},
-                        {"Origin": "https://lab.example.org", "X-Forwarded-Host": "lab.example.org"}):
+        for headers in ({}, {"Origin": f"http://{host}", "Sec-Fetch-Site": "same-origin", "X-MP": "1"},
+                        {"Sec-Fetch-Site": "none", "X-MP": "1"},
+                        {"Origin": "https://lab.example.org", "X-Forwarded-Host": "lab.example.org", "X-MP": "1"}):
             assert client.post("/api/system/restart", headers=headers).status_code == 200, headers
-        assert len(calls) == 4
+        assert client.post("/api/system/restart", headers={"Origin": f"http://{host}"}, json={}).status_code == 200
+        assert len(calls) == 5
     finally:
         updater.schedule_restart = real
     assert client.get("/api/version", headers={"Origin": "https://evil.example"}).status_code == 200  # reading is fine

@@ -20,8 +20,13 @@
 {% if not categories %}
 <div class="alert" id="no-tools">
   <strong>{{ _("No tools yet.") }}</strong>
+  {% if client_role %}
+  {{ _("This computer gets its tools from the lab's server at each sync. Its admin adds them there.") }}
+  <a href="/sync" class="link">{{ _("Lab server") }}</a>
+  {% else %}
   {{ _("Tools come from tool sources: git repositories of tools. Add or switch one on Settings → Tools, then restart.") }}
   <a href="/settings#tools" class="link">{{ _("Settings") }} → {{ _("Tools") }}</a>
+  {% endif %}
 </div>
 {% endif %}
 

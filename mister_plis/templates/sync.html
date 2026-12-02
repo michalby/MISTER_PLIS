@@ -23,6 +23,14 @@
     <p id="sync-line" class="sync-line"></p>
     <p id="sync-error" class="sync-error" hidden></p>
     <p id="sync-offline" class="sync-offline" hidden></p>
+    <p id="sync-update" class="sync-error" hidden></p>
+    <div id="sync-held" class="alert alert-warning" hidden>
+      <span>{{ _("This computer is now connected to another lab's server. Labels and changes made for the one before wait here: they aren't sent to this lab by themselves.") }}</span>
+      <div class="sync-actions">
+        <button type="button" class="btn btn-small" id="held-send">{{ _("Send them to this server") }}</button>
+        <button type="button" class="btn btn-small btn-ghost" id="held-drop">{{ _("Remove them") }}</button>
+      </div>
+    </div>
     <div class="sync-actions">
       <button type="button" class="btn" id="sync-now">{{ _("Sync now") }}</button>
       <button type="button" class="btn btn-ghost" id="sync-unpair" hidden>{{ _("Stop syncing") }}</button>

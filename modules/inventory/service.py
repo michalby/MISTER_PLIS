@@ -836,6 +836,8 @@ class Inventory:
             self._no_merge()
             self.ensure()
             _write_json(self._info_dir() / f"{iid}.json", item)
+            if not self.on_client:
+                self._made_here_add(iid)
             if self.on_client:
                 from .sync import record
 
@@ -845,6 +847,25 @@ class Inventory:
             self.commit(f"Info from the lab{about}: {_line(text, 60)}", user,
                         [f"Info: {iid}"] + ([f"{cat.TRAILER}: {rid}"] if rid else []) + ["Action: info"])
         return item
+
+    # Notes this server made (here, or from a client's operation) — outside the repository, which anyone with push
+    # access can write to: a note that arrived through git is never applied by the tidy-up on its own (AUDIT S6)
+    def _made_here_file(self) -> Path:
+        return self.main.root / "notes-made-here.json"
+
+    def _made_here_add(self, iid: str) -> None:
+        f = self._made_here_file()
+        ids = _read_json(f)
+        ids = [i for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+        _write_json(f, (ids + [iid])[-20000:])
+
+    def made_here(self, note) -> bool:
+        """Whether a note (its id, or the dict ``infos()`` gives) was made on this server — sent from its pages or a
+        client's sync — rather than arriving through git (someone's push, another tool writing ``info/``). The
+        tidy-up applies changes from these notes only; the others wait for a person."""
+        iid = note.get("id") if isinstance(note, dict) else note
+        ids = _read_json(self._made_here_file())
+        return isinstance(ids, list) and str(iid or "") in ids
 
     def set_info(self, iid: str, status: str, user: str = "") -> dict:
         self._server_only()

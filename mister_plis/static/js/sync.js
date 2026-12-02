@@ -12,7 +12,8 @@
     if (st.to_send) parts.push(MP.tn(st.to_send, "{n} job to send.", "{n} jobs to send."));
     if (st.waiting) parts.push(MP.tn(st.waiting, "{n} job waiting for the server.", "{n} jobs waiting for the server."));
     if (st.labels) parts.push(MP.tn(st.labels, "{n} labels print waiting.", "{n} labels prints waiting."));
-    if (!st.to_send && !st.waiting && !st.labels) parts.push(MP.t("Everything is sent."));
+    if (st.conflicts) parts.push(MP.tn(st.conflicts, "{n} change needs your choice.", "{n} changes need your choice."));
+    if (!st.to_send && !st.waiting && !st.labels && !st.queued && !st.conflicts) parts.push(MP.t("Everything is sent."));
     return parts.join(" ");
   }
 
@@ -26,6 +27,11 @@
     away.replaceChildren(...(st.offline ? [
       MP.t("Not connected to the lab's server right now. That's fine: everything keeps working on this computer, and what waits here is sent at the next sync."),
       " ", MP.el("span", { class: "muted" }, MP.t("(Details: {why})", { why: st.offline_why }))] : []));
+    const upd = $("#sync-update");  // the two sync in other ways: one of them must be updated first
+    upd.hidden = !st.update_needed;
+    upd.textContent = st.update_needed === "app" ? MP.t("Update needed: the lab's server runs a newer MISTER PLIS. The app installs it by itself; restart the app if it doesn't.")
+      : st.update_needed === "server" ? MP.t("Update needed: the lab's server runs an older MISTER PLIS. Ask its admin to update it.") : "";
+    $("#sync-held").hidden = !(st.held && st.held.from);
     $("#sync-when").textContent = st.last_ok ? MP.t("Last reached {when}", { when: MP.ago(st.last_ok) }) : "";
     $("#sync-pair").hidden = st.paired;
     // signed out by the server (removed, or the lab now has accounts): why, and its address ready for signing in
@@ -153,9 +159,21 @@
   });
 
   $("#sync-unpair").addEventListener("click", async () => {
-    if (!confirm(MP.t("Stop syncing with this server? The jobs on this computer stay."))) return;
+    let st = {};
+    try { st = await api("/api/client/status"); } catch (_) { /* asked anyway */ }
+    const waits = (st.to_send || 0) + (st.queued || 0);
+    const ask = waits
+      ? MP.t("Stop syncing with this server? {n} things still wait to be sent (jobs, labels, changes): they stay on this computer and aren't sent. Your jobs here stay readable.", { n: waits })
+      : MP.t("Stop syncing with this server? The jobs on this computer stay, and you can still open them.");
+    if (!confirm(ask)) return;
     show(await api("/api/client/unpair", { json: {} }));
   });
+
+  for (const [id, action] of [["#held-send", "send"], ["#held-drop", "drop"]]) {
+    $(id).addEventListener("click", async () => {
+      try { show(await api("/api/client/held", { json: { action } })); listQueue(); } catch (e) { MP.toast(e.message, 4000); }
+    });
+  }
 
   // the lab servers this computer finds on its network (Bonjour, mister_plis/discovery.py): one click fills the address
   let looking = false;

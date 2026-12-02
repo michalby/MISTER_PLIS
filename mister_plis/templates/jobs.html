@@ -5,7 +5,7 @@
 {% block content %}
 <header class="page-head">
   <h1>{{ _("Jobs & results") }}</h1>
-  <p class="lede">{{ _("Everything anyone in the lab has run — open any job to see and download its results. Files are named with the date, the name of whoever ran it and their keyword. Results are kept for a while, then cleaned up automatically (and copied to the backup folder, if one is set in Settings → Jobs & backup).") }}
+  <p class="lede">{% if client_role %}{{ _("Your jobs on this computer — open any to see and download its results. Each is sent to the lab's server, which keeps it and copies it to the lab's backup; this computer keeps your newest ones.") }}{% else %}{{ _("Everything anyone in the lab has run — open any job to see and download its results. Files are named with the date, the name of whoever ran it and their keyword. Results are kept for a while, then cleaned up automatically (and copied to the backup folder, if one is set in Settings → Jobs & backup).") }}{% endif %}
     {% for p in module_panels("jobs_lede") %}{% include p %}{% endfor %}</p>
 </header>
 <div class="toolbar job-toolbar">
@@ -17,9 +17,9 @@
   <button type="button" class="btn btn-small filters-btn" id="job-filters-btn" aria-expanded="false" aria-controls="job-filters">
     {{ icon("settings", 15) }}<span>{{ _("Filters") }}</span><span class="filters-n" id="job-filters-n" hidden></span>
   </button>
-  <button type="button" class="btn btn-small" id="job-import-btn" aria-expanded="false" aria-controls="job-import">
+  {% if can("backups") %}<button type="button" class="btn btn-small" id="job-import-btn" aria-expanded="false" aria-controls="job-import">
     {{ icon("download", 15) }}<span>{{ _("Import from backup") }}</span>
-  </button>
+  </button>{% endif %}
   <div class="seg" id="job-filter">
     <button class="active" data-filter="all">{{ _("All") }}</button>
     <button data-filter="active">{{ _("Running") }}</button>

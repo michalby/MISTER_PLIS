@@ -102,7 +102,21 @@ def where(request: Request) -> str:
 
 def settings_access(request: Request) -> Person:
     """For a route that changes the lab's settings (or shows what only admins see): 403 for anyone else. A change is
-    written to the activity log."""
+    written to the activity log. The lab's settings are its server's: on a client the route doesn't exist (404), unless
+    it is one of the client's own settings (:func:`client_settings_access`)."""
+    from . import role
+
+    if role.is_client():
+        raise HTTPException(404, tr("This is changed on the lab's server, not on this computer."))
+    return _admin(request)
+
+
+def client_settings_access(request: Request) -> Person:
+    """The ``client_ok`` mark: a setting a client keeps for itself (Settings → You, Exports), so it exists there too."""
+    return _admin(request)
+
+
+def _admin(request: Request) -> Person:
     person = current(request)
     if person.role != "admin":
         raise HTTPException(403, tr("Only someone who may change the lab's settings can do this."))
@@ -149,6 +163,8 @@ def public_access(request: Request) -> None:
 
 
 settings_access.access = "settings"  # how tests/test_access.py recognises the marks
+client_settings_access.access = "settings"
+client_settings_access.client_ok = True
 work_access.access = "work"
 public_access.access = "public"
 sync_access.access = "sync"

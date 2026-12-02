@@ -487,7 +487,7 @@
       const f = byKey[S.sort];
       const data = { ids: sorted(items.filter((r) => matches(r))).map((r) => r.id), columns: cols.map((c) => c.key), filters: describe(),
         sort: S.sort === "restock" ? MP.t("Order") : f ? (f.key === config.key ? W().keyName : label(f)) : "", desc: S.desc };
-      const form = el("form", { method: "post", action: `${API}/list.${fmt}`, target: fmt === "pdf" ? "_blank" : null, hidden: true },
+      const form = el("form", { method: "post", action: `${API}/list.${fmt}`, target: fmt === "pdf" ? "_blank" : null, enctype: "multipart/form-data", hidden: true },
         el("input", { type: "hidden", name: "data", value: JSON.stringify(data) }));
       document.body.append(form);
       form.submit();

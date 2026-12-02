@@ -226,11 +226,11 @@ def test_the_journal_starts_over_when_asked_for_what_it_forgot(tmp_path):
     assert again.seq == 5 and json.loads(again.file.read_text().splitlines()[0])["seq"] == 1
 
 
-def test_the_computers_own_routes(computer, server, client, monkeypatch):
-    """/api/client/* on a computer (role = "client"): its status, connecting, syncing, what it keeps; refused on a server."""
+def test_the_computers_own_routes(computer, server, client, client_app):
+    """/api/client/* on a computer (role = "client"): its status, connecting, syncing, what it keeps; none on a server."""
     assert client.get("/api/client/status").json() == {"role": "server"}
-    assert client.post("/api/client/sync", json={}).status_code == 409
-    monkeypatch.setattr(server, "sync_client", computer)
+    assert client.post("/api/client/sync", json={}).status_code == 404
+    client = client_app(computer)
     assert client.get("/api/client/status").json()["paired"] is False
     r = client.post("/api/client/pair", json={"address": "nowhere:1", "name": "Ola", "device": "Ola's MacBook"})
     assert r.status_code == 422 and "can't be reached" in r.json()["error"]
@@ -243,6 +243,8 @@ def test_the_computers_own_routes(computer, server, client, monkeypatch):
     assert client.post("/api/client/settings", json={"keep_jobs": 50, "keep_gb": 5}).json()["keep_jobs"] == 50
     assert client.post("/api/client/pin", json={"id": "x", "pinned": True}).json() == {"pinned": True}
     assert client.get("/sync").status_code == 200
+    st = client.get("/api/client/status").json()
+    assert st["conflicts"] == 0 and st["queued"] == 0 and not st["offline"] and not st["held"]
     assert client.post("/api/client/unpair", json={}).json()["paired"] is False
 
 
@@ -350,7 +352,7 @@ def test_the_labs_own_tool_stands_in_for_the_bundled_one_on_a_computer_too(compu
     assert not reg.broken and reg.tools and {t.source for t in reg.tools.values()} == {"lab"}
 
 
-def test_a_computer_follows_its_servers_version_and_settings(client, computer, server, monkeypatch):
+def test_a_computer_follows_its_servers_version_and_settings(client, computer, server, monkeypatch, client_app):
     """The client app installs the commit the lab's server runs (/api/client/status: server_commit), and Settings on a
     computer holds only its own settings: the lab's are changed on the server, and reach the computer at each sync."""
     from mister_plis import __version__, updater
@@ -362,13 +364,20 @@ def test_a_computer_follows_its_servers_version_and_settings(client, computer, s
     monkeypatch.setitem(updater.RUNNING, "commit", "b" * 40)  # the server was updated
     assert computer.sync_once()["ok"] and computer.status()["server_commit"] == "b" * 40
 
-    monkeypatch.setattr(server, "sync_client", computer)
-    monkeypatch.setitem(server.templates.env.globals, "client_role", True)
-    page = client.get("/settings").text
+    # the lab's profile comes with the server's hello: its name (sidebar, PDFs), language, the modules it has on
+    monkeypatch.setattr(server.backups, "lab_name", lambda: "Smith Lab")
+    assert computer.sync_once()["ok"]
+    lab = computer.lab_profile()
+    assert lab["lab_name"] == "Smith Lab" and sorted(lab["modules_on"]) == sorted(server.modules.loaded)
+
+    here = client_app(computer)
+    page = here.get("/settings").text
     assert 'id="tab-you"' in page and 'id="tab-exports"' in page
     for lab_wide in ("tools", "jobs", "people", "server"):
         assert f'id="tab-{lab_wide}"' not in page
     assert 'id="printer-panel"' not in page and 'href="http://testserver/settings"' in page
+    assert 'id="pref-name"' not in page and "Signed in on the lab server as" in page  # the paired name, not editable
+    assert "Smith Lab" in here.get("/jobs").text
 
 
 def test_a_client_stops_when_its_app_is_gone(monkeypatch):
@@ -420,10 +429,10 @@ def test_a_module_whose_revision_names_polish_folders_reaches_the_computer(compu
     assert computer.state()["server"]["version"]  # what the server runs is known (the app follows it)
 
 
-def test_a_computer_shows_only_the_sign_in_until_it_is_paired(computer, server, client, monkeypatch):
+def test_a_computer_shows_only_the_sign_in_until_it_is_paired(computer, server, client_app):
     """The first run of the app: every page leads to the Lab server page, which asks only to sign in; once paired, the
-    pages are there (and stay, offline too)."""
-    monkeypatch.setattr(server, "sync_client", computer)
+    pages are there (and stay, offline too). After *Stop syncing*, its jobs stay readable, but nothing new runs."""
+    client = client_app(computer)
     for page in ("/", "/jobs", "/settings"):
         r = client.get(page, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/sync", page
@@ -437,6 +446,9 @@ def test_a_computer_shows_only_the_sign_in_until_it_is_paired(computer, server, 
     assert client.get("/", follow_redirects=False).status_code == 200 and client.get("/api/jobs").status_code == 200
     assert 'id="sync-status" hidden' not in client.get("/sync").text and "data-pairing" not in client.get("/sync").text
     computer.unpair()
+    assert client.get("/", follow_redirects=False).status_code == 200 and client.get("/api/jobs").status_code == 200
+    assert client.get("/settings", follow_redirects=False).status_code == 303
+    assert client.post("/api/tools/toy-calc/run", json={"params": {}}).status_code == 409
 
 
 def test_a_computer_cant_pair_before_the_server_is_set_up(computer, server, client, monkeypatch):
@@ -502,7 +514,7 @@ def test_labels_wait_in_the_queue_while_the_server_cant_be_reached(computer, ser
     assert computer.queue() == [] and len(printed) == 3
 
 
-def test_a_label_the_server_cant_print_waits_for_the_person(computer, server, client, monkeypatch):
+def test_a_label_the_server_cant_print_waits_for_the_person(computer, server, client, monkeypatch, client_app):
     from mister_plis.errors import ToolError
 
     def broken(body):
@@ -516,12 +528,13 @@ def test_a_label_the_server_cant_print_waits_for_the_person(computer, server, cl
     assert item["state"] == "failed" and "printer" in item["message"]
     computer.sync_once()  # not tried again by itself
     assert computer.queue()[0]["state"] == "failed"
-    monkeypatch.setattr(server, "sync_client", computer)
-    r = client.post("/api/client/queue/label", json={"id": "e1", "action": "remove"})
+    st = computer.status()
+    assert st["conflicts"] == 1  # a refused print waits for the person: counted for the app's tray
+    r = client_app(computer).post("/api/client/queue/label", json={"id": "e1", "action": "remove"})
     assert r.status_code == 200 and r.json()["items"] == []
 
 
-def test_the_queue_lists_jobs_to_run_and_to_send(computer, server, client, monkeypatch):
+def test_the_queue_lists_jobs_to_run_and_to_send(computer, server, client_app):
     """/api/client/queue: what waits for the server, oldest first — a job to send, a job kept for the server to run."""
     from mister_plis.registry import registry
 
@@ -532,7 +545,7 @@ def test_the_queue_lists_jobs_to_run_and_to_send(computer, server, client, monke
     rows = tool.suggesters["samples"]([up], {})
     waiting = computer.jobs.submit(tool, {"files": [up.id], "samples": rows}, prefs={"name": "Ola"}, keyword="later",
                                    start=False)
-    monkeypatch.setattr(server, "sync_client", computer)
+    client = client_app(computer)
     items = client.get("/api/client/queue").json()["items"]
     kinds = {(i["kind"], i["id"], i["state"]) for i in items}
     assert kinds == {("sync", done.id, "waiting"), ("run", waiting.id, "waiting")}
@@ -555,3 +568,109 @@ def test_a_computer_paired_before_the_lab_had_accounts_must_sign_in(computer, se
     computer.pair("testserver", "Mo Member", "member-password", "Ola's MacBook", "macOS")
     assert computer.sync_once()["ok"] and computer.status()["person"] == "Mo Member"
     computer.unpair()
+
+
+def test_a_computer_paired_with_another_lab_holds_what_it_made_for_the_first(computer, server, monkeypatch):
+    """Labels queued for one lab's server aren't printed by another one the computer is paired with next: they wait
+    until the person sends them (or removes them)."""
+    printed: list[dict] = []
+    monkeypatch.setattr(server.sync_svc, "print_labels", lambda body: printed.append(body) or "Printed 1 label.")
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    computer.queue_labels({"labels": [{"name": "Tris"}], "id": "t1"})
+    computer.update(server={**computer.state()["server"], "instance_id": "the-other-lab"})  # as if paired elsewhere
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    st = computer.status()
+    assert st["held"]["from"] == "the-other-lab" and st["held"]["labels"] == 1
+    assert computer.sync_once()["ok"] and printed == []  # not sent to this lab by itself
+    computer.release_held("send")
+    assert computer.sync_once()["ok"] and len(printed) == 1 and not computer.status()["held"]
+
+
+def test_a_server_that_syncs_another_way_is_still_followed(computer, server, monkeypatch):
+    """Another SYNC_API: the sync stops, but the version the server runs is known first (the client app installs it),
+    and the status says which side needs the update."""
+    from mister_plis import updater
+    from mister_plis.sync import client as sync_client
+
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    monkeypatch.setitem(updater.RUNNING, "commit", "c" * 40)
+    monkeypatch.setattr(sync_client, "SYNC_API", sync_client.SYNC_API - 1)  # this computer is the older one
+    r = computer.sync_once()
+    st = computer.status()
+    assert not r["ok"] and st["update_needed"] == "app" and st["server_commit"] == "c" * 40
+    monkeypatch.setattr(sync_client, "SYNC_API", sync_client.SYNC_API + 1)
+    assert computer.sync_once()["ok"] and computer.status()["update_needed"] == ""
+
+
+def test_a_forged_job_is_made_safe_before_anyone_sees_it(computer, server, client):
+    """S1, S3, S9: a computer's job record may carry anything; the server keeps what its results are and makes again
+    what they show — no raw HTML, Markdown drawn again from its text, file links only to the job's own files, no
+    date to come, no colleague's upload — and another person's device can't read it."""
+    import time as _time
+
+    from mister_plis.jobstore import write_json
+
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    job = run_on(computer.jobs)
+    colleague = server.uploads.save("theirs.csv", io.BytesIO(b"a,b\n1,2\n"))
+    rec = computer.jobs.store.read(job.id)
+    kept = len(rec["outputs"])
+    rec["outputs"] += [{"kind": "html", "html": "<form action='https://evil.example'><input name=password></form>"},
+                       {"kind": "alert", "level": "bogus", "html": "<b>sneaky</b>", "md": "<script>alert(1)</script> hi"},
+                       {"kind": "image", "url": "https://evil.example/x.png", "name": "x.png"},
+                       {"kind": "file", "url": f"/api/jobs/{job.id}/files/../../secrets/x", "name": "x"}]
+    rec["created"] = rec["finished"] = _time.time() + 10**7  # on top of every list for months
+    rec["inputs"] = {**rec.get("inputs", {}), "stolen": [{"id": colleague.id, "name": "theirs.csv", "kept": True,
+                                                         "path": "inputs/stolen/theirs.csv"}]}
+    write_json(job.workdir / "job.json", rec)
+    assert computer.sync_once()["ok"]
+    there = server.jobs.store.read(job.id)
+    shown = there["outputs"][kept:]
+    assert [o["kind"] for o in shown] == ["text", "alert"]  # the raw HTML as text; the links elsewhere gone
+    assert "<form" not in json.dumps(shown) and "&lt;script&gt;" in shown[1]["html"] and shown[1]["level"] == "info"
+    assert there["created"] <= _time.time() and there["finished"] <= _time.time()
+    assert "stolen" not in there["inputs"] or not there["inputs"]["stolen"]
+    # another person's computer can't read it (nor its files)
+    other = TestClient(server.app)
+    token = other.post("/api/sync/v1/pair", json={"name": "Bob", "device": "Bob's PC"}).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert other.get(f"/api/sync/v1/jobs/{job.id}", headers=headers).status_code == 404
+    rel = next(o["url"] for o in there["outputs"] if o.get("url")).split("/files/", 1)[1]
+    assert other.get(f"/api/sync/v1/jobs/{job.id}/files/{rel}", headers=headers).status_code == 404
+    assert TestClient(server.app).get(f"/api/sync/v1/jobs/{job.id}",
+                                      headers={"Authorization": f"Bearer {computer._token()}"}).status_code == 200
+
+
+def test_a_computer_may_have_only_so_many_uploads_open(computer, server):
+    """S11: unfinished uploads per device are capped (count and size); a piece goes to disk as it arrives."""
+    computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
+    c = TestClient(server.app)
+    c.headers["Authorization"] = f"Bearer {computer._token()}"
+    started = [c.post("/api/sync/v1/uploads", json={"name": f"f{i}", "size": 10, "sha256": "0" * 64}) for i in range(6)]
+    assert [r.status_code for r in started] == [200] * 5 + [429]
+    uid = started[0].json()["id"]
+    assert c.put(f"/api/sync/v1/uploads/{uid}", params={"offset": 0}, content=b"x" * 11).status_code == 422  # more than said
+    r = c.put(f"/api/sync/v1/uploads/{uid}", params={"offset": 0}, content=b"x" * 4)
+    assert r.status_code == 200 and r.json()["offset"] == 4
+    assert c.put(f"/api/sync/v1/uploads/{uid}", params={"offset": 2}, content=b"y").status_code == 409  # not where it is
+
+
+def test_a_new_password_ends_the_accounts_computers(computer, server, accounts_on):
+    """S4: a password reset (or changed) removes the account's paired computers; a temporary password can't pair; a
+    computer unused for half a year is forgotten."""
+    from mister_plis.sync import devices as devices_mod
+
+    computer.pair("http://testserver", "Mo Member", "member-password", "Mo's computer")
+    admin = accounts_on("Ada Admin")
+    r = admin.post("/api/accounts/reset", json={"name": "Mo Member"})
+    assert r.status_code == 200
+    assert computer.sync_once().get("signed_out")
+    with pytest.raises(Exception, match="Choose your own password first"):
+        computer.pair("http://testserver", "Mo Member", r.json()["password"], "Mo's computer")
+    token, dev = server.sync_svc.devices.add("Old PC", "Ada Admin", "", "member")
+    items = server.sync_svc.devices._all()
+    for d in items:
+        if d["id"] == dev["id"]:
+            d["added"] = d["last_seen"] = time.time() - (devices_mod.UNUSED_DAYS + 1) * 86400
+    server.sync_svc.devices._save(items)
+    assert server.sync_svc.devices.lookup(token) is None and dev["id"] not in {d["id"] for d in server.sync_svc.devices.list()}

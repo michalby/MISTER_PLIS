@@ -285,7 +285,9 @@ def test_a_new_server_changes_nothing_without_its_setup_code(client, new_server)
         client.cookies.delete(setupcode.COOKIE)
 
 
-def test_on_the_servers_own_computer_no_code_is_needed(new_server):
+def test_on_the_servers_own_computer_no_code_is_needed(new_server, monkeypatch):
+    """…only when nothing else can reach it: listening on 127.0.0.1, or the Mac app's server (S13). Listening on the
+    network, a reverse proxy on the same computer makes every request look local: the code is asked then."""
     from types import SimpleNamespace
 
     from mister_plis import setupcode
@@ -293,9 +295,14 @@ def test_on_the_servers_own_computer_no_code_is_needed(new_server):
     def req(host, headers=None):
         return SimpleNamespace(client=SimpleNamespace(host=host), headers=headers or {}, cookies={})
 
+    monkeypatch.setenv("MISTER_PLIS_LISTEN_HOST", "127.0.0.1")
     assert not setupcode.needed(req("127.0.0.1")) and not setupcode.needed(req("::1"))
     assert setupcode.needed(req("192.168.1.30"))
     assert setupcode.needed(req("127.0.0.1", {"x-forwarded-for": "203.0.113.9"}))  # a proxy on the server passes it on
+    monkeypatch.setenv("MISTER_PLIS_LISTEN_HOST", "0.0.0.0")
+    assert setupcode.needed(req("127.0.0.1"))
+    monkeypatch.setenv("MISTER_PLIS_INSTALL", "mac-app")
+    assert not setupcode.needed(req("127.0.0.1"))
 
 
 def test_once_set_up_changes_need_no_code_but_the_first_account_does(client, new_server):
@@ -356,3 +363,22 @@ def test_no_template_has_an_inline_script_or_handler():
                 bad.append(f"{t.relative_to(root)}: <script{m.group(1)}>")
         bad += [f"{t.relative_to(root)}: {m.group(0)}" for m in re.finditer(r"\son[a-z]+\s*=\s*[\"']", text)]
     assert not bad, bad
+
+
+def test_only_the_jobs_folders_are_made_group_writable(tmp_path):
+    """S7: with job_user, the job's own folder and the tools' data are shared with its group — not the server's state
+    (no umask for the whole server)."""
+    import os
+    import stat
+
+    from mister_plis.services import group_writable
+
+    job = tmp_path / "jobs" / "j1"
+    (job / "out").mkdir(parents=True)
+    (job / "out" / "x.csv").write_text("x", encoding="utf-8")
+    secret = tmp_path / "secrets"
+    secret.mkdir()
+    os.chmod(secret, 0o700)
+    group_writable(job)
+    assert all(p.stat().st_mode & stat.S_IWGRP for p in (job, job / "out", job / "out" / "x.csv"))
+    assert not secret.stat().st_mode & stat.S_IWGRP

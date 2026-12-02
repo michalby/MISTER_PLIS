@@ -21,18 +21,18 @@ def test_only_a_server_that_is_what_it_announced_is_offered():
                     "host": "labmac.local", "set_up": True}]
 
 
-def test_a_client_lists_the_servers_it_finds(client, monkeypatch):
+def test_a_client_lists_the_servers_it_finds(client, monkeypatch, client_app):
     import httpx
 
-    from mister_plis import app as app_module, discovery, labsetup
+    from mister_plis import discovery, labsetup
 
-    assert client.get("/api/client/discover").status_code == 409  # a server finds no servers
+    assert client.get("/api/client/discover").status_code == 404  # a server finds no servers
     me = labsetup.read_state().get("instance", {}).get("id", "")
-    monkeypatch.setattr(app_module, "sync_client", SimpleNamespace(state=lambda: {"person": {}}))
+    here = client_app(SimpleNamespace(state=lambda: {"person": {}}, paired=True))
     monkeypatch.setattr(discovery, "browse", lambda seconds=2.5: [
         {"host": "labmac.local", "addresses": ["http://testserver"], "id": me}])
     monkeypatch.setattr(httpx, "get", lambda url, **kw: client.get(url.replace("http://testserver", "")))
-    servers = client.get("/api/client/discover").json()["servers"]
+    servers = here.get("/api/client/discover").json()["servers"]
     assert [s["address"] for s in servers] == ["http://testserver"] and servers[0]["id"] == me
 
 

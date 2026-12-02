@@ -67,7 +67,7 @@
 
     <div class="side-foot">
       <a href="/guide" class="side-link {% if path == '/guide' %}active{% endif %}">{{ icon("book", 18) }}<span>{{ _("Add a tool") }}</span></a>
-      <a href="/feedback" class="side-link side-feedback {% if path == '/feedback' %}active{% endif %}">{% with flask_id = "-side" %}{% include "partials/flask.html" %}{% endwith %}<span>{{ _c("page", "Feedback") }}</span><span class="side-count side-count-soft" id="feedback-count" title="{{ _('Feedback not done yet') }}"{% if not feedback_open %} hidden{% endif %}>{{ feedback_open }}</span></a>
+      {% if can("feedback_store") %}{# a client's feedback would never reach the lab (docs/CLIENT_PLAN.md §10) #}<a href="/feedback" class="side-link side-feedback {% if path == '/feedback' %}active{% endif %}">{% with flask_id = "-side" %}{% include "partials/flask.html" %}{% endwith %}<span>{{ _c("page", "Feedback") }}</span><span class="side-count side-count-soft" id="feedback-count" title="{{ _('Feedback not done yet') }}"{% if not feedback_open %} hidden{% endif %}>{{ feedback_open }}</span></a>{% endif %}
       {% if client_role %}<a href="/sync" class="side-link {% if path == '/sync' %}active{% endif %}">{{ icon("sync", 18) }}<span>{{ _("Lab server") }}</span></a>{% endif %}
       <a href="/settings" class="side-link {% if path == '/settings' %}active{% endif %}">{{ icon("settings", 18) }}<span>{{ _("Settings") }}</span></a>
       <div class="version" title="{{ running.subject }}">
@@ -85,7 +85,7 @@
       </div>
 
       <div class="top-mid">
-        <button type="button" class="fb-btn" id="fb-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="fb-pop"
+        {% if can("feedback_store") %}<button type="button" class="fb-btn" id="fb-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="fb-pop"
                 title="{{ _('Report a bug, an inconvenience or an idea') }}">
           <span class="fb-btn-aura" aria-hidden="true"></span>
           <span class="fb-btn-ring" aria-hidden="true"></span>
@@ -93,7 +93,7 @@
             {% with flask_id = "-top" %}{% include "partials/flask.html" %}{% endwith %}
             <span class="fb-btn-text">{{ _("Feedback") }}</span>
           </span>
-        </button>
+        </button>{% endif %}
         {% block topbar_extra %}{% endblock %}
       </div>
 
@@ -122,6 +122,7 @@
   {% for s in shells if s.aside %}{% include s.aside %}{% endfor %}
 </div>
 
+{% if can("feedback_store") %}
 <!-- Feedback: a bubble under the button in the top bar; the list is on the Feedback page (/feedback) -->
 <div class="fb-pop" id="fb-pop" role="dialog" aria-modal="false" aria-labelledby="fb-title" hidden>
   <div class="fb-glow" aria-hidden="true"></div>
@@ -154,6 +155,8 @@
   </form>
 </div>
 
+{% endif %}
+
 <div class="update-banner" id="update-banner" hidden>
   <span class="pulse"></span>
   <span><strong>{{ _("A new version of MISTER PLIS is live.") }}</strong> {{ _("Refresh to get it.") }}</span>
@@ -161,7 +164,7 @@
 </div>
 
 <script src="/static/js/app.js?v={{ asset_v }}"></script>
-<script src="/static/js/feedback.js?v={{ asset_v }}"></script>
+{% if can("feedback_store") %}<script src="/static/js/feedback.js?v={{ asset_v }}"></script>{% endif %}
 {% for src in module_scripts(self.page()) %}<script src="{{ src }}?v={{ asset_v }}"></script>
 {% endfor %}{% block scripts %}{% endblock %}
 </body>

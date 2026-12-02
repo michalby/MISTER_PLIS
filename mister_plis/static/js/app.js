@@ -64,7 +64,9 @@
   };
 
   MP.api = async function (url, opts = {}) {
-    const init = { ...opts, headers: { ...(opts.headers || {}) } };
+    // X-MP: a request from these pages (a plain HTML form on another site can't set it: the server refuses an
+    // unsafe /api/ request that is neither JSON nor multipart without it)
+    const init = { ...opts, headers: { "X-MP": "1", ...(opts.headers || {}) } };
     if (opts.json !== undefined) {
       init.method = init.method || "POST";
       init.headers["Content-Type"] = "application/json";
@@ -74,12 +76,21 @@
     let data = null;
     try { data = await res.json(); } catch (_) { /* not json */ }
     if (!res.ok) {
-      const err = new Error((data && (data.detail || data.error)) || `${res.status} ${res.statusText}`);
+      const err = new Error(MP.errorText(data) || `${res.status} ${res.statusText}`);
       err.status = res.status;
       err.data = data;
       throw err;
     }
     return data;
+  };
+
+  // The server's error, as a sentence: {"error": "…"}, or FastAPI's {"detail": "…"} or its list of problems (422)
+  MP.errorText = function (data) {
+    if (!data) return "";
+    const one = (d) => (d && typeof d === "object" ? [d.msg || d.message || "", (d.loc || []).slice(1).join(" → ")].filter(Boolean).join(": ") : String(d || ""));
+    const e = data.error !== undefined ? data.error : data.detail;
+    if (Array.isArray(e)) return e.map(one).filter(Boolean).join("; ");
+    return one(e);
   };
 
   MP.bytes = function (n) {

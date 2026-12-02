@@ -233,7 +233,9 @@ def _show_setup_code() -> None:
     computer."""
     from . import setupcode
 
-    if settings.role == "client":  # a client: set up from the lab's server, never from another computer
+    from . import role
+
+    if not role.can("lab_setup"):  # a client: set up from the lab's server, never from another computer
         return
     if setupcode.relevant():
         code = setupcode.ensure()
@@ -383,6 +385,7 @@ def main() -> None:
     _first_start()
     _show_setup_code()
     settings.port = args.port
+    os.environ["MISTER_PLIS_LISTEN_HOST"] = args.host  # where it listens: "this computer" counts only on 127.0.0.1 (setupcode.py)
     port_free = wait_for_port(args.host, args.port)
     if not port_free:
         print(f"  Port {args.port} is still in use.", file=sys.stderr, flush=True)
@@ -390,7 +393,9 @@ def main() -> None:
         from . import fileorigin
 
         fileorigin.serve(args.host, settings.files_port or args.port + 1)  # stored files from an origin of their own
-    if settings.role != "client" and settings.announce and args.host in ("0.0.0.0", "::"):
+    from . import role
+
+    if role.can("announce") and settings.announce and args.host in ("0.0.0.0", "::"):
         os.environ["MISTER_PLIS_ANNOUNCE_PORT"] = str(args.port)  # the app announces itself when it starts (lifespan)
     ip = _lan_ip()
     print(f"\n  MISTER PLIS  →  http://localhost:{args.port}")

@@ -219,7 +219,7 @@ def register(app, ctx, svc) -> None:
     from . import web
 
     web.register(app, ctx.page, svc.inventory, svc.tidy, svc.consumables, table_pdf=ctx.table_pdf, calculator=svc.calculator,
-                 access=(ctx.settings_access, ctx.work_access), who=ctx.who)
+                 access=(ctx.settings_access, ctx.work_access), who=ctx.who, log_activity=ctx.log_activity)
 
 
 def _sync_loop(svc) -> None:  # pragma: no cover - a background thread

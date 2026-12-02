@@ -212,7 +212,7 @@ def _marks(access) -> tuple[list, list]:
 
 def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = None, consumables: Inventory | None = None,
              table_pdf: Callable | None = None, calculator=None, access: tuple[Callable, Callable] | None = None,
-             who: Callable | None = None) -> None:
+             who: Callable | None = None, log_activity: Callable | None = None) -> None:
     """The Reagents space and, next to it, the Consumables space: the same pages on another workbook of the same
     repository. The sync, the history, the tidy-up and the info from the lab are shared (under /api/reagents).
     ``access``: the base's (settings_access, work_access): every route that changes something says which it is."""
@@ -320,7 +320,11 @@ def register(app: FastAPI, page: Callable, inv: Inventory, tidy: Tidy | None = N
 
     @app.delete("/api/reagents/info/{iid}", dependencies=WORK)
     def api_reagent_info_delete(request: Request, iid: str):
-        return _call(lambda: (inv.delete_info(iid, _who(request)), {"ok": True})[1], status=404)
+        note = next((i for i in inv.infos() if i["id"] == iid), None)
+        r = _call(lambda: (inv.delete_info(iid, _who(request)), {"ok": True})[1], status=404)
+        if note is not None and r == {"ok": True} and log_activity:  # anyone may delete a note; the log says who (D4)
+            log_activity(request, f"deleted a note of {note.get('user') or 'someone'}: {str(note.get('text') or '')[:60]}")
+        return r
 
     for name, store in spaces:
         _space(app, page, store, SPACES[name], consumables is not None, table_pdf, calculator if name == "reagents" else None,

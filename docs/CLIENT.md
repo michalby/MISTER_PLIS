@@ -28,10 +28,10 @@ sources (they come from the lab's server), never runs git (mister_plis/gitutil.r
 
 | What | How |
 |---|---|
-| Ready | `GET /api/version` answers 200 (the only address that needs no secret) |
+| Ready | `GET /api/version` answers 200 (the only address that needs no secret); `shell_api`: the contracts this MISTER PLIS speaks (`[1]`), and `shell_problem` when `MISTER_PLIS_SHELL_API` isn't one of them (also written to its log) |
 | The window | opens `http://127.0.0.1:<port>/?launch=<secret>`: MISTER PLIS sets the secret as a cookie (`mp_launch`, HttpOnly, SameSite=Lax) and redirects to `/`; every later request carries it |
 | The app itself | sends the secret as the header `X-MP-Launch` |
-| Status (its icon) | `GET /api/client/status` → `{"role": "client", "paired", "server", "lab_name", "person", "device", "last_sync", "last_ok", "last_error", "offline", "offline_why", "online", "busy", "to_send", "waiting", "labels", "queued", "keep_jobs", "keep_gb", "server_version", "server_commit"}` (the version and commit the lab's server runs, as of the last sync; empty until paired; `labels`: label prints waiting, `queued`: everything waiting for the server, from 0.31.0; `offline`: the last sync couldn't reach the server, `offline_why` its reason, from 0.32.2) |
+| Status (its icon) | `GET /api/client/status` → `{"role": "client", "paired", "server", "lab_name", "person", "device", "last_sync", "last_ok", "last_error", "offline", "offline_why", "online", "busy", "to_send", "waiting", "labels", "queued", "keep_jobs", "keep_gb", "server_version", "server_commit"}` (the version and commit the lab's server runs, as of the last sync; empty until paired; `labels`: label prints waiting, `queued`: everything waiting for the server, from 0.31.0; `offline`: the last sync couldn't reach the server, `offline_why` its reason, from 0.32.2; from 0.37.0: `conflicts` — changes the server didn't take and label prints it refused, waiting for the person; `held` — `{from, labels, changes}` when the client was paired with another lab's server and what it made for the first one waits, unsent; `update_needed` — `"app"` or `"server"` when the two sync in other ways (the server's version and commit are known all the same); `lab` — the lab's profile `{lab_name, language, modules_on}`). The tray says "everything synced" only when `queued`, `conflicts` and `offline` are all nothing |
 | Sync now | `POST /api/client/sync` |
 | Stop | `POST /api/client/quit` `{"force": false}` → 409 while a job runs (the app asks the person), else MISTER PLIS stops within a second; the app kills it after 10 s |
 
@@ -42,7 +42,9 @@ A request without the secret (another program, another user of the computer) get
 From its first start until it is paired, a client is only its `/sync` page, without the sidebar: the lab server's
 address, the person's name and password (from 0.35.0, always asked). Every other page is redirected there, and every
 other request is refused (409, `"pair": true`) except `/api/version` and `/api/client/status|discover|pair|quit`
-(`BEFORE_PAIRING` in app.py); after the first pairing the window goes to `/`. A server not set up yet refuses pairing
+(`BEFORE_PAIRING` in mister_plis/web/middleware.py); after the first pairing the window goes to `/`. After *Stop syncing* the
+person's jobs on the computer stay readable (the home page, Jobs & results, a job's page and files), but nothing new runs
+until it is paired again. A server not set up yet refuses pairing
 (409), and its `hello` says `"set_up": false`; a lab server without its first account refuses it too (403,
 `"first_account": true`). Once the lab has accounts, a device paired without one is refused (401); a client
 refused with 401 forgets its token (keeping the server's address) and is back at the sign-in.
@@ -61,6 +63,16 @@ While the client is paired, the app installs and runs **the commit the lab's ser
 in `shell.json`), so a client is never older or newer than its server: update the server, and each client follows at its
 next sync (the app asks before restarting MISTER PLIS). Before pairing, or when that commit can't be downloaded from
 GitHub (a server running unpushed code), it follows its channel's branch (stable or beta) as before.
+
+## What a client has, and what it hasn't
+
+In the client role (`mister_plis/role.py`) the routes that change the lab's settings, its accounts and sign-in (`/login`),
+its setup (`/setup`), moving a server, the sync API and the devices list don't exist (404), and a module's
+`settings_access` routes answer 404 too. The lab's profile — its name, its language (the default for a browser that
+hasn't chosen one) and the modules it has on (only those are loaded) — comes with the server's `hello` and each sync,
+and is kept in the client's sync state. Feedback isn't offered on a client (it would never reach the lab). Labels and
+modules' changes made while paired with one lab's server are held, not sent, after pairing with another: the *Lab
+server* page asks whether to send them there or remove them.
 
 ## What the app never does
 
