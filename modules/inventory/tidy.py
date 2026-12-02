@@ -1005,6 +1005,7 @@ class Tidy:
             bases[reader.code(book, rid) if book != "reagents" else rid] = version(row)
         if note is not None:  # what a model can't make up: the item comes from the note, and so does every text
             errors += self._grounded(changes, note)
+            errors += self._unambiguous(changes, note, rows_of)
         # producer slots: a new producer only into an empty slot, and an empty slot only with its producer's name
         for book, rid in dict.fromkeys((c.get("book", "reagents"), c["label_no"]) for c in changes):
             row = rows_of[book][rid]
@@ -1039,6 +1040,47 @@ class Tidy:
     def _stems(text) -> set[str]:
         """The words of a text, cut to 5 letters, so Polish endings don't matter ("acetonu" and "aceton": "aceto")."""
         return {w[:5] for w in re.findall(r"[a-z0-9]{3,}", fold(str(text or "")))}
+
+    def _unambiguous(self, changes: list, note: dict, rows_of: dict) -> list[str]:
+        """What a small model does instead of asking: the same change made to several items the note names only
+        once ("SDS się kończy" and three SDS), or a slot picked when the item has several producers and the note
+        names none of them ("otworzyłem DMSO", DMSO from Roth and from Sigma). Both are questions for a person."""
+        text = note.get("text", "")
+        said = self._stems(text)
+        errors = []
+        by_col: dict[str, list[tuple[str, str]]] = {}
+        for c in changes:
+            col = re.sub(r"^producer_\d+_", "producer_N_", c["column"])
+            key = (c.get("book", "reagents"), c["label_no"])
+            if key not in by_col.setdefault(col, []):
+                by_col[col].append(key)
+        for col, items in by_col.items():
+            if len(items) < 2:
+                continue
+            names = {k: self._stems(" ".join(str(rows_of[k[0]][k[1]].get(n) or "") for n in ("name_pl", "name_en"))) & said for k in items}
+            shared = set.intersection(*names.values())
+            if shared and all(v == shared for v in names.values()):  # the note's words fit each of them alike
+                listed = ", ".join(f"{reader.code(*k)} {self._cat_name(self._cats()[k[0]], rows_of[k[0]][k[1]])}" for k in items)
+                errors.append(f"the note names one thing, but {col} was changed on {len(items)} items ({listed}) — "
+                              "ask which one is meant")
+        if note.get("reagent") or note.get("consumable"):
+            return errors  # sent from the item's page: its slot is often the only one meant… still checked below
+        for c in changes:
+            m = re.match(r"producer_(\d+)_(.+)$", c["column"])
+            if not m or m.group(2) == "name":
+                continue
+            book, rid = c.get("book", "reagents"), c["label_no"]
+            row = rows_of[book][rid]
+            slot_name = row.get(f"producer_{m.group(1)}_name")
+            others = [row.get(f"producer_{j}_name") for j in range(1, N_SLOTS + 1) if row.get(f"producer_{j}_name")]
+            if not slot_name or len(others) < 2:
+                continue
+            words = {w for w in re.findall(r"[a-z0-9]{3,}", fold(str(slot_name)))}
+            if not any(w[:5] in said for w in words):
+                listed = "; ".join(f"slot {j}: {row.get(f'producer_{j}_name')}" for j in range(1, N_SLOTS + 1) if row.get(f"producer_{j}_name"))
+                errors.append(f"{reader.code(book, rid)} has several producers ({listed}) and the note doesn't say which — ask")
+                break
+        return errors
 
     def _grounded(self, changes: list, note: dict) -> list[str]:
         """Each item a note's corrections touch is named in the note (a word of its names, its CAS, label or item

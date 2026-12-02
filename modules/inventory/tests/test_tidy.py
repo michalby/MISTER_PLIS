@@ -134,6 +134,7 @@ def test_a_note_about_reagents_and_consumables_with_counts_to_add(inv, tidy):  #
     cons.book()
     cons.save({"name_pl": "końcówki do pipet 200 µl", "producer_1_name": "Eppendorf", "producer_1_containers_count": 10}, "Ola")
     cons.save({"name_pl": "rękawiczki nitrylowe M", "producer_1_name": "VWR"}, "Ola")
+    cons.save({"name_pl": "rękawiczki nitrylowe S", "producer_1_name": "VWR"}, "Ola")
     note = inv.add_info("dwie kolejne butelki acetonu, a końcówek 200 µl jedno opakowanie mniej", "Ola")
     tidy.save_settings(model="m", apply="all")
     tidy.ollama.answers = [{"summary": "aceton +2, końcówki −1", "changes": [
@@ -154,6 +155,23 @@ def test_a_note_about_reagents_and_consumables_with_counts_to_add(inv, tidy):  #
     tidy.ollama.answers = [minus, {"summary": "", "changes": [], "web_tasks": [], "question": "Ile pudełek było?"}]
     rec = tidy.run()
     assert "is empty (never counted)" in tidy.ollama.calls[-1][-1]["content"] and rec["unclear"][0]["question"] == "Ile pudełek było?"
+    # one name, two items: the same change on both is a guess
+    inv.add_info("rękawiczki nitrylowe się kończą", "Ola")
+    both = {"summary": "x", "changes": [{"item": f"C{i}", "column": "producer_1_to_order", "op": "set", "value": "true"} for i in (2, 3)],
+            "web_tasks": [], "question": ""}
+    tidy.ollama.answers = [both, {"summary": "", "changes": [], "web_tasks": [], "question": "Które rękawiczki: M czy S?"}]
+    tidy.run()
+    assert "ask which one is meant" in tidy.ollama.calls[-1][-1]["content"]
+    # an item with two producers, and the note names neither
+    _edit(inv, 1, producer_2_name="Merck")
+    tidy.ollama.answers = [{"problem": "", "changes": [], "question": ""}]  # that edit is checked first
+    tidy.run()
+    inv.add_info("aceton się kończy", "Ola")
+    slot = {"summary": "x", "changes": [{"item": "R1", "column": "producer_1_to_order", "op": "set", "value": "true"}],
+            "web_tasks": [], "question": ""}
+    tidy.ollama.answers = [slot, {"summary": "", "changes": [], "web_tasks": [], "question": "Z Rotha czy z Mercka?"}]
+    tidy.run()
+    assert "has several producers" in tidy.ollama.calls[-1][-1]["content"]
 
 
 def test_unclear_notes_and_a_second_try(inv, tidy):  # noqa: F811
