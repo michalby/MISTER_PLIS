@@ -61,7 +61,7 @@ def test_time_machine_backs_itself_up_and_comes_back(client, tmp_path):
     try:
         jid = _run(client, tmp_path, name="Kept Tester")["id"]
         assert client.post(f"/api/jobs/{jid}/timemachine", json={}).status_code == 200
-        folder.rmdir()  # the disk isn't there: nothing is copied, and that is said, not "done"
+        shutil.rmtree(folder)  # the disk isn't there: nothing is copied, and that is said, not "done"
         r = client.post("/api/tm/backup")
         assert r.status_code == 422 and "no backup folder" in r.json()["error"]
         assert "no backup folder" in client.get("/api/tm/backup").json()["state"]["last_error"]
