@@ -51,7 +51,7 @@ from pathlib import Path
 from mister_plis.errors import ToolError
 from mister_plis.text import fold
 
-from . import checks, webtasks
+from . import checks, reader, webtasks
 from .pubchem import COLUMNS as PUBCHEM_COLUMNS
 from .pubchem import PubChem, same_formula
 from .service import N_SLOTS, Book, Inventory, _line, _nfc, _read_json, _write_json, convert, key_str, version
@@ -161,73 +161,14 @@ class Ollama:
         return out
 
 
-CHANGE = {"type": "object", "properties": {"label_no": {"type": "string"}, "column": {"type": "string"}, "value": {"type": "string"},
-                                           "why": {"type": "string"}}, "required": ["label_no", "column", "value"]}
-NOTE_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "clear": {"type": "boolean"},
-        "question": {"type": "string"},
-        "summary": {"type": "string"},
-        "changes": {"type": "array", "items": CHANGE},
-        "web_tasks": {"type": "array", "items": {"type": "object", "properties": {
-            "label_no": {"type": "string"}, "ask": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}},
-            "required": ["label_no", "ask", "columns"]}},
-    },
-    "required": ["clear", "changes", "summary"],
-}
-REVIEW_SCHEMA = {
-    "type": "object",
-    "properties": {"ok": {"type": "boolean"}, "summary": {"type": "string"}, "question": {"type": "string"},
-                   "changes": {"type": "array", "items": CHANGE}},
-    "required": ["ok", "changes", "summary"],
-}
+NOTE_SCHEMA, REVIEW_SCHEMA, RULES = reader.NOTE_SCHEMA, reader.REVIEW_SCHEMA, reader.RULES
+# "two more bottles" of an item whose count was never filled in: True = the count becomes 2 ("at least these"),
+# False = the model must ask how many there are
+ADD_TO_EMPTY = True
 
-RULES = """You keep a chemistry lab's reagent inventory tidy. The inventory is one row per reagent, keyed by label_no.
-You get one of two jobs at a time.
 
-JOB 1 — A NOTE FROM THE LAB. This is how people keep the inventory up to date: they rarely edit it themselves, they
-write or say a few words ("add another two bottles of acetone", "the Sigma acetone moved to cabinet 3", "only two
-bottles left", "seven 2.5 L bottles of acetone from Merck and three 1 L from Roth", or a transcript of a walk round
-the lab), usually in Polish. Say which cells to change.
-- moved -> storage_exact_location
-- running low -> producer_N_to_order = true and producer_N_order_amount (e.g. "2 × 1 L")
-- opened -> producer_N_opened_date
-- used up -> producer_N_containers_count = 0
-- thrown away -> is_disposed = true and disposed_date
-- borrowed -> is_borrowed, borrowed_by, borrowed_date
-- a number of containers -> producer_N_containers_count (and container_size / container_unit if the note gives them)
-- MORE or FEWER ("add another two bottles", "one more", "we used one up", "dwie kolejne butelki", "jedna mniej"): the
-  NEW count is the CURRENT count (×N in the list) plus or minus that number. If the current count is empty, ask.
-producer_N_* is one producer slot (N = 1 to 5) of that reagent: use the slot whose producer matches the note.
-A producer the reagent doesn't have yet goes into its NEXT FREE SLOT (shown in the list): set producer_N_name and
-whatever the note says (container_size, container_unit, containers_count, catalog_no). Never overwrite a slot that
-holds another producer.
-If the note asks for facts only the web can give (hazards, a product page, a catalogue number's details, storage
-conditions), add a web task: the label_no, what to find ("ask", in English), and the columns to fill. A note that
-only asks for such facts is CLEAR: answer "clear": true, no changes, and the web task(s); the web agent finds them.
-
-JOB 2 — A RECENT EDIT. Someone changed a reagent; you see the old and new values. Look for OBVIOUS mistakes only: a
-value typed into the wrong column, a producer spelled unlike everywhere else in the list, a unit or number that
-can't be right (a 2500 L bottle), a date in the future for something already opened. If the edit looks right, or
-you aren't sure, answer "ok": true with no changes. Otherwise "ok": false and the corrections; or "ok": false, no
-changes and a "question" for a person.
-
-Rules for both:
-- Use only label_no values and columns that are listed. Never invent a reagent or a column.
-- Values: text as written; numbers as digits; yes/no as "true" or "false"; dates as yyyy-mm-dd; a choice from the
-  allowed values only; lists separated by ";" with no spaces. An empty string empties the cell.
-- Change only what the note (or the mistake) calls for. Don't tidy other cells.
-- DON'T GUESS. If a note is ambiguous, names a reagent you can't find for sure, needs a new reagent, or you're
-  unsure which slot is meant: answer "clear": false, no changes, no web tasks, and in "question" ask the person what
-  is unclear, in the language of the note. A similar-looking name is not the same reagent (2,4-D is not
-  2,4-dinitrophenol); if the note's reagent isn't in the list, say so ("There is no 2,4-D in the inventory: which
-  reagent is meant, or should it be added?").
-- The lab keeps its consumables (pipette tips, membranes, blotting paper, coverslips, vials, gloves…) in a separate
-  list you can't change. If a note says anything about consumables, even next to reagents, answer "clear": false,
-  no changes, and in "question" say that the part about consumables is for a person.
-- "summary": one short line saying what changes, in the language of the note.
-Answer with JSON only."""
+def _v(x) -> str:
+    return reader._v(x)
 
 
 # ---- the tidy-up -----------------------------------------------------------------------------------------
@@ -564,61 +505,64 @@ class Tidy:
         return new, why
 
     def format_checks(self, rec: dict | None = None):
-        """One proposal per reagent whose cells can be tidied; values that can't be are added to ``rec['problems']``."""
-        book = self.inv._need_book()
-        fields = self._fields()
-        key = book.key
-        for row in book.rows:
-            rid = key_str(row[key])
-            changes = []
-            for k, v in row.items():
-                f = fields.get(k)
-                if f is None or k == key or v is None:
-                    continue
-                try:
-                    new, why = self._normal(f, v)
-                except ToolError as e:
-                    if rec is not None and len(rec["problems"]) < MAX_PROBLEMS:
-                        rec["problems"].append({"label_no": rid, "name": self._name(row), "column": k, "label": f["label"], "label_pl": f["label_pl"],
-                                                "value": v if isinstance(v, (str, int, float, bool)) else str(v), "problem": str(e)})
-                    continue
-                if why:
-                    changes.append({"label_no": rid, "name": self._name(row), "column": k, "label": f["label"], "label_pl": f["label_pl"], "old": v, "new": new, "why": why})
-            if changes:
-                yield self._proposal("format", f"label_no {rid} {self._name(row)}: tidy the format of {len(changes)} cell(s)",
-                                     "; ".join(dict.fromkeys(c["why"] for c in changes)), changes, {rid: version(row)})
+        """One proposal per item (reagent or consumable) whose cells can be tidied; values that can't be are added to
+        ``rec['problems']``."""
+        for book, cat in self._cats().items():
+            b = cat._need_book()
+            fields = self._cat_fields(cat)
+            key = b.key
+            for row in b.rows:
+                rid = key_str(row[key])
+                name = self._cat_name(cat, row)
+                changes = []
+                for k, v in row.items():
+                    f = fields.get(k)
+                    if f is None or k == key or v is None:
+                        continue
+                    try:
+                        new, why = self._normal(f, v)
+                    except ToolError as e:
+                        if rec is not None and len(rec["problems"]) < MAX_PROBLEMS:
+                            rec["problems"].append(self._problem(book, rid, name, k, f, v, str(e)))
+                        continue
+                    if why:
+                        changes.append(self._change(book, cat, rid, row, k, v, new, why))
+                if changes:
+                    yield self._proposal("format", f"{self._title(book, rid)} {name}: tidy the format of {len(changes)} cell(s)",
+                                         "; ".join(dict.fromkeys(c["why"] for c in changes)), changes,
+                                         {rid if book == "reagents" else reader.code(book, rid): version(row)})
 
     def producer_spelling(self):
-        """A manufacturer written several ways becomes the spelling used most often."""
-        book = self.inv._need_book()
-        if not any(f"producer_{i}_name" in book.header for i in range(1, N_SLOTS + 1)):
-            return
-        uses: Counter = Counter()
-        for row in book.rows:
-            for i in range(1, N_SLOTS + 1):
-                v = row.get(f"producer_{i}_name")
-                if isinstance(v, str) and v.strip():
-                    uses[v] += 1
-        groups: dict[str, list[str]] = {}
-        for name in uses:
-            groups.setdefault(re.sub(r"[^a-z0-9]", "", fold(name)), []).append(name)
-        fields = self._fields()
-        for spellings in groups.values():
-            if len(spellings) < 2:
+        """A manufacturer written several ways becomes the spelling used most often (in each workbook)."""
+        for book, cat in self._cats().items():
+            b = cat._need_book()
+            slots = [i for i in range(1, N_SLOTS + 1) if f"producer_{i}_name" in b.header]
+            if not slots:
                 continue
-            best = sorted(spellings, key=lambda s: (-uses[s], s))[0]
-            changes, bases = [], {}
-            for row in book.rows:
-                rid = key_str(row[book.key])
-                for i in range(1, N_SLOTS + 1):
-                    k = f"producer_{i}_name"
-                    v = row.get(k)
-                    if v in spellings and v != best:
-                        changes.append({"label_no": rid, "name": self._name(row), "column": k, "label": fields[k]["label"], "label_pl": fields[k]["label_pl"], "old": v, "new": best,
-                                        "why": "the spelling used most"})
-                        bases[rid] = version(row)
-            others = ", ".join(f"“{s}”" for s in spellings if s != best)
-            yield self._proposal("spelling", f"Producer {others} → “{best}”", f"the spelling used by {uses[best]} reagent(s)", changes, bases)
+            uses: Counter = Counter()
+            for row in b.rows:
+                for i in slots:
+                    v = row.get(f"producer_{i}_name")
+                    if isinstance(v, str) and v.strip():
+                        uses[v] += 1
+            groups: dict[str, list[str]] = {}
+            for name in uses:
+                groups.setdefault(re.sub(r"[^a-z0-9]", "", fold(name)), []).append(name)
+            for spellings in groups.values():
+                if len(spellings) < 2:
+                    continue
+                best = sorted(spellings, key=lambda s: (-uses[s], s))[0]
+                changes, bases = [], {}
+                for row in b.rows:
+                    rid = key_str(row[b.key])
+                    for i in slots:
+                        k = f"producer_{i}_name"
+                        v = row.get(k)
+                        if v in spellings and v != best:
+                            changes.append(self._change(book, cat, rid, row, k, v, best, "the spelling used most"))
+                            bases[rid if book == "reagents" else reader.code(book, rid)] = version(row)
+                others = ", ".join(f"“{s}”" for s in spellings if s != best)
+                yield self._proposal("spelling", f"Producer {others} → “{best}”", f"the spelling used by {uses[best]} item(s)", changes, bases)
 
     @staticmethod
     def _proposal(kind: str, title: str, why: str, changes: list, bases: dict, note: dict | None = None, **extra) -> dict:
@@ -685,58 +629,125 @@ class Tidy:
         self._step(rec, f"PubChem: {asked} reagent(s) looked up, {n} to fill, {len(unknown)} unknown to PubChem", not error, error)
         return unknown
 
+    # ---- the workbooks the model sees: the reagents and the consumables ---------------------------------
+    def _cats(self) -> dict[str, Inventory]:
+        """{book name: its Inventory}: the reagents, and the consumables when their workbook is here."""
+        out = {"reagents": self.inv}
+        for o in self.inv.others:
+            if getattr(o, "BOOK", "") in reader.CODES and o.BOOK != "reagents":
+                try:
+                    if o.book() is not None:
+                        out[o.BOOK] = o
+                except ToolError:
+                    pass
+        return out
+
+    def _cat_fields(self, cat: Inventory) -> dict[str, dict]:
+        return {f["key"]: f for f in cat._need_book().columns}
+
+    def _cat_name(self, cat: Inventory, row: dict) -> str:
+        t = cat.config()["title"].get("pl") or "name_pl"
+        return _line(row.get(t) or row.get("name_pl") or "", 80)
+
+    def _change(self, book: str, cat: Inventory, rid: str, row: dict, col: str, old, new, why: str) -> dict:
+        f = self._cat_fields(cat)[col]
+        c = {"label_no": rid, "name": self._cat_name(cat, row), "column": col, "label": f["label"], "label_pl": f["label_pl"],
+             "old": old, "new": new, "why": why}
+        if book != "reagents":
+            c["book"] = book
+        return c
+
     # ---- recent edits, with the model ----------------------------------------------------------------
-    def _edits(self) -> list[tuple[dict, dict]]:
-        """(the reagent now, {column: (old, new)}) for each reagent changed since the last run's commit."""
+    def _edits(self) -> list[tuple[str, dict, dict]]:
+        """(book, the item now, {column: (old, new)}) for each reagent or consumable changed since the last run's commit."""
         last = self.last() or {}
         base = str(last.get("head") or "")
         if not re.fullmatch(r"[0-9a-f]{7,64}", base):
             return []
-        cfg = self.inv.config()
-        code, data = self.inv.git("show", f"{base}:{cfg['workbook']}", binary=True)
-        if code != 0 or not data:
-            return []
-        try:
-            before = Book(data, cfg["sheet"], cfg["key"]).by_key()
-        except Exception:  # noqa: BLE001 - an old version that can't be read: nothing to compare with
-            return []
-        book = self.inv._need_book()
         out = []
-        for r in book.rows:
-            rid = key_str(r[book.key])
-            old = before.get(rid, {})
-            diff = {k: (old.get(k), v) for k, v in r.items() if k != book.key and (old.get(k) != v or type(old.get(k)) is not type(v))
-                    and not (old.get(k) in (None, "") and v in (None, ""))}
-            if diff:
-                out.append((r, diff))
+        for book, cat in self._cats().items():
+            cfg = cat.config()
+            code, data = self.inv.git("show", f"{base}:{cfg['workbook']}", binary=True)
+            if code != 0 or not data:
+                continue
+            try:
+                before = Book(data, cfg["sheet"], cfg["key"]).by_key()
+            except Exception:  # noqa: BLE001 - an old version that can't be read: nothing to compare with
+                continue
+            now = cat._need_book()
+            for r in now.rows:
+                old = before.get(key_str(r[now.key]), {})
+                diff = {k: (old.get(k), v) for k, v in r.items() if k != now.key and (old.get(k) != v or type(old.get(k)) is not type(v))
+                        and not (old.get(k) in (None, "") and v in (None, ""))}
+                if diff:
+                    out.append((book, r, diff))
         return out
 
+    @staticmethod
+    def _implausible(col: str, new, row: dict, producers: set[str]) -> str:
+        """An edit that is wrong whatever a model says (no model needed): a brand typed as a place, a size no
+        container has, a count below zero, an opened date in the future."""
+        if col in ("storage_exact_location", "storage_place") and isinstance(new, str) and fold(new).strip() in producers:
+            return f"“{new}” is a producer's name, typed as the place"
+        m = re.fullmatch(r"producer_(\d+)_container_size", col)
+        if m and isinstance(new, (int, float)) and not isinstance(new, bool):
+            unit = fold(str(row.get(f"producer_{m.group(1)}_container_unit") or "")).strip()
+            limit = {"l": 60, "kg": 60, "g": 25000, "ml": 25000, "mg": 1e6, "ul": 1e6, "µl": 1e6}.get(unit)
+            if limit and new > limit:
+                return f"a container of {new:g} {row.get(f'producer_{m.group(1)}_container_unit')} can't be right"
+        if col.endswith("containers_count") and isinstance(new, (int, float)) and not isinstance(new, bool) and new < 0:
+            return "a count below zero"
+        if col.endswith("opened_date") and isinstance(new, str) and new > _today():
+            return f"opened on {new}, a day still to come"
+        return ""
+
     def _review(self, rec: dict, st: dict) -> None:
-        if not self.ollama.enabled or not st["model"]:
-            return
         edits = self._edits()
         if not edits:
             self._step(rec, "recent edits: nothing changed since the last run")
             return
-        waiting = {c["label_no"] for p in rec["proposals"] if p["kind"] == "review" and p["status"] == "waiting" for c in p["changes"]}
-        edits = [e for e in edits if key_str(e[0][self.inv._need_book().key]) not in waiting]
+        cats = self._cats()
+        producers = {fold(str(r.get(f"producer_{i}_name"))).strip() for cat in cats.values() for r in cat._need_book().rows
+                     for i in range(1, N_SLOTS + 1) if r.get(f"producer_{i}_name")}
+        waiting = {(c.get("book", "reagents"), c["label_no"]) for p in rec["proposals"] if p["kind"] == "review" and p["status"] == "waiting"
+                   for c in p["changes"]}
+        left, flagged = [], 0
+        for book, row, diff in edits:
+            cat = cats[book]
+            rid = key_str(row[cat._need_book().key])
+            if (book, rid) in waiting:
+                continue
+            found = [(col, why) for col, (_, new) in diff.items() if (why := self._implausible(col, new, row, producers))]
+            if found:
+                flagged += 1
+                for col, why in found:
+                    if len(rec["problems"]) < MAX_PROBLEMS:
+                        f = self._cat_fields(cat).get(col, {"label": col, "label_pl": col})
+                        rec["problems"].append(self._problem(book, rid, self._cat_name(cat, row), col, f, diff[col][1], why, "review"))
+                continue
+            left.append((book, row, diff))
+        if not self.ollama.enabled or not st["model"] or not left:
+            self._step(rec, f"recent edits: {len(edits)} item(s) changed, {flagged} look wrong" + (
+                f", {len(left)} not checked (no model)" if left and (not self.ollama.enabled or not st["model"]) else ""))
+            return
         try:
             self.ollama.models()
         except ToolError as e:
-            self._step(rec, f"recent edits: {len(edits)} reagent(s) changed — the model isn't available", False, str(e))
+            self._step(rec, f"recent edits: {len(edits)} item(s) changed — the model isn't available", False, str(e))
             return
-        done = flagged = 0
-        for row, diff in edits[:MAX_REVIEW]:
+        done = 0
+        for book, row, diff in left[:MAX_REVIEW]:
             if self._late():
                 self._step(rec, "the end time has come: the rest waits for the next run")
                 break
-            rid = key_str(row[self.inv._need_book().key])
+            cat = cats[book]
+            rid = key_str(row[cat._need_book().key])
             if self.progress is not None:
-                self.progress["step"] = f"checking edit {done + 1} of {min(len(edits), MAX_REVIEW)}"
+                self.progress["step"] = f"checking edit {done + 1} of {min(len(left), MAX_REVIEW)}"
             try:
-                kind, out = self.read_edit(row, diff, st["model"])
+                kind, out = self.read_edit(row, diff, st["model"], book)
             except ToolError as e:
-                self._step(rec, f"label_no {rid}: the model failed", False, str(e))
+                self._step(rec, f"{reader.code(book, rid)}: the model failed", False, str(e))
                 continue
             done += 1
             if kind == "fine":
@@ -744,49 +755,58 @@ class Tidy:
             flagged += 1
             if kind == "question" and len(rec["problems"]) < MAX_PROBLEMS:
                 col = next(iter(diff))
-                f = self._fields().get(col, {"label": col, "label_pl": col})
-                rec["problems"].append({"label_no": rid, "name": self._name(row), "column": col, "label": f["label"], "label_pl": f["label_pl"],
-                                        "value": diff[col][1] if isinstance(diff[col][1], (str, int, float, bool)) else str(diff[col][1]),
-                                        "problem": out, "kind": "review"})
+                f = self._cat_fields(cat).get(col, {"label": col, "label_pl": col})
+                rec["problems"].append(self._problem(book, rid, self._cat_name(cat, row), col, f, diff[col][1], out, "review"))
             elif kind == "fix":
                 rec["proposals"].append(out)
-        rest = len(edits) - min(len(edits), MAX_REVIEW)
-        self._step(rec, f"recent edits: {done} reagent(s) checked by {st['model']}, {flagged} look wrong"
+        rest = len(left) - min(len(left), MAX_REVIEW)
+        self._step(rec, f"recent edits: {len(edits)} item(s) changed, {done} checked by {st['model']}, {flagged} look wrong"
                    + (f", {rest} left unchecked" if rest else ""))
 
-    def read_edit(self, row: dict, diff: dict, model: str) -> tuple[str, object]:
+    @staticmethod
+    def _problem(book: str, rid: str, name: str, col: str, f: dict, value, problem: str, kind: str = "") -> dict:
+        p = {"label_no": rid, "name": name, "column": col, "label": f["label"], "label_pl": f["label_pl"],
+             "value": value if isinstance(value, (str, int, float, bool)) or value is None else str(value), "problem": problem}
+        if kind:
+            p["kind"] = kind
+        if book != "reagents":
+            p["book"] = book
+        return p
+
+    def read_edit(self, row: dict, diff: dict, model: str, book: str = "reagents") -> tuple[str, object]:
         """("fine", None), ("question", the question) or ("fix", a proposal)."""
-        book = self.inv._need_book()
-        rid = key_str(row[book.key])
-        shown = {k: v for k, v in row.items() if v not in (None, "")}
-        changed = "\n".join(f"- {k}: {json.dumps(o, ensure_ascii=False, default=str)} → {json.dumps(n, ensure_ascii=False, default=str)}"
-                            for k, (o, n) in list(diff.items())[:40])
-        task = [f"Today is {_today()}.", "", f"JOB 2 — A RECENT EDIT of label_no {rid}. What changed (old → new):", changed, "",
-                "The reagent now, every filled cell:", json.dumps(shown, ensure_ascii=False, default=str), ""]
-        messages = [{"role": "system", "content": self._rules()}, {"role": "user", "content": "\n".join(task) + "\n" + self._inventory_text()}]
+        cat = self._cats().get(book, self.inv)
+        b = cat._need_book()
+        rid = key_str(row[b.key])
+        item = reader.code(book, rid)
+        producers = sorted({str(r.get(f"producer_{i}_name")) for r in b.rows for i in range(1, N_SLOTS + 1) if r.get(f"producer_{i}_name")})
+        task = reader.review_text(_today(), item, diff, reader.describe(book, row, b.key, self._cat_fields(cat)), producers)
+        messages = [{"role": "system", "content": self._review_rules()}, {"role": "user", "content": task}]
         for attempt in (1, 2):
-            out = self._ask(model, messages, REVIEW_SCHEMA, "edit", rid, self._name(row))
-            if out.get("ok", True) is True:
+            out = reader.normalise(self._ask(model, messages, self._schema(reader.REVIEW_SCHEMA), "edit", item, self._cat_name(cat, row)))
+            problem = _line(out.get("problem") or "", 300)
+            if not problem:
                 return "fine", None
-            changes, bases, errors = self._check_changes(out.get("changes") or [], only=rid)
+            changes, bases, errors = self._check_changes(out.get("changes") or [], only=(book, rid))
             if not changes and not errors:
-                q = _line(out.get("question") or out.get("summary") or "", 1000)
-                return ("question", q) if q else ("fine", None)
+                return "question", _line(out.get("question") or problem, 1000)
             if not errors:
-                summary = _line(out.get("summary") or "", 200) or "a mistake in a recent edit"
-                return "fix", self._proposal("review", f"label_no {rid} {self._name(row)}: {summary}", summary, changes, bases)
+                return "fix", self._proposal("review", f"{self._title(book, rid)} {self._cat_name(cat, row)}: {problem}", problem, changes, bases)
             if attempt == 1:
                 messages += [{"role": "assistant", "content": json.dumps(out, ensure_ascii=False)},
                              {"role": "user", "content": "These changes can't be made:\n- " + "\n- ".join(errors[:20])
-                              + "\nAnswer again, following the rules. If you aren't sure, answer ok: true."}]
-        return "fine", None
+                              + "\nAnswer again. If you aren't sure, leave changes empty and ask in question."}]
+        return "question", problem
+
+    @staticmethod
+    def _title(book: str, rid: str) -> str:
+        return f"label_no {rid}" if book == "reagents" else f"{book[:-1]} {rid}"
 
     # ---- info from the lab, with the model -----------------------------------------------------------
     def _notes(self, rec: dict, st: dict) -> list[dict]:
-        """Read the new notes; returns the web tasks the model asked for."""
+        """Read the new notes (about the reagents and the consumables); returns the web tasks the model asked for."""
         asks: list[dict] = []
-        # a note sent from a consumable's page is for a person (the tidy-up changes only the reagents)
-        notes = [i for i in reversed(self.inv.infos()) if i.get("status") != "done" and not i.get("agent_note") and not i.get("consumable")]
+        notes = [i for i in reversed(self.inv.infos()) if i.get("status") != "done" and not i.get("agent_note")]
         if not notes:
             self._step(rec, "info from the lab: nothing new")
             return asks
@@ -829,53 +849,20 @@ class Tidy:
         self._step(rec, f"info from the lab: {done} note(s) read by {st['model']}" + (f", {rest} left for the next run" if rest else ""))
         return asks
 
-    def _inventory_text(self) -> str:
-        """The whole inventory, one short line per reagent, and the columns that may be changed."""
-        book = self.inv._need_book()
-        fields = self._fields()
-        key = book.key
-        lines = []
-        for r in book.rows:
-            slots, free = [], None
-            for i in range(1, N_SLOTS + 1):
-                p = f"producer_{i}_"
-                if not r.get(p + "name"):
-                    if free is None and f"{p}name" in fields:
-                        free = i
-                    continue
-                size = " ".join(str(x) for x in (r.get(p + "container_size"), r.get(p + "container_unit")) if x not in (None, ""))
-                bits = [str(r.get(p + "name"))] + [str(x) for x in (r.get(p + "catalog_no"), size) if x not in (None, "")]
-                if r.get(p + "containers_count") not in (None, ""):
-                    bits.append(f"×{r.get(p + 'containers_count')}")
-                slots.append(f"{i}: " + " ".join(bits))
-            place = " ".join(str(x) for x in (r.get("storage_category_primary"), r.get("storage_exact_location")) if x not in (None, ""))
-            lines.append(" | ".join([key_str(r[key]), str(r.get("name_pl") or ""), str(r.get("name_en") or ""), place, "; ".join(slots),
-                                     f"free {free}" if free else "no free slot"])
-                         + (" | DISPOSED" if r.get("is_disposed") is True else ""))
-        cols = []
-        for k, f in fields.items():
-            if k == key or (f.get("slot") or 0) > 1:
-                continue
-            name = f"producer_N_{f['slot_key']}" if f.get("slot") else k
-            kind = {"bool": "yes/no", "number": "integer" if f.get("integer") else "number", "date": "date", "choice": "one of",
-                    "multi": "list of", "longtext": "text"}.get(f["type"], "text")
-            allowed = f" [{';'.join(f['options'])}]" if f.get("options") else ""
-            cols.append(f"- {name}: {kind}{allowed} — {f['label']}")
-        return "\n".join([f"ALL REAGENTS ({len(lines)}): label_no | name_pl | name_en | storage | producer slots "
-                          "(N: name catalog size ×containers) | next free slot", *lines, "", "COLUMNS YOU MAY CHANGE:", *cols])
+    def _index(self) -> reader.Index:
+        return reader.Index([(book, cat._need_book()) for book, cat in self._cats().items()])
 
     def _context(self, note: dict) -> str:
-        book = self.inv._need_book()
-        parts = [f"Today is {_today()}.", "",
-                 f"JOB 1 — NOTE {note['id']} from {note.get('user') or 'someone'}, {time.strftime('%Y-%m-%d %H:%M', time.localtime(note.get('created') or 0))}:",
-                 note.get("text", "")]
-        rid = str(note.get("reagent") or "")
-        row = book.by_key().get(rid) if rid else None
-        if row is not None:
-            filled = {k: v for k, v in row.items() if v not in (None, "")}
-            parts += ["", f"The note was sent from the page of label_no {rid}. That reagent, every filled cell:",
-                      json.dumps(filled, ensure_ascii=False, default=str)]
-        return "\n".join(parts) + "\n\n" + self._inventory_text()
+        """What the model is told about a note: the note, the items it may be about (reader.candidates), the columns."""
+        cats = self._cats()
+        page = (("reagents", str(note["reagent"])) if note.get("reagent") else
+                ("consumables", str(note["consumable"])) if note.get("consumable") else None)
+        found = self._index().candidates(note.get("text", ""), page)
+        items = [reader.describe(book, row, cats[book]._need_book().key, self._cat_fields(cats[book])) for book, row in found]
+        books = list(dict.fromkeys([b for b, _ in found] or list(cats)))
+        cols = [reader.columns_text(b, self._cat_fields(cats[b]), cats[b]._need_book().key) for b in books]
+        note = dict(note, when=time.strftime("%Y-%m-%d %H:%M", time.localtime(note.get("created") or 0)))
+        return reader.task_text(_today(), note, items, cols, reader.code(*page) if page else "")
 
     def _rules(self) -> str:
         """The instructions (the lab's own or the built-in ones), plus the inventory's own (AGENTS.md, its part about
@@ -887,24 +874,36 @@ class Tidy:
         except OSError:
             return rules
         m = re.search(r"^##[^\n]*(?:Notes from the lab|info/)[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M | re.I)
-        return rules + ("\n\nThe inventory's own instructions (AGENTS.md):\n" + m.group(1).strip()[:6000] if m else "")
+        return rules + ("\n\nThe inventory's own instructions (AGENTS.md):\n" + m.group(1).strip()[:3000] if m else "")
 
-    def _web_asks(self, note: dict, asked: list) -> list[dict]:
-        """The web tasks a model asked for, checked: an existing reagent, columns that exist."""
+    def _review_rules(self) -> str:
+        return reader.REVIEW_RULES
+
+    def _schema(self, schema: dict) -> dict:
+        return schema
+
+    def _web_asks(self, note: dict, asked: list) -> tuple[list[dict], list[str]]:
+        """The web tasks a model asked for, checked: an existing reagent, columns that exist. (Consumables have none:
+        the web agent looks up reagents only.)"""
         book = self.inv._need_book()
         rows, fields = book.by_key(), self._fields()
-        out = []
+        out, errors = [], []
         for t in asked[:10] if isinstance(asked, list) else []:
             if not isinstance(t, dict):
                 continue
-            rid = key_str(str(t.get("label_no") or "").strip().lstrip("#"))
+            which, rid = reader.parse_item(t.get("item") or t.get("label_no") or "")
+            if which == "consumables":
+                errors.append(f"{reader.code(which, rid)}: web tasks are only for reagents — ask the person in question instead")
+                continue
             cols = [str(c).strip() for c in (t.get("columns") or []) if str(c).strip() in fields and str(c).strip() != book.key
                     and str(c).strip() not in webtasks.NEVER]
             ask = _line(t.get("ask") or "", 600)
             if rid in rows and cols and ask:
                 out.append({"kind": "note", "label_no": rid, "name": self._name(rows[rid]), "ask": ask, "columns": cols[:20],
                             "known": self.web.known(rows[rid], fields, cols), "note": note["id"], "note_text": note.get("text", "")[:2000]})
-        return out
+            else:
+                errors.append(f"web task {t.get('item')!r}: name a listed reagent (R…) and columns that exist")
+        return out, errors
 
     def read_note(self, note: dict, model: str) -> tuple[str, object, list]:
         """("note", a proposal, web tasks), ("web", a remark, web tasks) or ("unclear", the question, []). The model
@@ -912,67 +911,105 @@ class Tidy:
         messages = [{"role": "system", "content": self._rules()}, {"role": "user", "content": self._context(note)}]
         errors: list[str] = []
         for attempt in (1, 2):
-            out = self._ask(model, messages, NOTE_SCHEMA, "note", note["id"], note.get("text", ""))
-            tasks = self._web_asks(note, out.get("web_tasks"))
-            if not out.get("clear", False):
-                return "unclear", _line(out.get("question") or "The model found the note unclear.", 1000), []
+            out = reader.normalise(self._ask(model, messages, self._schema(reader.NOTE_SCHEMA), "note", note["id"], note.get("text", "")))
+            question = _line(out.get("question") or "", 1000)
             changes, bases, errors = self._check_changes(out.get("changes") or [], note=note)
+            tasks, task_errors = self._web_asks(note, out.get("web_tasks"))
             if not errors and changes:
                 summary = _line(out.get("summary") or "", 200) or "corrections from a note"
-                rids = list(dict.fromkeys(c["label_no"] for c in changes))
-                where = ", ".join(f"label_no {r} {next(c['name'] for c in changes if c['label_no'] == r)}" for r in rids[:3])
-                return "note", self._proposal("note", f"{where}: {summary}", summary, changes, bases, note), tasks
-            if not errors and not tasks and out.get("web_tasks"):
-                errors = ["the web tasks name no reagent in the list, or no column that exists — use a listed label_no and its columns"]
+                keys = list(dict.fromkeys((c.get("book", "reagents"), c["label_no"]) for c in changes))
+                where = ", ".join(f"{self._title(b, r)} {next(c['name'] for c in changes if (c.get('book', 'reagents'), c['label_no']) == (b, r))}"
+                                  for b, r in keys[:3])
+                why = summary + (f" — still to ask: {question}" if question else "")
+                return "note", self._proposal("note", f"{where}: {summary}", why, changes, bases, note, question=question), tasks
+            if not errors and question:
+                return "unclear", question, []
             if not errors and tasks:
                 return "web", "Asked the web agent: " + "; ".join(f"label_no {t['label_no']}: {t['ask']}" for t in tasks)[:1500], tasks
+            errors += task_errors
             if not errors:
-                errors = ["no changes and no web task — if the note only asks for facts from the web, answer clear: true with "
-                          "web_tasks; if nothing in the inventory should change, answer clear: false and ask the person why"]
+                errors = ["no changes, no web task and no question — say what changes, or ask the person in question"]
             if attempt == 1:
                 messages += [{"role": "assistant", "content": json.dumps(out, ensure_ascii=False)},
                              {"role": "user", "content": "These changes can't be made:\n- " + "\n- ".join(errors[:20])
-                              + "\nAnswer again, following the rules. If you aren't sure, answer clear: false."}]
+                              + "\nAnswer again, following the rules. If you aren't sure, make no changes and ask in question."}]
         return "unclear", "The model's corrections didn't fit the inventory: " + "; ".join(errors[:5]), []
 
-    def _check_changes(self, proposed: list, only: str = "", note: dict | None = None) -> tuple[list, dict, list]:
-        book = self.inv._need_book()
-        rows = book.by_key()
-        fields = self._fields()
+    def _check_changes(self, proposed: list, only: tuple[str, str] | None = None, note: dict | None = None) -> tuple[list, dict, list]:
+        """The model's changes (``item``, ``column``, ``op``, ``value``) checked like an edit: the item and the column
+        exist, the value fits, ``add`` has a number to add to; for a note, everything is grounded in the note."""
+        cats = self._cats()
         changes, bases, errors = [], {}, []
+        rows_of = {b: c._need_book().by_key() for b, c in cats.items()}
         for c in proposed[:60]:
             if not isinstance(c, dict):
                 continue
-            rid, col = key_str(str(c.get("label_no") or "").strip().lstrip("#")), str(c.get("column") or "").strip()
-            row = rows.get(rid)
+            book, rid = reader.parse_item(c.get("item") or c.get("label_no") or "")
+            if not book:  # a bare number: the item that has it, if only one book does
+                having = [b for b in cats if rid in rows_of[b]]
+                book = having[0] if len(having) == 1 else ""
+                if not book:
+                    errors.append(f"{rid!r}: write the item as R<label_no> (a reagent) or C<item_no> (a consumable)")
+                    continue
+            cat = cats.get(book)
+            row = rows_of.get(book, {}).get(rid) if cat else None
+            item, col = reader.code(book, rid), str(c.get("column") or "").strip()
             if row is None:
-                errors.append(f"there is no reagent with label_no {rid!r}")
+                errors.append(f"there is no item {item}")
                 continue
-            if only and rid != only:
-                errors.append(f"label_no {rid}: only label_no {only} may be changed here")
+            if only and (book, rid) != only:
+                errors.append(f"{item}: only {reader.code(*only)} may be changed here")
                 continue
+            fields = self._cat_fields(cat)
             f = fields.get(col)
-            if f is None or col == book.key:
-                errors.append(f"label_no {rid}: there is no column {col!r} that can be changed")
+            if f is None or col == cat._need_book().key or f.get("virtual"):
+                errors.append(f"{item}: there is no column {col!r} that can be changed")
                 continue
-            raw = c.get("value")
+            raw, op = c.get("value"), str(c.get("op") or "set").strip().lower()
+            old = row.get(col)
+            why = ""
+            if op == "add":
+                try:
+                    delta = float(str(raw).replace(",", ".").replace("+", "").strip())
+                except ValueError:
+                    errors.append(f"{item}, {col}: “add” needs a number, not {raw!r}")
+                    continue
+                if f["type"] != "number":
+                    errors.append(f"{item}, {col}: only a number can be added to; use op “set”")
+                    continue
+                if old in (None, ""):
+                    if delta < 0 or not ADD_TO_EMPTY:
+                        errors.append(f"{item}, {col} is empty (never counted): can't add {raw} — set the count only if the note says how many there are, else ask")
+                        continue
+                    base, why = 0, "the count was empty: now at least these"
+                else:
+                    try:
+                        base = float(old)
+                    except (TypeError, ValueError):
+                        errors.append(f"{item}, {col}: the current value {old!r} isn't a number")
+                        continue
+                total = base + delta
+                if total < 0:
+                    errors.append(f"{item}, {col}: {old} {raw} would be below zero")
+                    continue
+                raw = str(int(total)) if total.is_integer() else str(total)
+                why = why or f"{_v(old)} {'+' if delta >= 0 else '−'} {abs(delta):g}"
             try:
                 new = None if raw is None or (isinstance(raw, str) and not raw.strip()) else convert(f, raw)
             except ToolError as e:
-                errors.append(f"label_no {rid}, {col}: {e}")
+                errors.append(f"{item}, {col}: {e}")
                 continue
-            old = row.get(col)
             if new == old and type(new) is type(old):
                 continue
-            changes.append({"label_no": rid, "name": self._name(row), "column": col, "label": f["label"], "label_pl": f["label_pl"], "old": old, "new": new,
-                            "why": _line(c.get("why") or "", 300)})
-            bases[rid] = version(row)
-        if note is not None:  # what a model can't make up: the reagent comes from the note, and so does every text
-            errors += self._grounded(changes, note, book, fields)
+            changes.append(self._change(book, cat, rid, row, col, old, new, why or _line(c.get("why") or "", 300)))
+            bases[reader.code(book, rid) if book != "reagents" else rid] = version(row)
+        if note is not None:  # what a model can't make up: the item comes from the note, and so does every text
+            errors += self._grounded(changes, note)
         # producer slots: a new producer only into an empty slot, and an empty slot only with its producer's name
-        for rid in dict.fromkeys(c["label_no"] for c in changes):
-            row = rows[rid]
-            mine = {c["column"]: c["new"] for c in changes if c["label_no"] == rid}
+        for book, rid in dict.fromkeys((c.get("book", "reagents"), c["label_no"]) for c in changes):
+            row = rows_of[book][rid]
+            item = reader.code(book, rid)
+            mine = {c["column"]: c["new"] for c in changes if (c.get("book", "reagents"), c["label_no"]) == (book, rid)}
             for i in range(1, N_SLOTS + 1):
                 p = f"producer_{i}_"
                 if not any(k.startswith(p) for k in mine):
@@ -981,12 +1018,12 @@ class Tidy:
                 same = next((j for j in range(1, N_SLOTS + 1) if j != i and row.get(f"producer_{j}_name")
                              and self._same_producer(name, row[f"producer_{j}_name"])), None) if name and not had else None
                 if had and p + "name" in mine and _line(mine[p + "name"], 200).casefold() != _line(had, 200).casefold():
-                    errors.append(f"label_no {rid}: producer slot {i} holds “{had}” — a new producer goes into the next free slot")
+                    errors.append(f"{item}: producer slot {i} holds “{had}” — a new producer goes into the next free slot")
                 elif same:
-                    errors.append(f"label_no {rid}: “{name}” is the producer already in slot {same} (“{row[f'producer_{same}_name']}”) — "
+                    errors.append(f"{item}: “{name}” is the producer already in slot {same} (“{row[f'producer_{same}_name']}”) — "
                                   f"change producer_{same}_* instead of filling slot {i}")
                 elif not name:
-                    errors.append(f"label_no {rid}: producer slot {i} is empty — set producer_{i}_name too, or use the slot of the producer the note names")
+                    errors.append(f"{item}: producer slot {i} is empty — set producer_{i}_name too, or use the slot of the producer the note names")
         if errors:
             return [], {}, errors
         return changes, bases, errors
@@ -1003,24 +1040,33 @@ class Tidy:
         """The words of a text, cut to 5 letters, so Polish endings don't matter ("acetonu" and "aceton": "aceto")."""
         return {w[:5] for w in re.findall(r"[a-z0-9]{3,}", fold(str(text or "")))}
 
-    def _grounded(self, changes: list, note: dict, book: Book, fields: dict) -> list[str]:
-        """Each reagent a note's corrections touch is named in the note (a word of its names or its CAS or label
+    def _grounded(self, changes: list, note: dict) -> list[str]:
+        """Each item a note's corrections touch is named in the note (a word of its names, its CAS, label or item
         number, or the note was sent from its page), and each new text value is in the note or already in the
         inventory (a producer spelled as the lab spells it). A small model that guesses is told so, and asks."""
         text = note.get("text", "")
         said, flat = self._stems(text), re.sub(r"[^a-z0-9]", "", fold(text))
+        said4 = {w[:4] for w in re.findall(r"[a-z0-9]{3,}", fold(text))}
         words4 = {w[:4] for w in re.findall(r"[a-z]{3,}", fold(text))}
         numbers = set(re.findall(r"\d+", text))
-        rows = book.by_key()
+        cats = self._cats()
+        page = {("reagents", str(note.get("reagent") or "")), ("consumables", str(note.get("consumable") or ""))}
         errors = []
-        for rid in dict.fromkeys(c["label_no"] for c in changes):
-            r = rows[rid]
-            names = self._stems(" ".join(str(r.get(k) or "") for k in ("name_pl", "name_en", "name_pubchem")))
+        for book, rid in dict.fromkeys((c.get("book", "reagents"), c["label_no"]) for c in changes):
+            cat = cats[book]
+            r = cat._need_book().by_key()[rid]
+            text_of = " ".join(str(r.get(k) or "") for k in reader.NAME_COLS)
+            names = self._stems(text_of)
+            names4 = {w[:4] for w in re.findall(r"[a-z0-9]{3,}", fold(text_of))}
             cas = re.sub(r"[^0-9]", "", str(r.get("cas_no") or ""))
-            if str(note.get("reagent") or "") != rid and not (names & said) and rid not in numbers and not (cas and cas in flat):
-                errors.append(f"label_no {rid} ({self._name(r)}) isn't named in the note — change only the reagents the note is about")
-        known: dict[str, set[str]] = {}
+            if (book, rid) not in page and not (names & said) and not ((names4 & said4) - {"kwas", "chlo", "sodu", "pota"}) \
+                    and rid not in numbers and not (cas and cas in flat):
+                errors.append(f"{reader.code(book, rid)} ({self._cat_name(cat, r)}) isn't named in the note — change only the items the note is about")
+        known: dict[tuple, set[str]] = {}
         for c in changes:
+            book = c.get("book", "reagents")
+            cat = cats[book]
+            fields = self._cat_fields(cat)
             f = fields[c["column"]]
             if f["type"] not in ("text", "longtext") or not isinstance(c["new"], str):
                 continue
@@ -1031,12 +1077,13 @@ class Tidy:
             if tokens and all((t in numbers) if t.isdigit() else (len(t) < 3 or t[:4] in words4) for t in tokens):
                 continue  # the note's words, inflected ("do szafy B" → "szafa B")
             col = c["column"] if not f.get("slot") else None
-            if col not in known:
+            if (book, col) not in known:
                 keys = [col] if col else [k for k, g in fields.items() if g.get("slot_key") == f.get("slot_key")]
-                known[col] = {re.sub(r"[^a-z0-9]", "", fold(str(r.get(k) or ""))) for r in book.rows for k in keys} - {""}
-            ident = re.search(r"(catalog_no|lot_no|cas_no|_url)$", c["column"])  # another reagent's number is still made up
-            if ident or value not in known[col]:
-                errors.append(f"label_no {c['label_no']}, {c['column']}: “{c['new']}” is neither in the note nor in the inventory — don't make values up")
+                known[(book, col)] = {re.sub(r"[^a-z0-9]", "", fold(str(r.get(k) or ""))) for cc in cats.values()
+                                      for r in cc._need_book().rows for k in keys} - {""}
+            ident = re.search(r"(catalog_no|lot_no|cas_no|_url)$", c["column"])  # another item's number is still made up
+            if ident or value not in known[(book, col)]:
+                errors.append(f"{reader.code(book, c['label_no'])}, {c['column']}: “{c['new']}” is neither in the note nor in the inventory — don't make values up")
         return errors
 
     # ---- the web agent (B) ---------------------------------------------------------------------------
@@ -1102,11 +1149,12 @@ class Tidy:
         inv = self.inv
         with inv.lock:
             try:
-                rows = inv._need_book().by_key()
-                for c in p["changes"]:  # cell by cell, like the sync: other cells of the reagent may have changed
-                    row = rows.get(c["label_no"])
+                cats = self._cats()
+                rows_of = {b: c._need_book().by_key() for b, c in cats.items()}
+                for c in p["changes"]:  # cell by cell, like the sync: other cells of the item may have changed
+                    row = rows_of.get(c.get("book", "reagents"), {}).get(c["label_no"])
                     if row is None:
-                        raise ToolError(f"label_no {c['label_no']} is gone.")
+                        raise ToolError(f"{reader.code(c.get('book', 'reagents'), c['label_no'])} is gone.")
                     cur = row.get(c["column"])
                     if cur != c["old"] or type(cur) is not type(c["old"]):
                         raise ToolError(f"Someone changed label_no {c['label_no']}, {c['column']} since this was proposed. Run the tidy-up again.")
@@ -1114,23 +1162,24 @@ class Tidy:
                     info = next((i for i in inv.infos() if i.get("id") == p["note"]), None)
                     if info is None or info.get("status") == "done":
                         raise ToolError("That note was dealt with or deleted meanwhile.")
-                by_rid: dict[str, dict] = {}
+                by_item: dict[tuple[str, str], dict] = {}
                 for c in p["changes"]:
-                    by_rid.setdefault(c["label_no"], {})[c["column"]] = c["new"]
-                for rid, values in by_rid.items():
-                    inv.save(values, author, rid, commit=False)
+                    by_item.setdefault((c.get("book", "reagents"), c["label_no"]), {})[c["column"]] = c["new"]
+                for (book, rid), values in by_item.items():
+                    cats[book].save(values, author, rid, commit=False)
                 if p["note"]:
                     inv.update_info(p["note"], author, status="done", agent_note=f"{self.author('')}: {p['why']}", commit=False)
                 cols = ", ".join(dict.fromkeys(c["column"] for c in p["changes"]))
                 cols = cols if len(cols) <= 80 else cols[:79] + "…"
                 if p["kind"] == "note" or (p["kind"] == "web" and p["note"]):
                     subject = f"Info {p['note']} → {_line(p['title'], 70)}"
-                elif len(by_rid) == 1:
-                    rid = next(iter(by_rid))
-                    subject = f"label_no {rid} {p['changes'][0]['name']}: tidy-up of {cols}"
+                elif len(by_item) == 1:
+                    (book, rid), = by_item
+                    subject = f"{self._title(book, rid)} {p['changes'][0]['name']}: tidy-up of {cols}"
                 else:
-                    subject = f"Tidy-up: {_line(p['title'], 80)} ({len(by_rid)} reagents)"
-                trailers = [f"Reagent: {rid}" for rid in by_rid] + ([f"Info: {p['note']}"] if p["note"] else []) + ["Action: tidy"]
+                    subject = f"Tidy-up: {_line(p['title'], 80)} ({len(by_item)} items)"
+                trailers = ([f"{cats[b].TRAILER}: {rid}" for b, rid in by_item] + ([f"Info: {p['note']}"] if p["note"] else [])
+                            + ["Action: tidy"])
                 if p.get("task"):
                     trailers += [f"Agent-task: {p['task']}"] + [f"Source: {u}" for u in p.get("sources", [])[:5]]
                 if proposed_by and proposed_by != author:

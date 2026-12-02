@@ -107,8 +107,9 @@ def test_a_note_becomes_a_correction(inv, tidy):  # noqa: F811
     (p,) = _by_kind(rec, "note")
     assert p["status"] == "waiting" and p["note"] == note["id"] and "aceton" in p["note_text"]  # checks only: waits
     prompt = tidy.ollama.calls[0][1]["content"]
-    assert "Zostały dwie butelki" in prompt and "label_no 1" in prompt and "1 | aceton | acetone" in prompt
-    assert "producer_N_containers_count" in prompt and "storage_category_primary: one of [A;C;G]" in prompt
+    assert "Zostały dwie butelki" in prompt and "page of R1" in prompt and "R1: aceton / acetone" in prompt
+    assert "producer_N_containers_count" in prompt and "storage_category_primary (one of [A;C;G])" in prompt
+    assert "R2:" not in prompt  # only the items the note may be about
 
     again = tidy.run()  # still waiting: not asked again
     assert len(tidy.ollama.calls) == 1 and _by_kind(again, "note")[0]["note"] == note["id"]
@@ -124,6 +125,35 @@ def test_a_note_becomes_a_correction(inv, tidy):  # noqa: F811
         ["info/" + note["id"] + ".json", "wykaz_odczynnikow_kompletny.csv", XLSX])  # one commit: workbook, CSV and note
     with pytest.raises(ToolError, match="already dealt with"):
         tidy.decide(pid, "apply", "Michał")
+
+
+def test_a_note_about_reagents_and_consumables_with_counts_to_add(inv, tidy):  # noqa: F811
+    from modules.inventory.service import Consumables
+
+    cons = Consumables(inv)
+    cons.book()
+    cons.save({"name_pl": "końcówki do pipet 200 µl", "producer_1_name": "Eppendorf", "producer_1_containers_count": 10}, "Ola")
+    cons.save({"name_pl": "rękawiczki nitrylowe M", "producer_1_name": "VWR"}, "Ola")
+    note = inv.add_info("dwie kolejne butelki acetonu, a końcówek 200 µl jedno opakowanie mniej", "Ola")
+    tidy.save_settings(model="m", apply="all")
+    tidy.ollama.answers = [{"summary": "aceton +2, końcówki −1", "changes": [
+        {"item": "R1", "column": "producer_1_containers_count", "op": "add", "value": "+2"},
+        {"item": "C1", "column": "producer_1_containers_count", "op": "add", "value": "-1"}], "web_tasks": [], "question": ""}]
+    rec = tidy.run()
+    prompt = tidy.ollama.calls[0][1]["content"]
+    assert "R1: aceton" in prompt and "C1: końcówki do pipet 200 µl" in prompt and "C2:" not in prompt and "R3:" not in prompt
+    (p,) = _by_kind(rec, "note")
+    assert p["status"] == "applied" and {c.get("book", "reagents") for c in p["changes"]} == {"reagents", "consumables"}
+    assert inv.get("1")["producer_1_containers_count"] == 4 and cons.get("1")["producer_1_containers_count"] == 9
+    log = _git(inv.repo, "log", "-1", "--format=%B")
+    assert "Reagent: 1" in log and "Consumable: 1" in log and f"Info: {note['id']}" in log
+    # less than nothing, or fewer of a count nobody filled in: told, and asked
+    inv.add_info("rękawiczek M jedno pudełko mniej", "Ola")
+    minus = {"summary": "x", "changes": [{"item": "C2", "column": "producer_1_containers_count", "op": "add", "value": "-1"}],
+             "web_tasks": [], "question": ""}
+    tidy.ollama.answers = [minus, {"summary": "", "changes": [], "web_tasks": [], "question": "Ile pudełek było?"}]
+    rec = tidy.run()
+    assert "is empty (never counted)" in tidy.ollama.calls[-1][-1]["content"] and rec["unclear"][0]["question"] == "Ile pudełek było?"
 
 
 def test_unclear_notes_and_a_second_try(inv, tidy):  # noqa: F811
@@ -159,7 +189,7 @@ def test_model_mistakes_never_reach_the_inventory(inv, tidy):  # noqa: F811
                                                       {"label_no": "1", "column": "label_no", "value": "7"}]}
     tidy.ollama.answers = [bad, bad]
     rec = tidy.run()
-    assert _by_kind(rec, "note") == [] and "no reagent with label_no '99'" in rec["unclear"][0]["question"]
+    assert _by_kind(rec, "note") == [] and "there is no item R99" in rec["unclear"][0]["question"]
     assert inv.get("1")["is_disposed"] is False
 
 
@@ -289,7 +319,7 @@ def test_a_new_producer_goes_into_a_free_slot(inv, tidy):  # noqa: F811
             {"label_no": "1", "column": "producer_2_container_unit", "value": "L"}, {"label_no": "1", "column": "producer_2_containers_count", "value": "7"}]
     tidy.ollama.answers = [{"clear": True, "summary": "x", "changes": slot1}, {"clear": True, "summary": "aceton: Merck i Roth", "changes": good}]
     rec = tidy.run()
-    assert "free 2" in tidy.ollama.calls[0][1]["content"] and "holds “Carl Roth”" in tidy.ollama.calls[1][-1]["content"]
+    assert "next free slot: 2" in tidy.ollama.calls[0][1]["content"] and "holds “Carl Roth”" in tidy.ollama.calls[1][-1]["content"]
     assert _by_kind(rec, "note")[0]["status"] == "applied"
     r = inv.get("1")
     assert (r["producer_1_name"], r["producer_1_containers_count"], r["producer_2_name"], r["producer_2_container_size"], r["producer_2_containers_count"]) \
@@ -313,16 +343,20 @@ def test_a_new_producer_goes_into_a_free_slot(inv, tidy):  # noqa: F811
 def test_recent_edits_are_checked_for_obvious_mistakes(inv, tidy):  # noqa: F811
     tidy.save_settings(model="m")
     tidy.run()  # remembers where the inventory was
-    inv.save({"storage_exact_location": "Sigma-Aldrich"}, "Ola", "3")  # a producer typed into the location
+    inv.save({"storage_exact_location": "Sigma-Aldrich"}, "Ola", "3")  # a producer typed into the location: no model needed
     inv.save({"producer_1_containers_count": "4"}, "Ola", "2")
-    tidy.ollama.answers = [  # in the inventory's order: label_no 2, then 3
-        {"ok": True, "summary": "", "changes": []},
-        {"ok": False, "summary": "producent wpisany w lokalizację", "changes": [{"label_no": "3", "column": "storage_exact_location", "value": ""}]}]
+    inv.save({"storage_exact_location": "Roth"}, "Ola", "1")
+    tidy.ollama.answers = [  # in the inventory's order: label_no 1, then 2 (3 is caught without the model)
+        {"problem": "producent wpisany w lokalizację", "changes": [{"item": "R1", "column": "storage_exact_location", "op": "set", "value": ""}],
+         "question": ""},
+        {"problem": "", "changes": [], "question": ""}]
     rec = tidy.run()
     (p,) = _by_kind(rec, "review")
-    assert p["status"] == "waiting" and p["changes"][0]["old"] == "Sigma-Aldrich"  # checks only: waits
-    prompt = tidy.ollama.calls[1][1]["content"]
-    assert "RECENT EDIT of label_no 3" in prompt and 'storage_exact_location: null → "Sigma-Aldrich"' in prompt
+    assert p["status"] == "waiting" and p["changes"][0]["old"] == "Roth"  # checks only: waits
+    (q,) = [x for x in rec["problems"] if x.get("kind") == "review"]
+    assert q["label_no"] == "3" and "producer's name" in q["problem"]
+    prompt = tidy.ollama.calls[0][1]["content"]
+    assert "EDIT of R1" in prompt and 'storage_exact_location: null → "Roth"' in prompt and "Brands as the lab spells them" in prompt
     assert len(tidy.ollama.calls) == 2
     again = tidy.run()  # nothing new changed; the waiting proposal is kept
     assert len(tidy.ollama.calls) == 2 and _by_kind(again, "review")[0]["status"] == "waiting"
@@ -426,7 +460,7 @@ def test_a_note_can_ask_the_web_agent(inv, tidy):  # noqa: F811
         {"clear": True, "summary": "", "changes": [], "web_tasks": [
         {"label_no": "2", "ask": "GHS hazards of Duchefa agar from its SDS", "columns": ["ghs07_harmful_irritant", "no_such_column", "label_no"]}]}]
     tidy.run()
-    assert "the web tasks name no reagent in the list" in tidy.ollama.calls[1][-1]["content"]
+    assert "name a listed reagent" in tidy.ollama.calls[1][-1]["content"]
     t = next(t for t in tidy.web.load()["tasks"] if t.get("note"))
     assert t["note"] == n["id"] and t["columns"] == ["ghs07_harmful_irritant"] and t["kind"] == "note"
     text = next((inv.repo / "agent-tasks").glob("*.md")).read_text(encoding="utf-8")
@@ -492,7 +526,7 @@ def test_a_model_cant_pick_an_unnamed_reagent_or_make_values_up(inv, tidy):  # n
     tidy.ollama.answers = [guess, guess]
     rec = tidy.run()
     q = rec["unclear"][0]["question"]
-    assert "label_no 3 (fenol) isn't named in the note" in q and "“A 5054” is neither in the note nor in the inventory" in q
+    assert "R3 (fenol) isn't named in the note" in q and "“A 5054” is neither in the note nor in the inventory" in q
     assert inv.get("3")["producer_2_name"] is None
     # named by an inflected word, a value from the note's own words: fine
     inv.add_info("fenol przeniesiony do szafy G, półka 2", "Ola")
