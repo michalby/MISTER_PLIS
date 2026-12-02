@@ -285,10 +285,11 @@ class GitChannel:
 
     def status(self) -> dict:
         st = updater.status()
+        back = updater.last_update() if st.get("is_repo") else {}
         return {"name": self.name, **update_settings(),
                 "current": {"version": __version__, "commit": st.get("running", {}).get("commit", "")},
-                "available": [], "can_update": bool(st.get("is_repo")), "can_go_back": False, "how": self.how,
-                "notes": "", "git": st}
+                "available": [], "can_update": bool(st.get("is_repo")), "can_go_back": bool(back), "how": self.how,
+                "notes": "", "git": st, "previous": back.get("from", "")}
 
     def snapshot(self, reason: str = "") -> dict:
         return make_snapshot(reason or f"before an update from {__version__}", self.module_storage)
@@ -298,8 +299,12 @@ class GitChannel:
         r = updater.switch(to) if to else updater.sync()
         return {**r, "snapshot": snap["path"]}
 
-    def go_back(self, to: str) -> dict:
-        raise ToolError("Going back to an earlier version comes with releases; with git, Run another branch instead.")
+    def go_back(self, to: str = "") -> dict:
+        """Back to ``to`` (default: the commit before the last update), with a snapshot of the settings first."""
+        if not to and not updater.last_update():
+            raise ToolError("There is no earlier version to go back to.")
+        snap = self.snapshot(f"before going back from {__version__}")
+        return {**updater.go_back(to), "snapshot": snap["path"]}
 
 
 def channel(module_storage: list[str] | None = None) -> Channel:
