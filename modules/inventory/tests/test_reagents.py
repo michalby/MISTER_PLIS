@@ -482,8 +482,8 @@ def test_what_goes_on_the_pdf_is_a_setting(client, app_inv, monkeypatch):
         client.post("/api/reagents/list.pdf", data={"data": json.dumps({"ids": ["1"], "filters": [["Exact location", "szafa A"]]})})
         assert seen["info"].title == "szafa A" and seen["info"].params == [("Exact location", "szafa A")] and seen["size"] == 8
         assert seen["info"].params_caption == "FILTERS" and seen["info"].tool == "Reagent inventory"
-    finally:
-        client.post("/api/reagents/fields", json={"display": {"pdf": {"source": "list", "filters": True, "size": "normal"}}})
+    finally:  # all of it back, columns included: the next test file in this process shares the inventory
+        client.post("/api/reagents/fields", json={"display": {"pdf": d["config"]["pdf"]}})
 
 
 def test_old_settings_without_a_pdf_part_still_read(tmp_path):

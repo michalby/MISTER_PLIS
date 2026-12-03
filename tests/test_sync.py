@@ -120,6 +120,10 @@ def test_a_computer_job_reaches_the_server_whole(computer, server):
     assert there.outputs and all((there.workdir / f["path"]).is_file()
                                  for f in __import__("mister_plis.sync.manifest", fromlist=["x"]).build(job.workdir, job.id)["files"])
     assert computer.pending() == [] and computer.sync_once()["sent"] == 0  # sent once
+    # renamed on the server: the computer's own job takes the new title
+    assert TestClient(server.app).post(f"/api/jobs/{job.id}/title", json={"title": "Batch B"}).status_code == 200
+    computer.sync_once()
+    assert computer.jobs.get(job.id).title == "Batch B"
     # the server's journal tells the computer about it, and the computer doesn't fetch its own job back
     assert computer.sync_once()["received"] == 0
     # its result files open on the server as they did on the computer
@@ -151,6 +155,14 @@ def test_a_job_run_on_the_server_comes_to_its_persons_computer(computer, server,
     assert client.post(f"/api/jobs/{job['id']}/title", json={"title": "Day 3"}).status_code == 200
     computer.sync_once()
     assert computer.jobs.get(job["id"]).title == "Day 3"
+    # …and renamed on the computer: the server's copy follows at the next sync
+    computer.jobs.set_title(computer.jobs.get(job["id"]), "Day 4")
+    computer.rename(job["id"], "Day 4")
+    assert computer.sync_once()["ok"] and server.jobs.get(job["id"]).title == "Day 4"
+    assert computer.state()["titles"] == {} and computer.jobs.get(job["id"]).title == "Day 4"
+    computer.rename(other["id"], "not mine")  # another person's job: refused by the server, and let go
+    computer.sync_once()
+    assert server.jobs.get(other["id"]).title != "not mine" and computer.state()["titles"] == {}
     # the lab's list, without files, while the server is reachable
     assert {j["id"] for j in computer.lab_jobs("lab")} >= {job["id"], other["id"]}
 

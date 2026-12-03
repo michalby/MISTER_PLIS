@@ -128,6 +128,9 @@ class SyncSpec:
     # on the server: a file of the module's data that a client fetches only when it needs it (too large for the
     # snapshot): (service, relative path) → its path, or None when there is no such file
     file: Callable[[Any, str], Path | None] | None = None
+    # on the server: something a client may do only while it reaches the server (too large or too live for its queue)
+    # (service, name, fields, files [(name, bytes)], person) → a JSON-able dict; a ToolError says what is wrong
+    call: Callable[[Any, str, dict, list, Any], dict] | None = None
 
 
 @dataclass

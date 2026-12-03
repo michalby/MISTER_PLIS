@@ -66,6 +66,7 @@ def setup(ctx):
         inv.locked = ["repo", "branch"]
         # a note's files aren't in the copy: fetched from the lab's server when someone opens one
         inv.fetch_file = lambda rel, dest: ctx.services.sync_client.module_file("inventory", rel, dest)
+        inv.call_server = lambda name, fields, files: ctx.services.sync_client.module_call("inventory", name, fields, files)
         consumables = Consumables(inv)
         calculator = Calculator(ctx.services.registry, _setting(ctx, "calculator", inv.stored()))
         return SimpleNamespace(inventory=inv, consumables=consumables, calculator=calculator)

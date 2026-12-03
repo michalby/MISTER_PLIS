@@ -26,6 +26,8 @@ def test_local_edits_block_a_switch(monkeypatch):
 def test_chosen_branch_is_followed(monkeypatch, tmp_path):
     monkeypatch.setattr(updater, "_choice_file", lambda: tmp_path / "git_branch.json")
     monkeypatch.setattr(updater.settings, "git_branch", "")
+    # not the lab's channel: another test file in this worker may have left it set, and this checkout is on its branch
+    monkeypatch.setattr(updater, "channel_branch", lambda: "")
     assert updater.chosen_branch() == "" and updater.upstream() != "origin/test"
     (tmp_path / "git_branch.json").write_text(json.dumps({"branch": "test"}), encoding="utf-8")
     assert updater.chosen_branch() == "test" and updater.upstream() == "origin/test"
@@ -170,3 +172,25 @@ def test_a_checkout_follows_the_labs_channel_forward_never_back(tmp_path, monkey
 
     g(code, "checkout", "-qb", "mine")  # a developer's own branch is never moved
     assert updater.channel_branch() == ""
+
+
+def test_no_going_back_to_code_that_cant_read_the_data(monkeypatch):
+    """A version whose READS stops below what this one writes is refused before the code on disk changes."""
+    calls = []
+    older = 'WRITES = {"job": 0}\nREADS = {\n    "job": (0, 0),\n    "accounts": (1, 1),\n}\n'
+
+    def fake_git(*args, timeout=60):
+        calls.append(args)
+        return (0, older) if args[0] == "show" else (0, "")
+
+    monkeypatch.setattr(updater, "git", fake_git)
+    r = updater.go_back("abcdef1")
+    assert r["ok"] is False and r["steps"][-1]["output"] == "job"
+    assert not any(a[0] in ("reset", "checkout") for a in calls)
+    r = updater.switch("older")
+    assert r["ok"] is False and r["steps"][-1]["output"] == "job"
+    assert not any(a[0] in ("reset", "checkout") for a in calls)
+    # a version without the register (or one that reads it all) isn't held back by this check
+    assert updater.cant_read("abcdef1") == ["job"]
+    monkeypatch.setattr(updater, "git", lambda *a, timeout=60: (128, "") if a[0] == "show" else (0, ""))
+    assert updater.cant_read("abcdef1") == []

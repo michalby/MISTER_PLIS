@@ -466,7 +466,6 @@ PL: dict[str, str] = {
     'What went wrong': 'Co poszło nie tak',
     'Agent': 'Agent',
     'Answer': 'Odpowiedz',
-    "Answer it on the lab's server.": 'Odpowiedz na serwerze laboratorium.',
     'Answer yes or no.': 'Odpowiedz tak albo nie.',
     'Answer:': 'Odpowiedź:',
     'Attach': 'Załącz',
@@ -480,4 +479,5 @@ PL: dict[str, str] = {
     'Your answer': 'Twoja odpowiedź',
     'pasted image': 'wklejony obraz',
     'the agent asks you': 'agent pyta',
+    "The lab's server doesn't know this.": 'Serwer laboratorium tego nie zna.',
 }

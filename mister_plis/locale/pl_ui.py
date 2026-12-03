@@ -139,6 +139,8 @@ UI: dict[str, str] = {
     "Type the lab server's address, e.g. https://labserver.tail1234.ts.net or http://192.168.1.20:8000.":
         "Wpisz adres serwera laboratorium, np. https://labserver.tail1234.ts.net lub http://192.168.1.20:8000.",
     "That isn't a server's address (e.g. http://192.168.1.20:8000).": "To nie jest adres serwera (np. http://192.168.1.20:8000).",
+    "The lab's server can't be reached now: try again when this computer is on the lab's network.":
+        "Nie ma teraz połączenia z serwerem laboratorium: spróbuj ponownie, gdy komputer będzie w sieci laboratorium.",
     "The file is on the lab's server, which can't be reached now.": "Plik jest na serwerze laboratorium, z którym nie ma teraz połączenia.",
     "That file isn't on the lab's server any more.": "Tego pliku nie ma już na serwerze laboratorium.",
     "Waiting for the lab's server: it is sent when this computer reaches it.":
@@ -1430,6 +1432,7 @@ UI: dict[str, str] = {
     "Files were changed on this machine — going back would lose them. Undo or commit them first.":
         "Pliki zostały zmienione na tym komputerze — powrót by je utracił. Najpierw cofnij lub zatwierdź zmiany.",
     "That version isn't in this checkout.": "Tej wersji nie ma w tej kopii kodu.",
+    "That version can't read what this one has written — going there would break the lab's data.": "Ta wersja nie odczyta tego, co zapisała obecna — przejście na nią zepsułoby dane laboratorium.",
     # the pages (static/js)
     "The list of jobs couldn't be loaded — it may be out of date.": "Nie udało się wczytać listy zadań — może być nieaktualna.",
     "The recent results couldn't be loaded.": "Nie udało się wczytać ostatnich wyników.",

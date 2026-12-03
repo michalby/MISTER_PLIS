@@ -112,6 +112,8 @@ def api_job_title(request: Request, job_id: str, body: dict = Body(default={})):
     svc.jobs.set_title(job, str(body.get("title") or ""))
     if job.title != old:
         _theirs(request, job, f"renamed ({old!r} → {job.title!r})")
+        if svc.sync_client is not None:  # a client: the server's copy follows
+            svc.sync_client.rename(job.id, job.title)
     return {"title": job.title}
 
 

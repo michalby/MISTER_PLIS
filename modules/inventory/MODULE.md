@@ -38,7 +38,7 @@ The lab's reagent and consumables inventories:
 - **Background:** the sync loop (every 15 min / 1 h / 4 h, as chosen).
 - **On a client** (`role = "client"`, `sync.py`): a copy of the server's repository (no git), edited offline. Each
   change waits in `client-outbox.json` and the server applies it as the person; a cell someone changed meanwhile comes
-  back as a conflict for the person (`client-conflicts.json`). New rows get their number from the server. A note's files aren't in the copy: each is fetched from the server when first opened (`sync.file`) and kept in `info-files/<id>/`, beside the copy.
+  back as a conflict for the person (`client-conflicts.json`). New rows get their number from the server. A note's files aren't in the copy: each is fetched from the server when first opened (`sync.file`) and kept in `info-files/<id>/`, beside the copy. A note with files, and a reply, go straight to the server (`sync.call`): they need it reachable; a text note waits in the outbox like any change.
 - **Labels:** the portion labels use the base's label printer (`mister_plis/labels.py`). Its layout options (a
   category letter in a square, a large number on the right, GHS pictograms) are generic, so the renderer stayed in
   the base; this module only fills them in.

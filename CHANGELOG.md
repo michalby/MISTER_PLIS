@@ -4,6 +4,15 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.41.0 — 2026-12-03
+
+- **The app on the lab's notes:** a note with files, and a reply to a note, can now be sent from the MISTER PLIS app
+  (while it reaches the lab's server), not only on the server.
+- **Renaming a job in the app** reaches the server, and a rename on the server of a job sent from the app reaches the
+  app. Deleting a job still doesn't travel: each side keeps its own copy until its own clean-up.
+- **No going back to a version that can't read the lab's data:** *Go back* and switching branches are refused when that
+  code can't read the formats this version has written. The apps follow their server, so they're covered too.
+
 ## 0.40.0 — 2026-12-03
 
 - **Sign-in stops guessing.** After five wrong passwords for one name (from any computer), that name is locked for a

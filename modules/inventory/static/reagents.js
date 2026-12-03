@@ -1027,7 +1027,7 @@
       attachments(i.id, i.files),
       i.agent_note ? el("div", { class: "rg-agent-note" }, MP.icon("info", 14), i.agent_note) : null,
       thread(i),
-      CLIENT ? null : replyBox(i));
+      replyBox(i));
     return el("section", { class: "rg-info-list" }, heading ? el("h3", { class: "rg-sub" }, MP.icon("info", 16), heading) : null, items.map(card));
   }
   function reload() { if (VIEW === "info") infoView(); else if (VIEW === "item") itemView(); }
@@ -1069,7 +1069,6 @@
       return el("div", { class: "rg-answer" }, MP.icon("check", 14), el("span", {}, MP.t("Answer:"), " ", el("b", {}, SAY(String(a.value)))),
         el("span", { class: "muted" }, ` · ${a.user || MP.t("someone")}${a.at ? ` · ${MP.datetime(a.at)}` : ""}`));
     }
-    if (CLIENT) return el("div", { class: "rg-ask muted" }, MP.t("Answer it on the lab's server."));
     const kind = m.ask.kind;
     if (kind === "yes_no" || kind === "choice") {
       const opts = kind === "yes_no" ? ["yes", "no"] : (m.ask.options || []).map(String);
@@ -1210,8 +1209,7 @@
     fileIn.accept = ACCEPT;
     fileIn.addEventListener("change", () => { pick.add([...fileIn.files]); fileIn.value = ""; });
     const attach = $("#rg-info-attach");
-    if (CLIENT) attach.hidden = true;  // files go to the repository through the lab's server
-    else attach.addEventListener("click", () => fileIn.click());
+    attach.addEventListener("click", () => fileIn.click());  // on a client, a note with files goes to the lab's server at once
     const about = () => (VIEW === "item" || VIEW === "edit") && MP.rgCurrent ? MP.rgCurrent : null;
     function place() {
       const r = btn.getBoundingClientRect();

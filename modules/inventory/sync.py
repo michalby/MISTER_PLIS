@@ -386,6 +386,19 @@ def file(svc, rel: str) -> Path | None:
         return None
 
 
+def call(svc, name: str, fields: dict, files: list, person) -> dict:
+    """What a client sends while it reaches the server: a note with files, and replies in a note's conversation."""
+    inv = svc.inventory
+    who = person.name or str(fields.get("user") or "")
+    if name == "add_info":
+        return inv.add_info(str(fields.get("text") or ""), who, reagent=str(fields.get("reagent") or ""),
+                            page=str(fields.get("page") or ""), consumable=str(fields.get("consumable") or ""), files=files)
+    if name == "reply_info":
+        return inv.reply_info(str(fields.get("id") or ""), who, str(fields.get("text") or ""), files=files,
+                              answer_to=str(fields.get("answer_to") or ""), answer=str(fields.get("answer") or ""))
+    raise ToolError("The lab's server doesn't know this.")
+
+
 SYNC = SyncSpec(on_client="copy", revision=revision, snapshot=snapshot, apply_snapshot=apply_snapshot,
                 pending_ops=pending_ops, apply_ops=apply_ops, ops_done=ops_done, conflicts=conflicts, resolve=resolve,
-                file=file)
+                file=file, call=call)

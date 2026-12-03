@@ -749,6 +749,7 @@ each side's own business (the server's NAS backup).
  "tool_order": ["<source>", …], "tool_bundled": ["<source>"],
  "labels": [{"id", "at", "body": {"labels": […], "options": {…}}, "count", "title", "error", "held", "confirmed"}],
  "feedback": [{"id", "kind", "text", "user", "page", "where", "created", "status", "device", "error"}],
+ "titles": {"<job id>": "<new title>"},
  "last_sync": …, "last_ok": …, "last_error": "", "offline_why": "",
  "lab": {"lab_name", "language", "modules_on": ["<module>", …]}, "last_instance": "<the server's instance id>",
  "held": {"from": "<another server's instance id>", "at", "labels": int, "changes": int}, "update_needed": ""|"app"|"server"}
@@ -757,7 +758,7 @@ each side's own business (the server's NAS backup).
 Optional, older files lack them: `lab` (from 0.37.0) is what the server says of its lab at each sync (the client shows
 its name, uses its language and only its modules); `held` (from 0.37.0) is set when the client is paired with another lab's server
 while labels or module changes made for the first still wait (they wait for the person; `{}` = none); `update_needed`
-says which side must be updated when the two sync in different ways.
+says which side must be updated when the two sync in different ways; `titles` (from 0.41.0) are job renames made on the client, waiting to be sent to the server.
 
 Its token is in `<instance>/secrets/sync-token.json` (`{"token", "address"}`, readable by the computer's user only).
 The server's tool sources are unpacked in `<data>/sync/tools/<source>/` (their packages in `<data>/sync/tool-packages/`).

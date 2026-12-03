@@ -225,3 +225,25 @@ def test_the_copy_holds_only_the_inventory(pair):
     with pytest.raises(Exception, match="isn't on the lab's server"):
         pair.sc.module_file("inventory", f"info/{note['id']}/nothing.png", path.with_name("x"))
     assert not path.with_name("x").exists()
+
+
+def test_a_note_with_files_and_a_reply_go_from_the_computer_to_the_server(pair):
+    pair.sc.sync_once()
+    computer = pair.computer
+    with pytest.raises(Exception, match="lab's server"):  # not wired to the server: refused, as before
+        computer.add_info("label photo", "Ola", files=[("label.png", PNG)])
+    computer.call_server = lambda name, fields, files: pair.sc.module_call("inventory", name, fields, files)
+    computer.fetch_file = lambda rel, dest: pair.sc.module_file("inventory", rel, dest)
+    note = computer.add_info("label photo", "someone", reagent="1", files=[("label.png", PNG)])
+    on_server = next(i for i in pair.server.infos() if i["id"] == note["id"])
+    assert on_server["user"] == "Ola" and on_server["files"][0]["name"] == "label.png"  # as the paired person
+    assert [i["id"] for i in computer.infos("1")] == [note["id"]]  # shown here before the next sync
+    assert computer.info_file(note["id"], "label.png")[0].read_bytes() == pair.server.info_file(note["id"], "label.png")[0].read_bytes()
+    computer.reply_info(note["id"], "Ola", "and the SDS", files=[("sds.pdf", b"%PDF-1.4 y")])
+    thread = next(i for i in pair.server.infos() if i["id"] == note["id"])["thread"]
+    assert thread[-1]["text"] == "and the SDS" and thread[-1]["files"][0]["name"] == "sds.pdf"
+    assert computer.infos("1")[0]["thread"][-1]["text"] == "and the SDS"
+    computer.add_info("just text", "Ola")  # without files: queued, as before
+    assert [o["kind"] for o in INVENTORY_SYNC.pending_ops(SimpleNamespace(inventory=computer))] == ["info"]
+    with pytest.raises(Exception, match="doesn't know"):
+        pair.sc.module_call("inventory", "delete_info", {"id": note["id"]})

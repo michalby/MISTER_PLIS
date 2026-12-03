@@ -287,6 +287,42 @@ def last_update() -> dict:
     return d if isinstance(d, dict) and all(COMMIT.match(str(d.get(k) or "")) for k in ("from", "to")) else {}
 
 
+def _reads_of(rev: str) -> dict | None:
+    """The formats the code at ``rev`` can read (its formats.READS), or None when it can't be told (no register)."""
+    import ast
+
+    code, src = git("show", f"{rev}:mister_plis/formats.py")
+    if code != 0:
+        return None
+    try:
+        for node in ast.parse(src).body:
+            target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0] if isinstance(node, ast.Assign) else None
+            if isinstance(target, ast.Name) and target.id == "READS" and node.value is not None:
+                reads = ast.literal_eval(node.value)
+                return reads if isinstance(reads, dict) else None
+    except (SyntaxError, ValueError):
+        return None
+    return None
+
+
+def cant_read(rev: str) -> list[str]:
+    """The formats this version writes that the code at ``rev`` can't read: going there would strand the lab's data
+    (and the clients, which follow their server). Empty when it reads them all, or when that can't be told."""
+    from .formats import WRITES
+
+    reads = _reads_of(rev) or {}
+    return sorted(n for n, v in WRITES.items()
+                  if isinstance(reads.get(n), (list, tuple)) and len(reads[n]) == 2 and v > reads[n][1])
+
+
+def _too_old(rev: str) -> list[dict] | None:
+    too_new = cant_read(rev)
+    if not too_new:
+        return None
+    return [{"name": "That version can't read what this one has written — going there would break the lab's data.",
+             "ok": False, "output": ", ".join(too_new)}]
+
+
 def go_back(to: str = "") -> dict:
     """Put the code back to ``to`` (default: the commit before the last update), the way an update brings new code:
     refused over local edits, packages installed, checked that it starts. The caller restarts."""
@@ -299,6 +335,9 @@ def go_back(to: str = "") -> dict:
                                          "ok": False, "output": porcelain}]}
     if git("cat-file", "-e", f"{to}^{{commit}}")[0] != 0:
         return {"ok": False, "steps": [{"name": "That version isn't in this checkout.", "ok": False, "output": to}]}
+    refused = _too_old(to)
+    if refused:
+        return {"ok": False, "steps": refused}
     old = head_info()["commit"]
     steps: list[dict] = []
     code, out = git("reset", "--hard", to)
@@ -374,6 +413,9 @@ def switch(branch: str, remember: bool = True) -> dict:
     steps.append({"name": "git fetch", "ok": code == 0, "output": out})
     if code != 0:
         return {"ok": False, "steps": steps}
+    refused = _too_old(f"origin/{branch}")
+    if refused:
+        return {"ok": False, "steps": steps + refused}
     has_local = git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")[0] == 0
     if has_local:
         code, out = git("checkout", branch)
@@ -394,7 +436,7 @@ def switch(branch: str, remember: bool = True) -> dict:
 
 
 # ---- updating by itself at night -------------------------------------------------------------------------
-# For code pushed from elsewhere (Claude Code on the web, another computer): the server pulls it between 3 and
+# For code pushed from another computer: the server pulls it between 3 and
 # 5 at night, only when nobody's job is running and nothing was edited on this machine, then restarts.
 AUTO_MODES = ("off", "night")
 NIGHT = (3, 5)  # from 3:00 to 4:59, local time

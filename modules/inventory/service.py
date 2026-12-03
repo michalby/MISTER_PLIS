@@ -334,6 +334,8 @@ class Inventory:
         self.copy_mode = False
         # …and how a note's file is fetched from the lab's server there: (relative path, where to put it)
         self.fetch_file: Callable[[str, Path], None] | None = None
+        # …and how a note with files, or a reply, is sent there at once: (name, fields, files) → the server's answer
+        self.call_server: Callable[[str, dict, list], dict] | None = None
 
     @property
     def on_client(self) -> bool:
@@ -879,8 +881,10 @@ class Inventory:
         if not text and not files:
             raise ToolError("Write a few words first.")
         if files:
-            self._server_only()
             _check_files(files)
+            if self.on_client:  # files go to the repository through the lab's server, at once
+                return self._on_server("add_info", {"text": text, "user": user, "reagent": str(reagent or ""),
+                                                    "page": page, "consumable": str(consumable or "")}, files)
         cats = {c.INFO_FIELD: c for c in self.catalogues()}
         rid, cat = (str(reagent), cats["reagent"]) if reagent else (str(consumable), cats.get("consumable")) if consumable else ("", None)
         if rid and cat is None:
@@ -997,13 +1001,15 @@ class Inventory:
                    answer_to: str = "", answer: str = "") -> dict:
         """A person's reply in a note's conversation: more text and files, and/or the answer to one of the agent's
         questions (``answer_to``: its message id). The note is open again (``new``), for the agent's next run."""
-        self._server_only()
         text = _nfc(text).strip()[:MAX_INFO]
         files = list(files or [])
         answer = _nfc(answer).strip()[:MAX_ANSWER]
         if not text and not files and not answer_to:
             raise ToolError("Write a few words first.")
         _check_files(files)
+        if self.on_client:  # a conversation is the server's: sent there at once
+            return self._on_server("reply_info", {"id": iid, "text": text, "user": user, "answer_to": answer_to,
+                                                  "answer": answer}, files)
         with self.lock:
             self._no_merge()
             p = self._info_dir() / f"{iid}.json"
@@ -1038,6 +1044,18 @@ class Inventory:
             _write_json(p, i)
             self.commit(f"Reply to info {iid}: {_line('; '.join(what), 60)}", user, [f"Info: {iid}", "Action: info"])
         return i
+
+    def _on_server(self, name: str, fields: dict, files: list[tuple[str, bytes]]) -> dict:
+        """On a client: a note's change done by the lab's server now; its answer (the note) is put into this copy
+        straight away, so it shows before the next sync brings the server's copy."""
+        if self.main.call_server is None:
+            self._server_only()
+        note = self.main.call_server(name, fields, files)
+        if isinstance(note, dict) and INFO_ID.fullmatch(str(note.get("id") or "")):
+            with self.lock:
+                self._info_dir().mkdir(parents=True, exist_ok=True)
+                _write_json(self._info_dir() / f"{note['id']}.json", note)
+        return note
 
     def discard_changes(self) -> None:
         """Undo files changed but not committed (a set of changes that failed half-way)."""

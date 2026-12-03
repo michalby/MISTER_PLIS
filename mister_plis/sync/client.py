@@ -118,8 +118,8 @@ class SyncClient:
         self.packages_dir = self.dir / "tool-packages"  # …and their own packages
         self.on_tools: Callable[[], None] | None = None  # the tools changed: load them again (set by the app)
         # (phase "push"/"pull", conn, client) → None: the server's jobs this client sends, the tools, the modules
-        self.steps: list[Callable] = [self._remote_step, self._labels_step, self._feedback_step, self._tools_step,
-                                      self._modules_step]
+        self.steps: list[Callable] = [self._remote_step, self._labels_step, self._feedback_step, self._titles_step,
+                                      self._tools_step, self._modules_step]
         self.modules = None  # the app's modules (Module.sync: their data on this client)
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
@@ -139,7 +139,8 @@ class SyncClient:
                          ("pinned", []), ("keep_jobs", 100), ("keep_gb", 20), ("cursor", None), ("last_sync", None),
                          ("last_ok", None), ("last_error", ""), ("offline_why", ""), ("tool_where", {}), ("tool_server_ok", {}),
                          ("tool_versions", {}), ("tool_requirements", {}), ("tool_order", []), ("tool_bundled", []),
-                         ("remote", {}), ("modules", {}), ("labels", []), ("feedback", []), ("lab", {}), ("held", {}), ("update_needed", "")):
+                         ("remote", {}), ("modules", {}), ("labels", []), ("feedback", []), ("lab", {}), ("held", {}), ("update_needed", ""),
+                         ("titles", {})):
                 d.setdefault(k, v)
             return d
 
@@ -539,7 +540,8 @@ class SyncClient:
         local = self.jobs.get(job_id)
         if local is not None and local.device and local.device == self.device_name and job_id in st["sent"] \
                 and local.status != WAITING:
-            return 0  # this client's own job, which it sent: the same here
+            self._take_title(c, local)  # this client's own job, which it sent: the same here, but for a new title
+            return 0
         try:
             d = self._call(c, "GET", f"/jobs/{job_id}")
         except ToolError:
@@ -552,7 +554,7 @@ class SyncClient:
         man = d.get("manifest") or {"files": []}
         key = [rec.get("status"), rec.get("finished"), len(man["files"]), sum(f["size"] for f in man["files"])]
         if local is not None and st["pulled"].get(job_id, {}).get("key") == key and local.status != WAITING:
-            if (rec.get("title") or "") != local.title:  # only renamed: the record, not the files
+            if (rec.get("title") or "") != local.title and job_id not in self.state()["titles"]:  # only renamed
                 self.jobs.set_title(local, rec.get("title") or "")
             return 0
         if local is None and not force and not self._wanted(float(rec.get("created") or 0)):
@@ -941,6 +943,46 @@ class SyncClient:
         else:
             raise ToolError("Choose print or remove.")
 
+    # ---- a job renamed here: the new title goes to the server with the sync ----
+    def rename(self, job_id: str, title: str) -> None:
+        """A job's title changed on this client: the server's copy follows at the next sync (the newest title wins)."""
+        if not _valid_id(job_id):
+            return
+        with self.state_lock:
+            st = self.state()
+            st["titles"][job_id] = title
+            self.save(st)
+        self.wake()
+
+    def _titles_step(self, phase: str, c, _client) -> None:
+        if phase != "push":
+            return
+        for job_id, title in list(self.state()["titles"].items()):
+            try:
+                self._call(c, "POST", f"/jobs/{job_id}/title", json={"title": title})
+            except Offline:
+                raise
+            except Refused:
+                raise
+            except ToolError:
+                pass  # not on the server (yet: when it is sent, it has this title), or not this person's
+            with self.state_lock:
+                st = self.state()
+                if st["titles"].get(job_id) == title:  # not renamed again meanwhile
+                    st["titles"].pop(job_id, None)
+                    self.save(st)
+
+    def _take_title(self, c, local) -> None:
+        """One of this client's own jobs renamed on the server: only its title comes back."""
+        if local.id in self.state()["titles"]:
+            return
+        try:
+            rec = self._call(c, "GET", f"/jobs/{local.id}").get("record") or {}
+        except ToolError:
+            return
+        if "title" in rec and (rec.get("title") or "") != local.title:
+            self.jobs.set_title(local, rec.get("title") or "")
+
     # ---- feedback for the lab's Feedback list: sent with the sync ----
     def send_feedback(self, kind: str, text: str, user: str = "", page: str = "", where: str = "") -> bool:
         """Feedback written on this computer goes onto the lab's server's Feedback list: at once when the server can be
@@ -1043,6 +1085,24 @@ class SyncClient:
             return self._call(c, "GET", "/jobs", params={"scope": scope, "limit": limit}).get("jobs", [])
         finally:
             _close(c)
+
+    def module_call(self, mid: str, name: str, fields: dict, files: list[tuple[str, bytes]] | None = None) -> dict:
+        """Ask the server to do something for a module now (SyncSpec.call); a sync follows, to bring what changed."""
+        try:
+            c, _ = self._open()
+        except Offline:
+            raise ToolError("The lab's server can't be reached now: try again when this computer is on the lab's "
+                            "network.") from None
+        try:
+            out = self._call(c, "POST", f"/modules/{quote(mid)}/call/{quote(name)}", data=fields,
+                             files=[("files", (n, d)) for n, d in files or []] or None)
+        except Offline:
+            raise ToolError("The lab's server can't be reached now: try again when this computer is on the lab's "
+                            "network.") from None
+        finally:
+            _close(c)
+        self.wake()
+        return out
 
     def module_file(self, mid: str, rel: str, dest: Path) -> None:
         """Download a file of a module's data from the server (SyncSpec.file) to ``dest``: whole, or not at all."""

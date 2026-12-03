@@ -321,6 +321,13 @@ def register(app, svc: SimpleNamespace) -> None:
             out["manifest"] = manifest.build(job.workdir, job_id)
         return out
 
+    @app.post(f"{PREFIX}/jobs/{{job_id}}/title", dependencies=SYNC)
+    def job_title(request: Request, job_id: str, body: dict = Body(default={})):
+        """A job renamed on a client: its person's own (an admin's device: any)."""
+        job = job_or_404(job_id, person_of(request))
+        jobs.set_title(job, str(body.get("title") or ""))
+        return {"title": job.title}
+
     @app.get(f"{PREFIX}/jobs/{{job_id}}/files/{{rel:path}}", dependencies=SYNC)
     def job_file(request: Request, job_id: str, rel: str):
         job = job_or_404(job_id, person_of(request))
@@ -551,6 +558,25 @@ def register(app, svc: SimpleNamespace) -> None:
         if path is None or not Path(path).is_file():
             raise HTTPException(404, tr("That file isn't on the lab's server any more."))
         return FileResponse(path, headers={"X-Content-Type-Options": "nosniff"})
+
+    @app.post(f"{PREFIX}/modules/{{mid}}/call/{{name}}", dependencies=SYNC)
+    async def module_call(request: Request, mid: str, name: str):
+        """Something a client does while it reaches the server (SyncSpec.call): fields and files as a form."""
+        spec, service = spec_of(mid)
+        if spec.call is None:
+            raise HTTPException(404, tr("No such module."))
+        form = await request.form()
+        fields, files = {}, []
+        for k, v in form.multi_items():
+            if hasattr(v, "read"):
+                if v.filename:
+                    files.append((v.filename, await v.read()))
+            else:
+                fields[k] = str(v)
+        try:
+            return await asyncio.to_thread(spec.call, service, name, fields, files, person_of(request))
+        except ToolError as e:
+            return JSONResponse({"error": tr(str(e))}, status_code=422)
 
     @app.post(f"{PREFIX}/modules/{{mid}}/ops", dependencies=SYNC)
     def module_ops(request: Request, mid: str, body: dict = Body(default={})):
