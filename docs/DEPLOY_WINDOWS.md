@@ -1,6 +1,6 @@
 # MISTER PLIS on Windows
 
-*November 2026 (docs/PREP_PLAN.md R4). On Windows, MISTER PLIS runs in **Docker Desktop** — the same image as on
+*November 2026. On Windows, MISTER PLIS runs in **Docker Desktop** — the same image as on
 Linux ([DEPLOY_LINUX.md](DEPLOY_LINUX.md)). (It also runs straight from a git clone with Python —
 `scripts\run.sh` in Git Bash — which is what the tests check, but a lab server is easier to keep running in Docker.)*
 

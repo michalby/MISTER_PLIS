@@ -96,7 +96,7 @@ def api_job(request: Request, job_id: str):
 
 
 def _theirs(request: Request, job, what: str) -> None:
-    """Someone else's job changed: anyone may (the lab's choice, D4), and the activity log says who did it to whose."""
+    """Someone else's job changed: anyone may (the lab's choice), and the activity log says who did it to whose."""
     from .. import role
 
     name = from_cookies(request.cookies)["name"]

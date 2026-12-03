@@ -97,7 +97,7 @@ the page that makes it (from another computer, with the setup code the server pr
 admin makes everyone else's — each gets a temporary password and chooses their own at the first sign-in. Admins change Settings;
 members do the everyday work. The name on everyone's results is their account's. The same panel shows the activity
 log (sign-ins, accounts, changes to the settings, someone else's work changed or deleted). Locked out: `python -m mister_plis account reset "<name>"` on the
-server. docs/SECURITY_AUDIT.md §7.
+server.
 
 **People.** **Settings → People** lists everyone who added anything — ran a job, sent feedback or kept something in Time Machine — under
 the name set in the top bar, with how many jobs and when they were last here; a name opens their jobs in **Jobs & results**. **Merge into…** joins two names of one
@@ -323,12 +323,8 @@ or put `lab_file = "labs/example.toml"` in `config.toml`: a server that isn't se
 A lab file never holds a token or password. Applying one again shows each change first; what it leaves out stays as
 it is. **Moving a server** to another machine (the jobs, Time Machine, settings, everything):
 **Settings → Server & updates → Move this server**, then **Everything from another server** on the new server's setup
-page. The beta — our lab, a test MacBook, a friend's lab — and how a move works: [docs/BETA.md](docs/BETA.md); where it is going
-(any server, several computers, releases): [docs/FINAL_VERSION.md](docs/FINAL_VERSION.md).
-The security review behind the accounts and the other protections: [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) (and the
-later [docs/AUDIT_2026-12.md](docs/AUDIT_2026-12.md)).
-The plan and the decisions behind it are in [docs/LAB_SETUP_PLAN.md](docs/LAB_SETUP_PLAN.md); the format is in
-[docs/FORMATS.md](docs/FORMATS.md) §12.
+page. The beta — our lab, a test MacBook, a friend's lab — and how a move works: [docs/BETA.md](docs/BETA.md).
+The lab file's format is in [docs/FORMATS.md](docs/FORMATS.md) §12.
 
 ## How updating works
 
@@ -410,7 +406,7 @@ modules/                large modules, one folder each (see docs/MODULES.md)
   notebook/             the lab's Obsidian notes, read-only, beside every page
 labs/                   lab files: example.toml (a made-up lab) and template.toml with every setting
 bundled-tools.toml      the tool sources that come with MISTER PLIS (the basic tools), fetched into bundled-tools/
-docs/                   ARCHITECTURE, MODULES, ADDING_TOOLS, FORMATS, CLIENT, RELEASES, DEPLOY_*, reorg/ (the reorganisation)
+docs/                   ARCHITECTURE, MODULES, ADDING_TOOLS, FORMATS, CLIENT, RELEASES, DEPLOY_*, TODO (what is left to do)
 scripts/                setup, run, dev, build_app (the Mac server app), install/uninstall service, lock, release, make_feed, make_constraints
 deploy/, Dockerfile     Docker, HTTPS with Caddy, the systemd unit
 macos/                  the Mac app's launcher (Swift) and icon renderer

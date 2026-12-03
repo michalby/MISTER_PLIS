@@ -6,7 +6,7 @@
 #   ./scripts/build_app.sh
 #   MISTER_PLIS_REPO_URL=https://github.com/you/fork.git ./scripts/build_app.sh   # other repo
 #   MISTER_PLIS_LAB_FILE=labs/ourlab.toml ./scripts/build_app.sh   # set a new Mac up from this lab file on first launch
-#                                          # (a path in the repository, or an https:// address; docs/LAB_SETUP_PLAN.md)
+#                                          # (a path in the repository, or an https:// address)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd -P)"

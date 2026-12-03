@@ -1,4 +1,4 @@
-"""Restarting the server on each system (docs/PREP_PLAN.md R2), and waiting for the port at start."""
+"""Restarting the server on each system, and waiting for the port at start."""
 
 import os
 import socket

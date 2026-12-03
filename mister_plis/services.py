@@ -103,7 +103,7 @@ class Services:
 
     def log_activity(self, request: Request, text: str) -> None:
         """A line in the activity log (Settings → People → Activity), by the person behind ``request`` — e.g. someone
-        deleting a colleague's kept result (docs/AUDIT_2026-12.md S12: logged, not refused)."""
+        deleting a colleague's kept result (logged, not refused)."""
         person = access.current(request)
         self.lab_accounts.audit(person.name, text, access.where(request))
 
@@ -369,7 +369,7 @@ def _job_env() -> dict:
 
 def group_writable(*folders: Path) -> None:
     """``job_user`` (config.toml): the job's own folders writable by that user too, through the shared group — only
-    these, not the server's own state (docs/AUDIT_2026-12.md S7: no umask for the whole server)."""
+    these, not the server's own state (no umask for the whole server)."""
     for top in folders:
         try:
             if not top.exists():
@@ -458,7 +458,7 @@ def build() -> Services:
             feedback=svc.feedback,
             print_labels=lambda body: svc.printer.print(svc.labels_from(body), svc.label_options(body))))
 
-        def revoke(acct: dict) -> None:  # a reset or changed password: the account's computers sign in again (S4)
+        def revoke(acct: dict) -> None:  # a reset or changed password: the account's computers sign in again
             if acct.get("id"):
                 svc.sync_svc.devices.remove_account(account=acct["id"])
 

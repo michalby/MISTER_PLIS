@@ -1,4 +1,4 @@
-"""The sync between a lab's server and the clients that run MISTER PLIS on their own (docs/CLIENT_PLAN.md).
+"""The sync between a lab's server and the clients that run MISTER PLIS on their own.
 
 - **On the server** (``role = "server"``, the default): devices and their tokens (:mod:`.devices`), the change journal
   (:mod:`.journal`) and the sync API at ``/api/sync/v1/`` (:mod:`.server`).

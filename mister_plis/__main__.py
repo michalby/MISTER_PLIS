@@ -1,6 +1,6 @@
 """Start the server: ``python -m mister_plis [--port 8000] [--reload]``.
 
-Set up the lab from a lab file (docs/LAB_SETUP_PLAN.md):
+Set up the lab from a lab file:
 ``python -m mister_plis setup labs/<name>.toml [--check] [--yes]`` and ``python -m mister_plis export [file]``.
 Move a whole server: ``python -m mister_plis transfer export|check|import <folder>`` (mister_plis/transfer.py).
 """

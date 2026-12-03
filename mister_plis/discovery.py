@@ -1,4 +1,4 @@
-"""Finding the lab's server on the local network (Bonjour / mDNS, as a phone finds a printer; docs/CLIENT_PLAN.md §4.6).
+"""Finding the lab's server on the local network (Bonjour / mDNS, as a phone finds a printer).
 
 The server announces ``_mister-plis._tcp`` with its instance id; a client looks for it on the connect page (Lab
 server) and asks each one it hears of for ``/api/sync/v1/hello``. Only one that answers with the instance id it

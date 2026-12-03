@@ -329,7 +329,7 @@ PL: dict[str, str] = {
     "Open the solution calculator with this reagent's name, molar mass and purity filled in":
         'Otwórz kalkulator roztworów z nazwą, masą molową i czystością tego odczynnika',
     'The list to order, grouped by producer, to print': 'Lista do zamówienia, pogrupowana według producentów, do wydruku',
-    # the repository, changed on the Settings tab or by the lab's setup (docs/LAB_SETUP_PLAN.md)
+    # the repository, changed on the Settings tab or by the lab's setup
     'Repository': 'Repozytorium',
     'A GitHub address, or a folder on this computer with git in it; empty keeps the inventory on this server only. What was synced from the current repository is kept on the server, set aside, and the new one comes in at the next sync.':
         'Adres na GitHubie albo folder na tym komputerze z gitem; puste pole zostawia inwentarz tylko na tym serwerze. To, co zsynchronizowano z obecnego repozytorium, zostaje na serwerze, odłożone na bok, a nowe przychodzi przy następnej synchronizacji.',
@@ -375,7 +375,7 @@ PL: dict[str, str] = {
     # a client's copy (sync.py)
     "On this computer, only the reagents and consumables themselves are edited: change this on the lab's server.":
         "Na tym komputerze edytuje się tylko same odczynniki i materiały: zmień to na serwerze laboratorium.",
-    # values checked when a cell is saved, and the sync's messages (December 2026 audit, M11)
+    # values checked when a cell is saved, and the sync's messages
     '“{label}” is yes or no.': '„{label}”: tak albo nie.',
     '“{label}” must be a number (got “{value}”).': '„{label}” musi być liczbą (wpisano „{value}”).',
     '“{label}” must be a whole number (got “{value}”).': '„{label}” musi być liczbą całkowitą (wpisano „{value}”).',

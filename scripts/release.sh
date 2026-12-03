@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build a release of the version in mister_plis/__init__.py, by hand (there is no CI — docs/PREP_PLAN.md R5).
+# Build a release of the version in mister_plis/__init__.py, by hand (there is no CI).
 #   ./scripts/release.sh [beta|stable]
 # It checks, tests and builds; it publishes nothing. What to publish, and where, is printed at the end (the owner
-# decides: docs/FINAL_VERSION.md F1, F2).
+# decides).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CHANNEL="${1:-beta}"

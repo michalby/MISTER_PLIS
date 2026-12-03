@@ -1,4 +1,4 @@
-"""Time Machine and the clients (Module.sync; docs/CLIENT_PLAN.md §4.3).
+"""Time Machine and the clients (Module.sync).
 
 Time Machine stays on the lab's server: a client can't browse it. What a client gets is small — the lab's projects
 (id, name, colour) and the ids of the jobs kept in Time Machine — so it can show which of its jobs are kept and offer

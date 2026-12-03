@@ -81,7 +81,7 @@ def read_manifest(folder: Path) -> dict:
     return src
 
 
-# Tool sources that come with MISTER PLIS (docs/PREP_PLAN.md R7): bundled-tools/<name>/, as bundled-tools.toml lists
+# Tool sources that come with MISTER PLIS: bundled-tools/<name>/, as bundled-tools.toml lists
 # them — never committed here. A release brings them (scripts/release.sh); a server running from a git checkout fetches
 # them itself (ToolSources.ensure_bundled), at the tag listed.
 BUNDLED_DIR = ROOT / "bundled-tools"
@@ -117,7 +117,7 @@ class ToolSources:
         self.bundled_root = bundled_root or BUNDLED_DIR
         self.file = data_path / "tool_sources.json"
         self.root = data_path / "tool-sources"
-        self.packages_root = data_path / "tool-packages"  # each source's packages, beside the app's own (R6)
+        self.packages_root = data_path / "tool-packages"  # each source's packages, beside the app's own
         self.lock = threading.RLock()
         self.errors: dict[str, str] = {}
         self.pip_extra: list[str] = []  # extra pip arguments (tests: --no-index)
@@ -245,7 +245,7 @@ class ToolSources:
         return self.bundled_off()
 
     def on_server(self) -> list[str]:
-        """The tools a client sends to this server to run (``[tools] on_server``; docs/CLIENT_PLAN.md §4.3), whatever
+        """The tools a client sends to this server to run (``[tools] on_server``), whatever
         the client has. A tool whose ``needs`` a client can't meet goes to the server anyway."""
         ids = self._stored().get("on_server")
         return [str(x) for x in ids if isinstance(x, str)] if isinstance(ids, list) else []
@@ -647,8 +647,7 @@ class ToolSources:
 
     def _install_if_on(self, s: dict, old: str = "") -> dict:
         """Install the source's packages now if it is switched on. One that is off — a source that isn't trusted, waiting
-        for its review — gets them when it is switched on (at the next start): installing a package can run its code
-        (docs/SECURITY_AUDIT.md H4)."""
+        for its review — gets them when it is switched on (at the next start): installing a package can run its code."""
         if not s.get("enabled"):
             return {"ok": True, "installed": False, "later": True}
         return self._requirements(s, old)
@@ -711,7 +710,7 @@ class ToolSources:
 
 def requirements_file(folder: Path, man: dict) -> Path:
     """A tool source's requirements file, as its manifest names it, inside its folder: a name that leads out of it
-    ("../../secrets/x", an absolute path, a link elsewhere) counts as none (docs/AUDIT_2026-12.md S16)."""
+    ("../../secrets/x", an absolute path, a link elsewhere) counts as none."""
     root = Path(folder).resolve()
     name = str(man.get("requirements") or "requirements.txt")
     try:

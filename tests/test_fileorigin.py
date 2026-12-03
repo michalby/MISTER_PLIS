@@ -1,4 +1,4 @@
-"""Stored files from an origin of their own (mister_plis/fileorigin.py; SECURITY_AUDIT.md "Later")."""
+"""Stored files from an origin of their own (mister_plis/fileorigin.py)."""
 
 from __future__ import annotations
 

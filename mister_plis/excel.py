@@ -93,7 +93,7 @@ def _style_sheet(ws, df) -> None:
 
 def no_formulas(ws) -> None:
     """Text that starts with "=" stays text: a sample name someone typed as ``=HYPERLINK(…)`` must not become a formula
-    when the workbook is opened (docs/SECURITY_AUDIT.md L2)."""
+    when the workbook is opened."""
     for row in ws.iter_rows():
         for cell in row:
             if cell.data_type == "f":

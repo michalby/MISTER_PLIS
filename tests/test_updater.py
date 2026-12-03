@@ -49,7 +49,7 @@ def test_a_development_server_tells_clients_the_checkout_commit_now(monkeypatch)
     assert updater.running_commit() == "b" * 40
 
 
-# ---- an update that can't be used is undone; a start that crashes falls back (B1) ------------------------------------
+# ---- an update that can't be used is undone; a start that crashes falls back ------------------------------------
 
 def _repo(tmp_path, monkeypatch):
     """A code checkout (cloned from an "origin" on disk) that the updater works in, and its two commits."""

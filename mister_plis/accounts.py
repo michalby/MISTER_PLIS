@@ -1,4 +1,4 @@
-"""The lab's accounts: who may use this server, and who may change its settings (docs/SECURITY_AUDIT.md §7).
+"""The lab's accounts: who may use this server, and who may change its settings.
 
 - **Accounts** (``<data>/accounts.json``, :data:`FORMAT`): a name, a role (``admin``: may change Settings; ``member``:
   the everyday work), a password kept only as a scrypt hash. In the data folder, so a moved server keeps them; left out
@@ -277,7 +277,7 @@ class Accounts:
         password = temporary_password()
         acct = self._change(name, password=hash_password(password), must_change=True, reset_at=round(_now(), 3))
         self.end_sessions(acct["name"])
-        self.on_password_changed(acct)  # its computers sign in again (the sync's devices: S4)
+        self.on_password_changed(acct)  # its computers sign in again (the sync's devices)
         self.audit(by, f"reset the password of {acct['name']}")
         return password
 
@@ -396,7 +396,7 @@ class Accounts:
 
 
 class Throttle:
-    """Stops guessing (docs/AUDIT_2026-12.md S5). Each sign-in reserves its attempt *before* the password is checked
+    """Stops guessing. Each sign-in reserves its attempt *before* the password is checked
     (:meth:`begin`, under the lock), so many guesses sent at once are counted as many; at most :attr:`CONCURRENT`
     checks run at once for one address.
 

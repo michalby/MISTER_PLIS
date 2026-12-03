@@ -132,7 +132,7 @@ async def api_client_bring(body: dict = Body(default={})):
 
 @router.post("/api/client/settings", dependencies=WORK)
 def api_client_settings(body: dict = Body(default={})):
-    """How much this client keeps: the newest N jobs, at most so many GB (docs/CLIENT_PLAN.md §1)."""
+    """How much this client keeps: the newest N jobs, at most so many GB."""
     changes = {}
     for key, low, high in (("keep_jobs", 10, 5000), ("keep_gb", 1, 2000)):
         if key in body:

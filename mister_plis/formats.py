@@ -1,4 +1,4 @@
-"""The formats register (docs/PREP_PLAN.md R5): which version of each on-disk format this MISTER PLIS writes, and which
+"""The formats register: which version of each on-disk format this MISTER PLIS writes, and which
 versions it can read.
 
 A version that writes a new format says so here (and ``tests/test_formats_register.py`` fails until it does, since each

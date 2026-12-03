@@ -1,4 +1,4 @@
-"""The sync engine on a client (``role = "client"``; docs/CLIENT_PLAN.md §4).
+"""The sync engine on a client (``role = "client"``).
 
 The client always starts the sync, and only when it can reach the lab's server: it sends the jobs it ran (their files
 in pieces that resume after a broken connection, then the record), sends the jobs it keeps for the server to run and
@@ -191,7 +191,7 @@ class SyncClient:
         return str(self.state()["device"].get("name") or "")
 
     def _apply_device(self) -> None:
-        """The jobs this client runs carry its name, and its short name in their ids (docs/CLIENT_PLAN.md §4.4)."""
+        """The jobs this client runs carry its name, and its short name in their ids."""
         dev = self.state()["device"]
         self.jobs.device_name = str(dev.get("name") or "")
         self.jobs.device_short = str(dev.get("short") or "")
@@ -758,7 +758,7 @@ class SyncClient:
 
     def runs_on_server(self, tool) -> bool:
         """Whether a job of ``tool`` goes to the server: the lab says so ([tools] on_server), or this client can't run
-        it (a program, a GPU it doesn't have) and the server can (C2)."""
+        it (a program, a GPU it doesn't have) and the server can."""
         st = self.state()
         if not self.paired:
             return False
@@ -861,9 +861,9 @@ class SyncClient:
         job.status, job.error, job.finished, job.saved_message = "failed", why, time.time(), ""
         job.save_meta()
 
-    # ---- labels for the lab's printer (C3): printed by the server, kept here while it can't be reached ----
+    # ---- labels for the lab's printer: printed by the server, kept here while it can't be reached ----
     def print_labels(self, body: dict) -> str:
-        """Labels from a client are printed by the lab's server, on its printer (C3). When the server can't be reached
+        """Labels from a client are printed by the lab's server, on its printer. When the server can't be reached
         they wait in the queue and are printed at the next sync."""
         labels = body.get("labels") if isinstance(body, dict) else None
         if not isinstance(labels, list) or not labels:
@@ -1037,7 +1037,7 @@ class SyncClient:
         raise ToolError("No such change in the queue.")
 
     def lab_jobs(self, scope: str = "mine", limit: int = 200) -> list[dict]:
-        """The person's (or the lab's) jobs on the server, while it is reachable (C1: the list, no files)."""
+        """The person's (or the lab's) jobs on the server, while it is reachable (the list, no files)."""
         c, _ = self._open()
         try:
             return self._call(c, "GET", "/jobs", params={"scope": scope, "limit": limit}).get("jobs", [])

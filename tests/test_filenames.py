@@ -1,5 +1,4 @@
-"""File and folder names any system can use: Windows and SMB shares refuse some that macOS and Linux allow
-(docs/PREP_PLAN.md R2). Folders written before keep their names and are still found."""
+"""File and folder names any system can use: Windows and SMB shares refuse some that macOS and Linux allow. Folders written before keep their names and are still found."""
 
 import shutil
 from pathlib import Path

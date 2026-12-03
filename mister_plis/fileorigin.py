@@ -1,4 +1,4 @@
-"""Stored files from an origin of their own (docs/SECURITY_AUDIT.md, "Later").
+"""Stored files from an origin of their own.
 
 The files people and tools keep (a job's inputs and results, Time Machine's copies) are served sandboxed and, where
 they could run anything, only downloaded (mister_plis/serving.py). As one more wall, the pages also get them from a

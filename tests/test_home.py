@@ -1,4 +1,4 @@
-"""The instance's folder (MISTER_PLIS_HOME) apart from the code folder (docs/PREP_PLAN.md R1)."""
+"""The instance's folder (MISTER_PLIS_HOME) apart from the code folder."""
 
 import json
 import os

@@ -1,4 +1,4 @@
-"""The lab's own logo on its labels (docs/PREP_PLAN.md R11): none by default, chosen on Settings or in the lab file."""
+"""The lab's own logo on its labels: none by default, chosen on Settings or in the lab file."""
 
 import io
 import json

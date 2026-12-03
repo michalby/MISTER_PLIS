@@ -1,4 +1,4 @@
-"""Jobs in a process of their own (mister_plis/runners.ProcessRunner, mister_plis/jobproc.py; SECURITY_AUDIT.md H4)."""
+"""Jobs in a process of their own (mister_plis/runners.ProcessRunner, mister_plis/jobproc.py)."""
 
 from __future__ import annotations
 

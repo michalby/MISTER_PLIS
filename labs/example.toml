@@ -2,7 +2,7 @@
 # keep your copy with your lab's own files (your private tools repository, say) — or start from labs/template.toml,
 # which names every setting.
 #
-# How to use a lab file (docs/LAB_SETUP_PLAN.md; the format is in docs/FORMATS.md §12):
+# How to use a lab file (the format is in docs/FORMATS.md §12):
 #   python -m mister_plis setup <file> --check    show what it would change, change nothing
 #   python -m mister_plis setup <file>            apply it (asks first)
 #   or pick or upload it on the setup page (/setup) the first time the server opens

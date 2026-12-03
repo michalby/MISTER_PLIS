@@ -99,8 +99,7 @@ class Hooks:
 
 @dataclass
 class SyncSpec:
-    """How a module's data reaches the clients that run MISTER PLIS on their own (mister_plis/sync,
-    docs/CLIENT_PLAN.md §4.5). Every callable gets the module's service (what its setup returned).
+    """How a module's data reaches the clients that run MISTER PLIS on their own (mister_plis/sync). Every callable gets the module's service (what its setup returned).
 
     ``on_client``: "copy" (the module runs on a client, from a copy of the server's data), "online" (it is the
     server's only: not loaded on a client) or "off". A module without a SyncSpec isn't loaded on a client either."""
@@ -158,7 +157,7 @@ class Module:
     # scripts, styles, panels and shell parts are left out (its routes stay and say it is off) — except its own tab on
     # the Settings page and that page's scripts, where it can be switched on again
     enabled: Callable[[Any], bool] | None = None
-    # The lab's setup (mister_plis/labsetup.py, docs/LAB_SETUP_PLAN.md): the questions on the setup page, the module's
+    # The lab's setup (mister_plis/labsetup.py): the questions on the setup page, the module's
     # settings as a lab file's [module.<id>] table (ctx, service) → dict, and configure(ctx, service, values, apply,
     # who) → [{"key", "old", "new", "status"?, "note"?, "restart"?}]: check the values (apply=False) or store them.
     # A status is "change", "same", "skip" (with a note why) or "error" (with the note); once applied, "done".

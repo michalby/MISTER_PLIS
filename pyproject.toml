@@ -1,4 +1,4 @@
-# The base as an installable package (docs/reorg/P1.md, task 1.9). The server itself still starts from its git
+# The base as an installable package (task 1.9). The server itself still starts from its git
 # checkout (`python -m mister_plis`); this lets a tools repository's own tests `pip install` the base at a branch:
 #   pip install "mister-plis @ git+https://github.com/michalby/mister-plis@stable"
 

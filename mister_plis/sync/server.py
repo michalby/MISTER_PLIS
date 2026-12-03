@@ -1,4 +1,4 @@
-"""The sync API on the lab's server: ``/api/sync/v1/`` (docs/CLIENT_PLAN.md §4.7).
+"""The sync API on the lab's server: ``/api/sync/v1/``.
 
 A client pairs once (``pair``: its person's name and password → a device token), then asks what changed (``changes``),
 downloads its person's jobs (``jobs/<id>``, ``jobs/<id>/files/…``), sends its own (``uploads`` in pieces, then
@@ -42,7 +42,7 @@ PUBLIC = [Depends(access.public_access)]
 CHUNK_MAX = 64 * 1024 * 1024  # the largest piece of an upload one request may carry
 INCOMING_DAYS = 7  # an upload never used is removed after this
 OPEN_MAX = 5  # unfinished uploads one device may have at once…
-OPEN_BYTES = 20 * 1024**3  # …and how much they may add up to (docs/AUDIT_2026-12.md S11)
+OPEN_BYTES = 20 * 1024**3  # …and how much they may add up to
 
 
 class Incoming:
@@ -231,7 +231,7 @@ def register(app, svc: SimpleNamespace) -> None:
         return mine
 
     def job_or_404(job_id: str, person: access.Person | None = None):
-        """A job the device may read: its person's own (an admin's device: any), as on the web's job list (S9)."""
+        """A job the device may read: its person's own (an admin's device: any), as on the web's job list."""
         job = jobs.get(job_id)
         if job is None or not job.record or (person is not None and person.role != "admin" and not is_mine(job, person)):
             raise HTTPException(404, tr("Job not found (it may have been cleaned up)"))
@@ -270,7 +270,7 @@ def register(app, svc: SimpleNamespace) -> None:
             if acct is None:
                 svc.accounts.audit(name, "pairing a computer failed", ip)
                 return JSONResponse({"error": tr("Wrong name or password.")}, status_code=401)
-            if acct.get("must_change"):  # a temporary password (an admin's reset): chosen on the server first (S4)
+            if acct.get("must_change"):  # a temporary password (an admin's reset): chosen on the server first
                 return JSONResponse({"error": tr("Choose your own password first: sign in on the lab's server in a browser, "
                                                  "then connect this computer."), "change_password": True}, status_code=403)
             person, account, role = acct["name"], acct.get("id", ""), acct["role"]
@@ -303,7 +303,7 @@ def register(app, svc: SimpleNamespace) -> None:
 
     @app.get(f"{PREFIX}/jobs", dependencies=SYNC)
     def job_list(request: Request, scope: str = "mine", limit: int = 100):
-        """The person's jobs (``mine``), or the lab's (``lab``: the list only, C1), newest first."""
+        """The person's jobs (``mine``), or the lab's (``lab``: the list only), newest first."""
         person = person_of(request)
         rows = [j.summary_dict() | {"account": j.account, "device": j.device}
                 for j in jobs.recent(10**9) if j.status != "waiting" and (scope == "lab" or is_mine(j, person))]
@@ -342,7 +342,7 @@ def register(app, svc: SimpleNamespace) -> None:
 
     @app.put(f"{PREFIX}/uploads/{{uid}}", dependencies=SYNC)
     async def upload_piece(request: Request, uid: str, offset: int = 0):
-        """One piece of an upload, written to disk as it arrives (never held in memory: S11), then added."""
+        """One piece of an upload, written to disk as it arrives (never held in memory), then added."""
         dev = request.scope["mp_device"]
         st = svc.incoming.state(uid, dev)  # it is this device's (404 otherwise)
         piece = svc.incoming._dir(uid) / f"piece-{secrets.token_hex(6)}"
@@ -392,7 +392,7 @@ def register(app, svc: SimpleNamespace) -> None:
             problem = manifest.check(part, listed)
             if problem:
                 raise HTTPException(422, tr("A file of this job arrived damaged: {what}", what=problem))
-            # what it shows is made again here (no raw HTML, its own files only, no date to come, its own uploads: S1, S3)
+            # what it shows is made again here (no raw HTML, its own files only, no date to come, its own uploads)
             from .clean import clean_record
 
             def foreign_upload(uid: str) -> bool:
@@ -482,7 +482,7 @@ def register(app, svc: SimpleNamespace) -> None:
                 svc.incoming.remove(str(e.get("upload") or ""))
         return {"accepted": True, "status": job.status}
 
-    # ---- labels a client asks the lab's printer for (C3) ----
+    # ---- labels a client asks the lab's printer for ----
     @app.post(f"{PREFIX}/labels", dependencies=SYNC)
     def labels(body: dict = Body(default={})):
         # a print the client kept in its queue carries an id: sent again (the answer was lost), it isn't printed twice

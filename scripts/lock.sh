@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pin every package MISTER PLIS needs — requirements.txt and what those need in turn — to one exact version with its
-# checksums, in requirements.lock (docs/SECURITY_AUDIT.md M5). The Docker image and a release install exactly these
+# checksums, in requirements.lock. The Docker image and a release install exactly these
 # (pip --require-hashes), so a new or hijacked version on PyPI never reaches a lab by itself.
 #   ./scripts/lock.sh            after changing requirements.txt, or to take newer versions on purpose
 # Then run the tests, look at what changed (git diff requirements.lock) and commit both files. Needs uv in the

@@ -78,7 +78,7 @@ func childEnvironment() -> [String: String] {
     // launcher's own test folder, so the server's instance folder stays its checkout.
     e["MISTER_PLIS_INSTALL"] = "mac-app"
     // The lab file baked in at build time (MISTER_PLIS_LAB_FILE): the server applies it on its first start, while it
-    // isn't set up yet, and ignores it afterwards (docs/LAB_SETUP_PLAN.md). config.toml's lab_file or the variable win.
+    // isn't set up yet, and ignores it afterwards. config.toml's lab_file or the variable win.
     if e["MISTER_PLIS_LAB_FILE"] == nil, let labFile = info["MPLabFile"] as? String, !labFile.isEmpty {
         e["MISTER_PLIS_LAB_FILE"] = labFile
     }

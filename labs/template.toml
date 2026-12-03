@@ -11,7 +11,7 @@
 #   lab_file = "labs/<your lab>.toml"    in config.toml: a new server applies it when it first starts
 #   or load it on the setup page (/setup), which opens by itself on a new server
 # Applying it again later shows each change first. Settings → Server & updates → Lab setup → Download this lab's file
-# writes a server's own settings in this form. The format: docs/FORMATS.md §12; why and how: docs/LAB_SETUP_PLAN.md.
+# writes a server's own settings in this form. The format: docs/FORMATS.md §12.
 
 [lab_file]
 format = 1

@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(_reload_tools)
     svc.registry.broken += [BrokenTool(mid, err) for mid, err in svc.modules.broken]  # shown with broken tools on the home page
     svc.jobs.load_history()
-    background.start(_reload_tools)  # on a server, its tool sources are fetched now, in the background (B10)
+    background.start(_reload_tools)  # on a server, its tool sources are fetched now, in the background
     svc.modules.start_threads()
     if svc.sync_client is not None and role.can("sync_client"):
         threading.Thread(target=svc.sync_client.run_forever, daemon=True, name="sync").start()

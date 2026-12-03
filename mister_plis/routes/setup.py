@@ -40,7 +40,7 @@ def setup_page(request: Request):
 @router.get("/api/setup", dependencies=SETTINGS)
 async def api_setup(request: Request):
     """What the setup page starts from: this server's settings, the lab files that come with the code, the modules.
-    An admin's (the lab file names the lab's repositories and folders: docs/AUDIT_2026-12.md S10); a server without
+    An admin's (the lab file names the lab's repositories and folders); a server without
     accounts yet is everyone's."""
     def form(m):
         return {**m, "name": tr(m["name"]), "intro": tr(m["intro"]) if m["intro"] else "",

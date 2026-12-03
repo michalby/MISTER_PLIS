@@ -30,7 +30,7 @@ Developer settings → Personal access tokens → Tokens (classic) → Generate 
 expiry offered. It can reach every repository he can (his own and the two you shared), so it stays in that Mac's
 Keychain only. (When the code is public, a fine-grained token for his own repositories is enough.)
 
-**Or two fine-grained tokens** (from November 2026, docs/PREP_PLAN.md R3): *Settings → Server & updates → GitHub
+**Or two fine-grained tokens** (from November 2026): *Settings → Server & updates → GitHub
 access* keeps a token per owner. The Mac app's token (Keychain) reads the code; on that panel he adds a fine-grained
 token for **his own** account (owner = his GitHub name) for his lab's repositories. The server asks the most
 specific token first, then the Keychain. No classic token needed.
@@ -109,7 +109,7 @@ folder now moves with the jobs.
 ## 5. Toward the final version (partly built)
 
 The whole direction — any server (Mac, Linux, Windows in Docker), roles on several computers, updates from releases,
-basic and own tools — is in [FINAL_VERSION.md](FINAL_VERSION.md). In short:
+basic and own tools. In short:
 one server ("instance") per lab, each with its accounts — admins, who may change Settings, and members (built: from
 0.35.0 a server needs its first account before anything else); the lab's computers can run the MISTER PLIS app, synced
 with that server (built: docs/CLIENT.md). What is here already fits it: a lab is one server with its own data, lab

@@ -30,7 +30,7 @@
   MP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
   // A link or picture address that would run something when clicked ("javascript:…"): an address someone typed or a
-  // catalogue gave (feedback's page, an inventory link…) is never trusted to be safe (docs/SECURITY_AUDIT.md M2).
+  // catalogue gave (feedback's page, an inventory link…) is never trusted to be safe.
   const SAFE_SCHEMES = ["http:", "https:", "mailto:", "blob:"];
   MP.safeUrl = function (v, attr = "href") {
     let u;

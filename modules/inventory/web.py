@@ -185,7 +185,7 @@ def _frame_response(df, name: str, fmt: str) -> Response:
     with pd.ExcelWriter(buf, engine="openpyxl") as xw:
         df.to_excel(xw, index=False, sheet_name=name[:31])
         ws = xw.sheets[name[:31]]
-        no_formulas(ws)  # a name typed as "=…" stays text (docs/SECURITY_AUDIT.md L2)
+        no_formulas(ws)  # a name typed as "=…" stays text
         for col in ws.columns:
             width = max((len(str(c.value or "")) for c in col), default=8)
             ws.column_dimensions[col[0].column_letter].width = min(60, max(8, width + 2))
@@ -299,7 +299,7 @@ def register(app: FastAPI, page: Callable, inv: Inventory, consumables: Inventor
     def api_reagent_info_delete(request: Request, iid: str):
         note = next((i for i in inv.infos() if i["id"] == iid), None)
         r = _call(lambda: (inv.delete_info(iid, _who(request)), {"ok": True})[1], status=404)
-        if note is not None and r == {"ok": True} and log_activity:  # anyone may delete a note; the log says who (D4)
+        if note is not None and r == {"ok": True} and log_activity:  # anyone may delete a note; the log says who
             log_activity(request, f"deleted a note of {note.get('user') or 'someone'}: {str(note.get('text') or '')[:60]}")
         return r
 

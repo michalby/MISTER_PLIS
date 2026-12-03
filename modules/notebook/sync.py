@@ -1,5 +1,4 @@
-"""The lab notebook on the clients that run MISTER PLIS on their own (mister_plis/modules.py, SyncSpec;
-docs/CLIENT_PLAN.md §4.3): read-only there too. The server sends the folders it shows (its sparse copy of the vault,
+"""The lab notebook on the clients that run MISTER PLIS on their own (mister_plis/modules.py, SyncSpec): read-only there too. The server sends the folders it shows (its sparse copy of the vault,
 without git) at its commit; a client keeps them and indexes them as the server does."""
 
 from __future__ import annotations

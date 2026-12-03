@@ -1,4 +1,4 @@
-"""The instance's own tokens for git repositories (Settings → Server & updates → GitHub access; docs/PREP_PLAN.md R3).
+"""The instance's own tokens for git repositories (Settings → Server & updates → GitHub access).
 
 Kept in ``<instance>/secrets/git-credentials.toml`` (only this server's user can read it), never in the data folder,
 a lab file, a transfer or git. One token per host, owner or repository: the most specific one that matches a
@@ -113,7 +113,7 @@ def helper(argv: list[str], stdin=sys.stdin, stdout=sys.stdout) -> int:
             k, v = line.split("=", 1)
             asked[k.strip()] = v.strip()
     if action != "get" or asked.get("protocol") != "https" or not asked.get("host"):
-        return 0  # a token never travels unencrypted (http://): docs/AUDIT_2026-12.md S15
+        return 0  # a token never travels unencrypted (http://)
     if store:
         token = token_from(store, asked["host"], asked.get("path", ""), repo_only)
     else:

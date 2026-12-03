@@ -1,4 +1,4 @@
-# Tool sources that come with MISTER PLIS (docs/PREP_PLAN.md R7). A server running from a git checkout clones each into
+# Tool sources that come with MISTER PLIS. A server running from a git checkout clones each into
 # bundled-tools/<name>/ at the tag given here when it starts (toolsources.ensure_bundled), and again when an update
 # lists a newer tag; a release (scripts/release.sh, the Docker image) brings them with it. They are never committed to
 # this repository ("no tools live here"). A lab can switch one off ([tools] bundled_off in its lab file, or Settings →

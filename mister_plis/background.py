@@ -1,5 +1,5 @@
 """What runs in the background while the app is up: the maintenance loop (backups, cleanup), the nightly auto-update,
-and, on the lab's server, fetching its tool sources after it started (docs/AUDIT_2026-12.md B10: the server answers at
+and, on the lab's server, fetching its tool sources after it started (the server answers at
 once, even offline; Settings → Tools shows how the fetch went)."""
 
 from __future__ import annotations

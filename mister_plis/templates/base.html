@@ -67,7 +67,7 @@
 
     <div class="side-foot">
       <a href="/guide" class="side-link {% if path == '/guide' %}active{% endif %}">{{ icon("book", 18) }}<span>{{ _("Add a tool") }}</span></a>
-      {% if can("feedback_store") %}{# a client's feedback would never reach the lab (docs/CLIENT_PLAN.md §10) #}<a href="/feedback" class="side-link side-feedback {% if path == '/feedback' %}active{% endif %}">{% with flask_id = "-side" %}{% include "partials/flask.html" %}{% endwith %}<span>{{ _c("page", "Feedback") }}</span><span class="side-count side-count-soft" id="feedback-count" title="{{ _('Feedback not done yet') }}"{% if not feedback_open %} hidden{% endif %}>{{ feedback_open }}</span></a>{% endif %}
+      {% if can("feedback_store") %}{# a client's feedback would never reach the lab #}<a href="/feedback" class="side-link side-feedback {% if path == '/feedback' %}active{% endif %}">{% with flask_id = "-side" %}{% include "partials/flask.html" %}{% endwith %}<span>{{ _c("page", "Feedback") }}</span><span class="side-count side-count-soft" id="feedback-count" title="{{ _('Feedback not done yet') }}"{% if not feedback_open %} hidden{% endif %}>{{ feedback_open }}</span></a>{% endif %}
       {% if client_role %}<a href="/sync" class="side-link {% if path == '/sync' %}active{% endif %}">{{ icon("sync", 18) }}<span>{{ _("Lab server") }}</span></a>{% endif %}
       <a href="/settings" class="side-link {% if path == '/settings' %}active{% endif %}">{{ icon("settings", 18) }}<span>{{ _("Settings") }}</span></a>
       <div class="version" title="{{ running.subject }}">

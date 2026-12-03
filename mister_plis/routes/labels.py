@@ -1,5 +1,5 @@
 """Labels (a Brother P-touch): what a result's label says, its preview, printing, and the printer's settings. A client
-prints through the lab's server, on the lab's printer (C3); the printer's settings are the server's."""
+prints through the lab's server, on the lab's printer; the printer's settings are the server's."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ async def api_label_preview(body: dict = Body(default={})):
 
 @router.post("/api/label/print", dependencies=WORK)
 async def api_label_print(body: dict = Body(default={})):
-    if not role.can("printer"):  # a client: the lab's server prints, on the lab's printer (C3)
+    if not role.can("printer"):  # a client: the lab's server prints, on the lab's printer
         try:
             message = await asyncio.to_thread(svc.sync_client.print_labels, body)
         except ToolError as e:

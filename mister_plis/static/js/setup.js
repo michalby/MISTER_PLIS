@@ -1,4 +1,4 @@
-// The setup page (/setup; docs/LAB_SETUP_PLAN.md): start from a lab file or this server's settings, change what is
+// The setup page (/setup): start from a lab file or this server's settings, change what is
 // needed, then Set up. Check (what would change, and can each repository be read) is an optional look first. The page holds the lab in the same
 // shape as a lab file (mister_plis/labsetup.py); what the form doesn't show (a tool's own settings, the label printer's
 // options…) passes through as loaded.

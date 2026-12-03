@@ -1,4 +1,4 @@
-"""The instance's own git tokens (docs/PREP_PLAN.md R3): mister_plis/credentials.py and how git gets them."""
+"""The instance's own git tokens: mister_plis/credentials.py and how git gets them."""
 
 import io
 import os
@@ -80,7 +80,7 @@ def test_the_helper_speaks_gits_protocol(store):
     credentials.helper(["--store", str(store), "get"], io.StringIO("protocol=https\nhost=github.com\npath=smith-lab/inventory.git\n\n"), out)
     assert out.getvalue() == "username=x-access-token\npassword=tok-repo-3333\n"
     for asked in ("protocol=https\nhost=gitlab.com\n", "protocol=ssh\nhost=github.com\n", "protocol=https\n",
-                  "protocol=http\nhost=github.com\npath=smith-lab/inventory.git\n"):  # never unencrypted (S15)
+                  "protocol=http\nhost=github.com\npath=smith-lab/inventory.git\n"):  # never unencrypted
         out = io.StringIO()
         credentials.helper(["--store", str(store), "get"], io.StringIO(asked), out)
         assert out.getvalue() == ""  # nothing: git asks the next helper

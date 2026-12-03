@@ -147,7 +147,7 @@ def test_a_public_source_is_reviewed_before_it_runs(tmp_path, ts):
 
 
 def test_a_requirements_file_outside_the_source_counts_as_none(tmp_path):
-    """S16: a manifest naming "../…" or an absolute path for its requirements reads nothing outside its folder."""
+    """A manifest naming "../…" or an absolute path for its requirements reads nothing outside its folder."""
     from mister_plis.toolsources import requirements_file
 
     src = tmp_path / "src"

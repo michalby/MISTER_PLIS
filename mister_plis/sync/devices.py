@@ -1,4 +1,4 @@
-"""The clients that sync with this server (docs/CLIENT_PLAN.md §4.2).
+"""The clients that sync with this server.
 
 ``<instance>/secrets/devices.json`` (FORMATS.md §19): each device has a name, the account it belongs to, and the
 SHA-256 of its token — the token itself (``mpd_…``) is given to the client once and never kept here. A device may do its

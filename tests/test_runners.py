@@ -1,4 +1,4 @@
-"""Where a job runs (mister_plis/runners.py, docs/PREP_PLAN.md R8): a job is described as JSON (JobSpec), and the
+"""Where a job runs (mister_plis/runners.py): a job is described as JSON (JobSpec), and the
 JobManager hears from a runner through its events — threads (LocalRunner) or a process of its own."""
 
 import io

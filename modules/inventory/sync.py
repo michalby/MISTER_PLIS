@@ -1,5 +1,4 @@
-"""The reagents and consumables on the clients that run MISTER PLIS on their own (mister_plis/modules.py, SyncSpec;
-docs/CLIENT_PLAN.md §4.3, decision C4: editable offline).
+"""The reagents and consumables on the clients that run MISTER PLIS on their own (mister_plis/modules.py, SyncSpec, decision C4: editable offline).
 
 - **The server sends** its copy of the inventory's repository (the workbooks, their settings, the notes from the lab;
   never git's own files) whenever it changed.

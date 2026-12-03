@@ -1,4 +1,4 @@
-"""The server's change journal (docs/CLIENT_PLAN.md §4.1): every change a client may want gets the next number, and a
+"""The server's change journal: every change a client may want gets the next number, and a
 client asks "what changed since 18 342?". Client clocks are never compared.
 
 ``<data>/sync/journal.jsonl``: one JSON object a line, ``{"seq", "at", "kind", "id", "account", "user"}``. ``kind``:

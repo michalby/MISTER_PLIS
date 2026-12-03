@@ -1,4 +1,4 @@
-"""The sync between a computer and the lab's server (mister_plis/sync, docs/CLIENT_PLAN.md): pairing, a job each way,
+"""The sync between a computer and the lab's server (mister_plis/sync): pairing, a job each way,
 a broken upload resumed, the computer's limits."""
 
 import io
@@ -141,7 +141,7 @@ def test_a_job_run_on_the_server_comes_to_its_persons_computer(computer, server,
     here = computer.jobs.get(job["id"])
     assert here is not None and here.user == "Zofia Synch"
     here.load()
-    assert here.outputs and computer.jobs.get(other["id"]) is None  # C1: only the person's own jobs
+    assert here.outputs and computer.jobs.get(other["id"]) is None  # only the person's own jobs
     for o in here.outputs:
         for key in ("url", "src"):
             if isinstance(o.get(key), str) and o[key].startswith("/api/jobs/"):
@@ -470,7 +470,7 @@ def test_a_computer_cant_pair_before_the_server_is_set_up(computer, server, clie
 
 def test_labels_wait_in_the_queue_while_the_server_cant_be_reached(computer, server, client, monkeypatch):
     """Labels from a computer that can't reach the server wait in its queue, print at the next sync (once, even when
-    sent twice), wait for the person when kept too long, and can be removed (C3)."""
+    sent twice), wait for the person when kept too long, and can be removed."""
     from mister_plis.sync import client as sync_client
 
     printed: list[dict] = []
@@ -628,7 +628,7 @@ def test_a_server_that_syncs_another_way_is_still_followed(computer, server, mon
 
 
 def test_a_forged_job_is_made_safe_before_anyone_sees_it(computer, server, client):
-    """S1, S3, S9: a computer's job record may carry anything; the server keeps what its results are and makes again
+    """A computer's job record may carry anything; the server keeps what its results are and makes again
     what they show — no raw HTML, Markdown drawn again from its text, file links only to the job's own files, no
     date to come, no colleague's upload — and another person's device can't read it."""
     import time as _time
@@ -667,7 +667,7 @@ def test_a_forged_job_is_made_safe_before_anyone_sees_it(computer, server, clien
 
 
 def test_a_computer_may_have_only_so_many_uploads_open(computer, server):
-    """S11: unfinished uploads per device are capped (count and size); a piece goes to disk as it arrives."""
+    """Unfinished uploads per device are capped (count and size); a piece goes to disk as it arrives."""
     computer.pair("http://testserver", "Ola", "", "Ola's MacBook")
     c = TestClient(server.app)
     c.headers["Authorization"] = f"Bearer {computer._token()}"
@@ -681,7 +681,7 @@ def test_a_computer_may_have_only_so_many_uploads_open(computer, server):
 
 
 def test_a_new_password_ends_the_accounts_computers(computer, server, accounts_on):
-    """S4: a password reset (or changed) removes the account's paired computers; a temporary password can't pair; a
+    """A password reset (or changed) removes the account's paired computers; a temporary password can't pair; a
     computer unused for half a year is forgotten."""
     from mister_plis.sync import devices as devices_mod
 

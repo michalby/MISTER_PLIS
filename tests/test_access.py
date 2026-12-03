@@ -1,5 +1,5 @@
 """Every route that changes something says whether it changes the lab's settings or is everyday work, and a change
-must come from the server's own pages (mister_plis/access.py, docs/PREP_PLAN.md R9)."""
+must come from the server's own pages (mister_plis/access.py)."""
 
 import pytest
 from fastapi.routing import APIRoute
@@ -68,7 +68,7 @@ def test_a_change_from_another_web_site_is_refused(client, monkeypatch):
                         {"Origin": "http://testserver.evil.example"}, {"Sec-Fetch-Site": "same-site"}):
             r = client.post("/api/system/restart", headers=headers)
             assert r.status_code == 403 and "another web site" in r.json()["error"], headers
-        # a browser's request without a body (what a plain HTML form sends, S2) must say it is the app's own (MP.api)
+        # a browser's request without a body (what a plain HTML form sends) must say it is the app's own (MP.api)
         for headers in ({"Origin": f"http://{host}", "Sec-Fetch-Site": "same-origin"}, {"User-Agent": "Mozilla/5.0"}):
             assert client.post("/api/system/restart", headers=headers).status_code == 403, headers
         assert client.post("/api/system/restart", headers={"Origin": f"http://{host}"},

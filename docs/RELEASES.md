@@ -1,8 +1,8 @@
 # Releases: pinned, signed, and where the code comes from
 
-*November 2026, 0.16.0 (docs/SECURITY_AUDIT.md M5). How a release is made so that what reaches a lab is exactly what
+*November 2026, 0.16.0. How a release is made so that what reaches a lab is exactly what
 was tested: the packages pinned with their checksums, the release feed signed, and `stable` and `beta` protected on GitHub. The
-release steps themselves are in `scripts/release.sh`; the direction is in [FINAL_VERSION.md](FINAL_VERSION.md) §3.*
+release steps themselves are in `scripts/release.sh`.*
 
 ## 1. The packages: `requirements.lock`
 

@@ -1,10 +1,10 @@
-"""How this instance is updated (docs/PREP_PLAN.md R5): the update "channel" seam, the release feed, and the snapshot of
+"""How this instance is updated: the update "channel" seam, the release feed, and the snapshot of
 the lab's settings made before every update.
 
 * :class:`GitChannel` — a git checkout or the Mac app: today's updates from GitHub (``updater``, unchanged).
 * :class:`DockerChannel` — a Docker image: updated with a new image; reads the release feed to say what is newer.
 * :class:`ReleaseChannel` — a package install: reads the feed; installing releases beside each other is the final
-  version's (FINAL_VERSION.md §3, "designed, not built").
+  version's ("designed, not built").
 
 :func:`channel` picks one by how the instance was installed (``install.kind()``). The feed's format is in
 docs/FORMATS.md ("Release feed"); ``[updates] channel`` and ``feed`` come from the lab file or Settings and are kept in

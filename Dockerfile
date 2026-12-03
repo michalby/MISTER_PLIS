@@ -1,4 +1,4 @@
-# MISTER PLIS in a container (docs/DEPLOY_LINUX.md, docs/DEPLOY_WINDOWS.md; docs/PREP_PLAN.md R4).
+# MISTER PLIS in a container (docs/DEPLOY_LINUX.md, docs/DEPLOY_WINDOWS.md).
 # The code is in /app (replaced by a new image); the instance — config.toml, data/, secrets/ — is the volume
 # /srv/mister-plis, and the lab's storage and backup folders are volumes too (/storage, /backup).
 #
@@ -17,7 +17,7 @@ RUN useradd --create-home --uid 1000 misterplis \
  && chown misterplis:misterplis /srv/mister-plis /storage /backup
 
 WORKDIR /app
-# exactly the pinned versions, each checked against its checksum (scripts/lock.sh; docs/SECURITY_AUDIT.md M5)
+# exactly the pinned versions, each checked against its checksum (scripts/lock.sh)
 COPY requirements.txt requirements.lock ./
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 # docs/ is read by the guide page; labs/ holds the lab files that come with the code; requirements.txt guards the

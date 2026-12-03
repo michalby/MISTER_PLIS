@@ -1,4 +1,4 @@
-"""Where a job runs (docs/PREP_PLAN.md R8): always on this computer, the server's.
+"""Where a job runs: always on this computer, the server's.
 
 :class:`~mister_plis.jobs.JobManager` keeps the jobs — the list, their records, what the pages show. A *runner* runs
 them. It is given a :class:`~mister_plis.jobs.JobSpec` (everything a job is, as JSON) and the tool, and reports back
@@ -169,7 +169,7 @@ class LocalRunner:
             return None, f"{type(e).__name__}: {e}", traceback.format_exc(), "failed"
 
 
-# ---- a job in a process of its own (docs/SECURITY_AUDIT.md H4) -------------------------------------------------------
+# ---- a job in a process of its own -------------------------------------------------------
 
 # Names of environment variables a job's process never gets: the server's tokens and anything like them.
 SECRET_NAMES = re.compile(r"TOKEN|SECRET|PASSW|CREDENTIAL|_KEY$|^SSH_AUTH_SOCK$|^GIT_ASKPASS$|^SSH_ASKPASS$|COOKIE|SESSION",

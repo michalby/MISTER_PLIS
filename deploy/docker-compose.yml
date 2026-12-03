@@ -14,7 +14,7 @@ services:
     restart: unless-stopped            # also brings the server back when it restarts itself (Settings → Restart)
     ports:
       - "8000:8000"
-      - "8001:8001"                    # stored files from an address of their own (docs/SECURITY_AUDIT.md; optional)
+      - "8001:8001"                    # stored files from an address of their own (optional)
     volumes:
       - ./home:/srv/mister-plis        # the instance: config.toml, data/ (settings, people, Time Machine…), secrets/
       - ./storage:/storage             # the jobs and what tools save (a big, fast disk)

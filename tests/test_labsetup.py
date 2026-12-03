@@ -1,4 +1,4 @@
-"""Setting a server up from a lab file (mister_plis/labsetup.py, docs/LAB_SETUP_PLAN.md)."""
+"""Setting a server up from a lab file (mister_plis/labsetup.py)."""
 
 import json
 import os

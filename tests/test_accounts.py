@@ -1,4 +1,4 @@
-"""The lab's accounts and sign-in (mister_plis/accounts.py, access.py; docs/SECURITY_AUDIT.md §7)."""
+"""The lab's accounts and sign-in (mister_plis/accounts.py, access.py)."""
 
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def test_a_wrong_password_and_too_many_tries(client, accounts_on, monkeypatch):
 
 
 def test_the_throttle_counts_before_checking_and_locks_a_name(monkeypatch):
-    """S5: every try is counted when it begins (many at once are many), at most two checks run at once for one address,
+    """Every try is counted when it begins (many at once are many), at most two checks run at once for one address,
     an address with too many failures is refused, and a name with too many is locked — from any address — for longer
     after each further failure, until an admin's reset."""
     from mister_plis import accounts
@@ -140,7 +140,7 @@ def test_a_member_sees_no_server_internals(accounts_on):
                 "/api/accounts", "/api/activity", "/api/setup"):
         assert member.get(url).status_code == 403, url
         assert admin.get(url).status_code == 200, url
-    # the server's folders only for an admin (S10)
+    # the server's folders only for an admin
     assert member.get("/api/system/storage").json()["path"] == "" and admin.get("/api/system/storage").json()["path"]
     assert member.get("/api/tm/backup").json()["kept_in"] == "" and admin.get("/api/tm/backup").json()["kept_in"]
     sources = member.get("/api/tools/sources").json()["sources"]

@@ -67,7 +67,7 @@ def settings_page(request: Request, tab: str = ""):
     tabs += [{**t, "template": "settings/module.html"} for t in svc.modules.settings_tabs()]
     if access.current(request).role != "admin":  # what only admins see: the server itself
         tabs = [t for t in tabs if t["id"] != "server"]
-    if not role.can("lab_settings"):  # a client: only its own settings; the lab's are on the lab's server (CLIENT_PLAN §5)
+    if not role.can("lab_settings"):  # a client: only its own settings; the lab's are on the lab's server
         tabs = [t for t in tabs if t["id"] in CLIENT_TABS]
     tabs.sort(key=lambda t: t["order"])
     default = tab if any(t["id"] == tab for t in tabs) else tabs[0]["id"]

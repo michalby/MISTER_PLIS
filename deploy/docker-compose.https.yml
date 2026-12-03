@@ -12,7 +12,7 @@ services:
     environment:
       # only Caddy can reach the server now, so what it says about the browser (its address, https) is believed
       MISTER_PLIS_TRUSTED_PROXIES: "*"
-      # the name people open (the server answers only to its own names: docs/SECURITY_AUDIT.md H1)
+      # the name people open (the server answers only to its own names)
       MISTER_PLIS_SERVER_NAMES: ${MISTER_PLIS_DOMAIN:?set MISTER_PLIS_DOMAIN to the name people open, e.g. mister-plis.lab.example}
       # stored files from a name of their own (the second block in Caddyfile), or "" for none
       MISTER_PLIS_FILES_ORIGIN: ${MISTER_PLIS_FILES_ORIGIN:-}

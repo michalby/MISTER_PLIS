@@ -199,7 +199,7 @@ def api_auto_update(body: dict = Body(default={})):
 @router.post("/api/system/go-back", dependencies=SETTINGS)
 def api_go_back():
     """Back to the code from before the last update (a snapshot of the settings first; the new code is checked to
-    start), then a restart. docs/AUDIT_2026-12.md B1."""
+    start), then a restart."""
     try:
         r = svc.channel().go_back("")
     except ToolError as e:
@@ -248,7 +248,7 @@ async def api_credentials_remove(body: dict = Body(default={})):
 
 @router.get("/api/system/storage")
 def api_storage(request: Request):
-    """The Storage panel (Settings → Jobs & backup). The server's folders only for an admin (docs/AUDIT_2026-12.md S10)."""
+    """The Storage panel (Settings → Jobs & backup). The server's folders only for an admin."""
     info = {**storage.info(len(svc.jobs.recent(10**9))), "problems": svc.jobs.store.problems, "migration": svc.jobs.migration}
     if access.current(request).role != "admin":
         info = {k: v for k, v in info.items() if k in ("is_data_dir", "jobs", "disk_free", "disk_total", "network")}

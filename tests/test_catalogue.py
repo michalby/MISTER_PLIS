@@ -1,4 +1,4 @@
-"""Tool sources that come with a release, and a catalogue to browse and add from (docs/PREP_PLAN.md R7)."""
+"""Tool sources that come with a release, and a catalogue to browse and add from."""
 
 import json
 import shutil

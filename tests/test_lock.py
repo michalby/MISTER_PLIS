@@ -1,4 +1,4 @@
-"""requirements.lock pins what requirements.txt asks for, each with its checksums (scripts/lock.sh; SECURITY_AUDIT.md M5)."""
+"""requirements.lock pins what requirements.txt asks for, each with its checksums (scripts/lock.sh)."""
 
 import re
 from pathlib import Path

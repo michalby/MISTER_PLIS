@@ -134,7 +134,7 @@ def register(app, ctx, timemachine) -> None:
     def api_tm_project_delete(request: Request, pid: str):
         r = _tm_call(timemachine.delete_project, pid, who(request))
         if not isinstance(r, JSONResponse):
-            ctx.log_activity(request, f"deleted the Time Machine project {pid}")  # anyone may; the log says who (D4)
+            ctx.log_activity(request, f"deleted the Time Machine project {pid}")  # anyone may; the log says who
         return r if isinstance(r, JSONResponse) else {"ok": True}
 
 
@@ -301,7 +301,7 @@ def register(app, ctx, timemachine) -> None:
             timemachine.remove(job_id, who(request))
         except ToolError as e:
             return JSONResponse({"error": tr(str(e))}, status_code=404 if not timemachine.has(job_id) else 422)
-        if owner and owner != who(request):  # someone else's kept result: anyone may, and the log says who (D4)
+        if owner and owner != who(request):  # someone else's kept result: anyone may, and the log says who
             ctx.log_activity(request, f"deleted {owner}'s kept result {job_id} from Time Machine")
         return {"ok": True}
 

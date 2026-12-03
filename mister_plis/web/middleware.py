@@ -36,7 +36,7 @@ from ..services import svc
 
 LAUNCH_COOKIE = "mp_launch"
 
-# A server that isn't set up yet: its pages lead to the setup page (docs/LAB_SETUP_PLAN.md). The API, files and the
+# A server that isn't set up yet: its pages lead to the setup page. The API, files and the
 # setup page itself don't, and "Skip for now" there lets the app run as it is.
 NOT_LED_TO_SETUP = ("/api/", "/static/", "/m/", "/i18n/", "/vendor/", "/setup", "/favicon", "/manifest.webmanifest",
                     "/sw.js", "/offline", "/login")
@@ -58,7 +58,7 @@ def too_large(limit: int) -> JSONResponse:
 
 def plain_form(request: Request) -> bool:
     """An unsafe /api/ request that a plain HTML form on another site could send: neither JSON nor multipart (a form
-    can't send JSON), and without the header only the app's own scripts set (docs/AUDIT_2026-12.md S2)."""
+    can't send JSON), and without the header only the app's own scripts set."""
     if request.method not in access.UNSAFE or not request.url.path.startswith("/api/"):
         return False
     h = request.headers
@@ -170,7 +170,7 @@ async def _checks(request: Request, call_next, client: bool, resets: list):
 
 
 def _launched_here(request: Request):
-    """On a client, only the client app's own window may use the app (docs/CLIENT_PLAN.md §6): it is started with a
+    """On a client, only the client app's own window may use the app: it is started with a
     secret (MISTER_PLIS_LAUNCH_SECRET), which the window brings once in its address (?launch=…) and then as a cookie,
     and the client app itself as a header (X-MP-Launch). Another program or user of the same computer has neither."""
     secret = os.environ.get("MISTER_PLIS_LAUNCH_SECRET", "")

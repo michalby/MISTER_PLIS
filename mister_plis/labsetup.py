@@ -1,4 +1,4 @@
-"""The lab's setup (docs/LAB_SETUP_PLAN.md): a lab file applied once, whether this server is set up, and the way back.
+"""The lab's setup: a lab file applied once, whether this server is set up, and the way back.
 
 A **lab file** (``labs/<name>.toml``, format 1) describes a lab: its name and language, tool sources, which modules
 are on and each module's own settings, how long results are kept, the storage and backup folders, the label printer,

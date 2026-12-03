@@ -36,7 +36,7 @@ def _in_home(p: Path) -> Path:
 @dataclass
 class Settings:
     # "server": the lab's server (the default); "client": MISTER PLIS on someone's client, run by the client app
-    # (github.com/michalby/mister-plis-client) and synced with the lab's server (docs/CLIENT_PLAN.md)
+    # (github.com/michalby/mister-plis-client) and synced with the lab's server
     role: str = "server"
     host: str = "0.0.0.0"
     port: int = 8000
@@ -49,7 +49,7 @@ class Settings:
     files_port: int = 0  # 0 = port + 1
     # Other names this machine is reached by (a proxy's domain…), besides its own names and IP addresses, which always
     # work; the lab's own list is on Settings → Server & updates. Separated by commas (config.toml can give a list);
-    # "*" = any name (the check against DNS rebinding off — docs/SECURITY_AUDIT.md H1)
+    # "*" = any name (the check against DNS rebinding off)
     server_names: str = ""
     # The proxies (HTTPS in front of the server: docs/DEPLOY_LINUX.md) whose X-Forwarded-For / -Proto are believed: their
     # IP addresses, separated by commas; "*" = any (only when nothing but the proxy can reach the server, e.g. Docker
@@ -74,7 +74,7 @@ class Settings:
     blender_path: str = ""
     max_workers: int = 8
     # Each job kept in the history runs in a process of its own ("process", runners.ProcessRunner) — or, "off", in the
-    # server's own threads, as before 0.17.0 (docs/SECURITY_AUDIT.md H4)
+    # server's own threads, as before 0.17.0
     job_isolation: str = "process"
     # …and as this other user of the computer (Linux, macOS), who can't read the server's secrets: started with
     # "sudo -n -u <job_user>" (docs/DEPLOY_LINUX.md, "Jobs as another user"). "" = as the server's own user
@@ -83,8 +83,8 @@ class Settings:
     api_docs: int = 0
     job_retention_days: int = 30
     upload_retention_days: int = 3
-    git_branch: str = ""  # empty = whatever branch is checked out
-    # A lab file (docs/LAB_SETUP_PLAN.md): applied on start while the server isn't set up yet; a path (relative to the
+    git_branch: str = ""  # empty = the branch of the lab's release channel (stable or beta)
+    # A lab file: applied on start while the server isn't set up yet; a path (relative to the
     # code folder, or else to the instance's folder) or an https:// address. Ignored once the server is set up.
     lab_file: str = ""
     # the settings given in config.toml or as MISTER_PLIS_* variables (the rest are defaults): these win over what is
@@ -182,7 +182,7 @@ def load_settings() -> Settings:
     if clean.get("role") not in (None, "server", "client"):
         print(f"config.toml: role {clean['role']!r} is neither \"server\" nor \"client\" — taken as \"server\".", file=sys.stderr)
         clean["role"] = "server"
-    if clean.get("role") == "client":  # a client: only its own window uses it (docs/CLIENT_PLAN.md §6)
+    if clean.get("role") == "client":  # a client: only its own window uses it
         clean.setdefault("host", "127.0.0.1")
         clean.setdefault("files_origin", "off")
         clean.setdefault("fetch_tool_sources", 0)

@@ -1,6 +1,6 @@
 # MISTER PLIS on a Linux server
 
-*November 2026 (docs/PREP_PLAN.md R4). Two ways: **Docker** (the simplest; also how Windows runs it, see
+*November 2026. Two ways: **Docker** (the simplest; also how Windows runs it, see
 [DEPLOY_WINDOWS.md](DEPLOY_WINDOWS.md)), or a **service** run by systemd from a git clone. A Mac uses the app instead
 ([DEPLOY_MAC_STUDIO.md](DEPLOY_MAC_STUDIO.md)). Whichever you choose, a new server first asks for its first account
 (an admin, from 0.35.0), then opens its **setup page**, and a server from another machine moves in with **Everything
@@ -39,7 +39,7 @@ You need Docker Engine with the compose plugin (`docker compose version`).
 
 3. Open `http://<server>:8000` and make the first account, your own, as an admin. On the setup page choose **`/storage`** as the storage folder and **`/backup`** as the
    backup folder (or, in a lab file: `[jobs] storage_folder = "/storage"`, `[backup] folder = "/backup"`).
-   The server answers only to its own names and to IP addresses (docs/SECURITY_AUDIT.md H1). Inside a container it
+   The server answers only to its own names and to IP addresses. Inside a container it
    doesn't know the host's name, so give the names people use in the compose file
    (`MISTER_PLIS_SERVER_NAMES: "labserver, labserver.uni.example"`), or open it by its IP address.
    Making that account from another computer asks for the server's **setup code** (so a new server belongs to whoever
@@ -55,7 +55,7 @@ while it is empty). If your folders belong to another user on the host, set `MIS
 to that user's numbers in the compose file's `environment:`. git works in folders owned by another user too
 (the server tells git to trust the repositories it made).
 
-**Updating:** build the new image the same way (or pull it, once releases are published — docs/PREP_PLAN.md R5),
+**Updating:** build the new image the same way (or pull it, once releases are published),
 then `docker compose up -d`. The data stays in the volumes; the setup page doesn't come back.
 
 **Logs:** `docker compose logs -f`.
@@ -230,7 +230,7 @@ nor for the Mac app (which runs as the person logged in on the Mac); there, jobs
 ## Several labs on one machine
 
 Each lab gets **a server of its own** — one instance per lab, never two labs in one. Tools run with the server's
-rights, so the only wall between two labs is the operating system's (docs/SECURITY_AUDIT.md §6):
+rights, so the only wall between two labs is the operating system's:
 
 - **One container per lab** (or, as services, one Linux user per lab): a folder per lab with its own copy of the
   compose files (`/srv/lab-smith/`, `/srv/lab-jones/`), its own `home/`, `storage/` and backup volume. No folder is

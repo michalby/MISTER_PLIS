@@ -1,4 +1,4 @@
-"""The setup code: who may set up a new server (docs/SECURITY_AUDIT.md M4).
+"""The setup code: who may set up a new server.
 
 A server that isn't set up yet (lab.json says "new") would belong to whoever opens its setup page first — including
 choosing its tool sources, which run code on it. So until it is set up, a change needs this server's **setup code**:
@@ -95,7 +95,7 @@ def from_this_computer(request) -> bool:
 def listens_here_only() -> bool:
     """Whether only this computer can reach the server: it listens on 127.0.0.1 (``--host``, set by __main__), or it is
     the Mac app's own server. Listening on the network, a local reverse proxy (Caddy, nginx without forwarded headers)
-    would make every request look local, so the code is asked then (docs/AUDIT_2026-12.md S13)."""
+    would make every request look local, so the code is asked then."""
     from . import install
 
     listen = os.environ.get("MISTER_PLIS_LISTEN_HOST", "").strip().lower()

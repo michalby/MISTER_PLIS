@@ -1,4 +1,4 @@
-"""The instance's identity (docs/PREP_PLAN.md R10), and the lab-wide addresses it no longer takes (0.19.0)."""
+"""The instance's identity, and the lab-wide addresses it no longer takes (0.19.0)."""
 
 import json
 from types import SimpleNamespace

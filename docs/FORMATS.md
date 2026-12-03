@@ -2,8 +2,7 @@
 
 This file describes every format MISTER PLIS writes to disk.
 
-- **v0** is the format as of tag `v1-final` / branch `release/v1` (2026-11-07), before the reorganisation
-  ([reorg/README.md](reorg/README.md)). It was written from the code, not from memory.
+- **v0** is the format as of tag `v1-final` / branch `release/v1` (2026-11-07), before the reorganisation. It was written from the code, not from memory.
 - Later phases add **v1** sections (job v1 in P2: §9–10; backup v1 in P3) and must keep a reader for every v0
   format below.
 - Frozen v0 examples made by the real code live in `tests/fixtures/jobs_v0/` and `tests/fixtures/backup_v0/`.
@@ -279,10 +278,10 @@ notes/
 |---|---|---|
 | `feedback.json` | `feedback.py` | list of `{id (12 hex), kind: bug\|inconvenience\|idea, text, user, page, where, created, status: new\|done}` (at most 5,000); from 0.15.0 also `account` (the sender's account id, §18); from 0.38.0 `device` (written on that client, sent with the sync) |
 | `people.json` | `people.py` | `{"merged": {old name casefolded: kept name}, "log": [up to 500 merge records]}` |
-| `lab_settings.json` | `backup.py` | `{"backup_dir": str, "backup_after_days": 0\|1\|3\|7, "lab_name": str}`; `lab_name` from November 2026 (Settings → Server & updates; empty or missing = `lab_name` in config.toml). From the lab setup (§12) also `"language": ""\|"en"\|"pl"` (for a browser that hasn't chosen; "" = English), `"keep_days"`, `"keep_uploads_days"` (0 or missing = config.toml's `job_retention_days` / `upload_retention_days`, which win when they are set there). From November 2026 (R10) `"services": {"model": "http://…", "facility": "http://…"}` — the addresses of the computers this instance talks to; a name without an address is left out. **No longer set from 0.19.0**: still read and kept (the inventory takes `model` over once as its own `ollama_url`). Missing keys read as these defaults. From 0.12.0 also `"server_names": [str]` (other names the server answers to, lower case; `["*"]` = any; no longer set from 0.19.0 — `server_names` in config.toml instead — but still read and kept) and `"max_upload_mb": int` (0 or missing = 2048); older versions ignore both. |
+| `lab_settings.json` | `backup.py` | `{"backup_dir": str, "backup_after_days": 0\|1\|3\|7, "lab_name": str}`; `lab_name` from November 2026 (Settings → Server & updates; empty or missing = `lab_name` in config.toml). From the lab setup (§12) also `"language": ""\|"en"\|"pl"` (for a browser that hasn't chosen; "" = English), `"keep_days"`, `"keep_uploads_days"` (0 or missing = config.toml's `job_retention_days` / `upload_retention_days`, which win when they are set there). From November 2026 `"services": {"model": "http://…", "facility": "http://…"}` — the addresses of the computers this instance talks to; a name without an address is left out. **No longer set from 0.19.0**: still read and kept (the inventory takes `model` over once as its own `ollama_url`). Missing keys read as these defaults. From 0.12.0 also `"server_names": [str]` (other names the server answers to, lower case; `["*"]` = any; no longer set from 0.19.0 — `server_names` in config.toml instead — but still read and kept) and `"max_upload_mb": int` (0 or missing = 2048); older versions ignore both. |
 | `tool-settings/<tool id>.json` | `toolsettings.py` | from November 2026 (toolkit 1.1): `{"format": 1, "values": {name: value}, "changed_by": str, "changed_at": float}`, a tool's own settings for this server (Settings → Tools); kept when the tool is gone |
 | `label_printer.json` | `labels.py` | `{"address", "tape_mm", "hires", "half_cut", "auto_cut", "chain", "logo"}`; `"logo"` (bool, from November 2026): whether the lab has a logo — a file without it is from before labs chose their own, and is given its old logo once at start (`Printer.keep_old_logo`) |
-| `tool-packages/<source>/` | `toolsources.py` | from November 2026 (R6): the packages a tool source's `requirements.txt` adds, installed with `pip install --prefix` (its `site-packages` is appended to `sys.path` when the tools load) and `.mister-plis.json` = `{"requirements_sha256", "python": "3.12", "platform", "machine", "installed_at"}`. Rebuilt whenever that doesn't match (an instance moved, another Python); never in a transfer. Packages a source found in the app's own environment before this are used from there |
+| `tool-packages/<source>/` | `toolsources.py` | from November 2026: the packages a tool source's `requirements.txt` adds, installed with `pip install --prefix` (its `site-packages` is appended to `sys.path` when the tools load) and `.mister-plis.json` = `{"requirements_sha256", "python": "3.12", "platform", "machine", "installed_at"}`. Rebuilt whenever that doesn't match (an instance moved, another Python); never in a transfer. Packages a source found in the app's own environment before this are used from there |
 | `label_logo.png` | `labels.py` | the lab's logo for its labels (PNG, at most 256 kB); no file = no logo |
 | `git_branch.json` | `updater.py` | `{"branch": str, "switched": float}`: the branch chosen under Run another branch (wins over `git_branch` in config) |
 | `auto_update.json` | `updater.py` | `{"mode": off\|night, "last_day": "YYYY-mm-dd", "last": {at, ok, result}}`; from 0.37.0 `last` also has `tools` (the tool sources the nightly update brought in) and `tools_problems`; `channel` and `feed`: §15 |
@@ -376,9 +375,8 @@ Settings → Jobs & backup.
 
 ## 11. Backups (v1, reorg phase P3)
 
-The same place and name as in v0 (`<backup>/<person or "No name">/<date>_<person>_<keyword> <tool> (<job id>)/`,
-D7). It is written to `<folder>.partial`, renamed when complete, then checked. From R2 (docs/PREP_PLAN.md) the
-person's folder and file names are also made safe for Windows and SMB shares (`toolkit.safe_filename`: a name Windows
+The same place and name as in v0 (`<backup>/<person or "No name">/<date>_<person>_<keyword> <tool> (<job id>)/`).
+It is written to `<folder>.partial`, renamed when complete, then checked. From November 2026 the person's folder and file names are also made safe for Windows and SMB shares (`toolkit.safe_filename`: a name Windows
 keeps for itself, like `Con` or `nul.txt`, gets a `_` after its stem); folders written before keep their names: each job
 remembers its backup's folder, and the catalogue finds a backup by the `(<job id>)` at the end of its name. An older backup of the same job is
 replaced only after the new one is complete and checked; the older one (`<folder>.old` meanwhile) is deleted only once
@@ -479,7 +477,7 @@ which the catalogue ignores.
 
 ---
 
-## 12. The lab's setup (from November 2026; docs/LAB_SETUP_PLAN.md)
+## 12. The lab's setup (from November 2026)
 
 ### `<data>/lab.json`
 
@@ -550,7 +548,7 @@ first; the server must have no jobs; each top-level item (and each `modules/<id>
 same folder on a new server); then `lab.json` gets `"state": "set_up", "from": "moved from <host> (<date>)"`, keeping
 the lab's `modules` and `pending`.
 
-## 14. The instance's secrets (from November 2026; mister_plis/credentials.py, docs/PREP_PLAN.md R3)
+## 14. The instance's secrets (from November 2026; mister_plis/credentials.py)
 
 `<instance>/secrets/` (the instance's folder: `MISTER_PLIS_HOME`, else the code folder; ignored by git). Not in the
 data or storage folder: **never copied** by a transfer or a backup, never in a lab file. The folder is `0700`, its
@@ -573,7 +571,7 @@ repository, then owner, then host); `MISTER_PLIS_GIT_TOKEN` serves what none mat
 host is ignored. Git gets a token through `python -I mister_plis/credentials.py --store <file> get` (git's credential
 protocol; username `x-access-token`).
 
-## 15. Versions, the release feed and snapshots (from November 2026; docs/PREP_PLAN.md R5)
+## 15. Versions, the release feed and snapshots (from November 2026)
 
 **The formats register.** `mister_plis/formats.py`: `WRITES` — the version of each format this MISTER PLIS writes
 (job, job index, backup, backup catalogue, backup folder marker, lab file, `lab.json`, transfer, tool settings, release
@@ -612,7 +610,7 @@ the top of its folder (its settings), never its copies of repositories or its st
 (`transfer.bring_in_settings`, Settings → Server & updates) is allowed on a server with jobs: it takes only `data/…`
 files, renames each file it replaces `<name>.before-restore-<date>`, and the server restarts.
 
-## 16. Tool sources that come with a release, and the tool catalogue (from November 2026; docs/PREP_PLAN.md R7)
+## 16. Tool sources that come with a release, and the tool catalogue (from November 2026)
 
 **`<data>/tool_sources.json`** gains two optional keys beside `"sources"` (older files lack them; older readers ignore
 them): `"bundled_off": ["basic", …]` — the sources that come with MISTER PLIS (`<code>/bundled-tools/<name>/`, each with
@@ -663,7 +661,7 @@ rebuilt as needed.
 A job a worker ran is a job folder like any other (§10), with `worker` in its `job.json`.
 
 
-## 18. Accounts and sign-in (from 0.14.0; mister_plis/accounts.py, docs/SECURITY_AUDIT.md §7)
+## 18. Accounts and sign-in (from 0.14.0; mister_plis/accounts.py)
 
 **`<data>/accounts.json`** — who may sign in. Readable by the server's user only. In the data folder, so a transfer
 (§13) carries it; left out of the settings snapshots before updates (§15), so going back never brings back a removed
@@ -701,7 +699,7 @@ removed once the lab's first account exists.
 hold now stop working. The links themselves are never stored: `<origin>/f/<token>/<file's path>`, the token holding the
 folder (inside the storage or data folder) and when it expires (2 hours), signed.
 
-## 19. Clients that sync with the server (from 0.25.0; mister_plis/sync, docs/CLIENT_PLAN.md)
+## 19. Clients that sync with the server (from 0.25.0; mister_plis/sync)
 
 **On the server: `<instance>/secrets/devices.json`** — the computers that sync with it (Settings → People → Devices). In
 the secrets folder (§14): never copied, never in a lab file.

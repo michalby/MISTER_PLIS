@@ -1,4 +1,4 @@
-"""A job in a process of its own (docs/SECURITY_AUDIT.md H4; the server's side is runners.ProcessRunner).
+"""A job in a process of its own (the server's side is runners.ProcessRunner).
 
 The server starts ``python -P <this file>`` for each job it keeps (not for live calculator runs). This process gets the
 job on its first line of input (JSON), loads the job's tool from its tool folder, runs it, writes its result files into

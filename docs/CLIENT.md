@@ -4,7 +4,7 @@
 [michalby/mister-plis-client](https://github.com/michalby/mister-plis-client): a shell (Tauri 2) that holds Python,
 downloads this repository's code (the `stable` or `beta` branch) and runs it on the client. Everything MISTER PLIS does
 there — the tools, the sync with the lab's server, the pages — is this repository's (`role = "client"`,
-mister_plis/sync/client.py; docs/CLIENT_PLAN.md). This page is what the two sides promise each other. Change both
+mister_plis/sync/client.py). This page is what the two sides promise each other. Change both
 together, and raise `SHELL_API` (in the client's `src-tauri/src/server.rs`) when an older MISTER PLIS couldn't follow.*
 
 ## Starting

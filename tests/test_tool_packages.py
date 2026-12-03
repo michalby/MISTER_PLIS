@@ -1,4 +1,4 @@
-"""A tool source's packages live with the instance, not in the app's own environment (docs/PREP_PLAN.md R6)."""
+"""A tool source's packages live with the instance, not in the app's own environment."""
 
 import json
 import sys
@@ -113,7 +113,7 @@ def test_a_failed_install_keeps_what_was_there(tmp_path, ts):
 
 def test_a_source_that_isnt_trusted_gets_its_packages_only_once_it_is_switched_on(tmp_path, ts):
     """Installing a package can run its code (a setup.py): a source waiting for its review installs nothing, even
-    when its pin moves (docs/SECURITY_AUDIT.md H4)."""
+    when its pin moves."""
     bare = make_source(tmp_path, "other", {"o-one": "O"}, requirements=f"{PKG}==1.0\n")
     ts.add(bare.as_uri(), "other")
     assert not ts.get("other")["enabled"]

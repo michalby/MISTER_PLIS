@@ -1,4 +1,4 @@
-"""A job a computer sends (``commit``), made safe before it is shown to anyone (docs/AUDIT_2026-12.md S1, S3).
+"""A job a computer sends (``commit``), made safe before it is shown to anyone.
 
 A paired device could send any record: raw HTML in its results (shown to everyone as the result page draws it), links
 to files elsewhere, a date in the future to stay on top of every list, or an input claiming a colleague's upload. The

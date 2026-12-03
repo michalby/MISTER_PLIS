@@ -1,4 +1,4 @@
-"""The setup page (/setup) and its API, and the Lab setup panel on Settings (docs/LAB_SETUP_PLAN.md)."""
+"""The setup page (/setup) and its API, and the Lab setup panel on Settings."""
 
 import json
 import tomllib

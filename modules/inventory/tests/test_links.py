@@ -1,4 +1,4 @@
-"""A URL field keeps only web addresses: a "javascript:" link would run in the page when clicked (SECURITY_AUDIT.md M2)."""
+"""A URL field keeps only web addresses: a "javascript:" link would run in the page when clicked."""
 
 import pytest
 

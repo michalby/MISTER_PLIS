@@ -1,4 +1,4 @@
-"""Who may change what — and, once the lab has accounts, who may use the server at all (docs/SECURITY_AUDIT.md §7).
+"""Who may change what — and, once the lab has accounts, who may use the server at all.
 
 Every route that changes something says which kind of change it is, with one dependency:
 
@@ -169,7 +169,7 @@ work_access.access = "work"
 public_access.access = "public"
 sync_access.access = "sync"
 
-# ---- which names this server answers to (docs/SECURITY_AUDIT.md H1) ------------------------------------------------
+# ---- which names this server answers to ------------------------------------------------
 # A web page elsewhere can point a name of its own at this server's address ("DNS rebinding") and then talk to it as if
 # it were that page's own site — past same_site(), which compares the page with the name it used. So a request must
 # use a name this server knows: an IP address, localhost, this computer's own names, or one the lab added

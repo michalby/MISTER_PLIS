@@ -5,7 +5,7 @@ Run by hand, once, on the v0 code (tag v1-final / branch release/v1):
     .venv/bin/python tests/fixtures/make_v0_fixtures.py
 
 The fixtures are the old formats as the real code wrote them. Later phases must keep **reading** them, so never
-regenerate them with newer code: tests import them as they are. See docs/FORMATS.md and docs/reorg/P0.md.
+regenerate them with newer code: tests import them as they are. See docs/FORMATS.md.
 
 What it makes:
 

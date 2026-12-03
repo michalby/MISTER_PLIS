@@ -1,4 +1,4 @@
-"""Installs without a git checkout (Docker, a package), and git in folders owned by someone else (docs/PREP_PLAN.md R4)."""
+"""Installs without a git checkout (Docker, a package), and git in folders owned by someone else."""
 
 import os
 import subprocess

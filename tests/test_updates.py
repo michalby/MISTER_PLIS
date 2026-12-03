@@ -1,5 +1,4 @@
-"""Versions, the formats register, the update channels, the release feed and the snapshots of the lab's settings
-(docs/PREP_PLAN.md R5)."""
+"""Versions, the formats register, the update channels, the release feed and the snapshots of the lab's settings."""
 
 import json
 import re

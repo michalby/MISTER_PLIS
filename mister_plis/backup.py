@@ -408,7 +408,7 @@ class BackupCatalogue:
                     target = into / e["job"]
                     source = (folder / str(e.get("backup") or "")).resolve()
                     # both ends inside their folders: a manifest someone made by hand can't fetch a file from elsewhere
-                    # on the server (its secrets, another lab's backups) into the job (docs/SECURITY_AUDIT.md L5)
+                    # on the server (its secrets, another lab's backups) into the job
                     if into.resolve() not in target.resolve().parents or here not in source.parents:
                         continue
                     target.parent.mkdir(parents=True, exist_ok=True)

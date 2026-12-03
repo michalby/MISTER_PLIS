@@ -79,7 +79,7 @@ PL: dict[str, str] = {
     'Folder on this computer': 'Folder na tym komputerze',
     '{n} update in the folder|{n} updates in the folder': '{n} zmiana w folderze|{n} zmiany w folderze|{n} zmian w folderze',
     "Couldn't read the notebook's folder": 'Nie udało się odczytać folderu notatnika',
-    # the repository, changed on the Settings tab or by the lab's setup (docs/LAB_SETUP_PLAN.md)
+    # the repository, changed on the Settings tab or by the lab's setup
     'A GitHub address, or a folder on this computer with git in it; empty turns the notebook off. The current copy is kept on the server, set aside, and the new notebook is downloaded at the next sync.':
         'Adres na GitHubie albo folder na tym komputerze z gitem; puste pole wyłącza notatnik. Obecna kopia zostaje na serwerze, odłożona na bok, a nowy notatnik pobiera się przy następnej synchronizacji.',
     'Use this repository': 'Użyj tego repozytorium',

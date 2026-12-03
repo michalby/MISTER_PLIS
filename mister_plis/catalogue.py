@@ -1,4 +1,4 @@
-"""A tool catalogue (docs/PREP_PLAN.md R7): a list of tool sources labs have published, to browse on Settings → Tools and
+"""A tool catalogue: a list of tool sources labs have published, to browse on Settings → Tools and
 add from. Its address is the lab's choice (``[tools] catalogue``); its format is in docs/FORMATS.md §16.
 
 Adding a source from it is the same as adding one by hand (``ToolSources.add``): a source that isn't the lab's own is

@@ -114,7 +114,7 @@ NOT_IN_SNAPSHOTS = {"data/accounts.json"}
 def _settings_plan(data: Path, storage: Path, module_storage: list[str]) -> list[tuple[str, Path]]:
     """Only the lab's settings: the data folder's files (as a transfer has them), but of each module only the files at
     the top of its folder (its settings) — not its copies of repositories (the inventory's, with changes not sent yet),
-    nor its storage. What a snapshot before an update keeps (R5)."""
+    nor its storage. What a snapshot before an update keeps."""
     out = []
     for arc, src in _plan(data, storage, module_storage):
         parts = arc.split("/")

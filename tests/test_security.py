@@ -1,11 +1,11 @@
-"""The fixes from docs/SECURITY_AUDIT.md (Phases 1 and 2): each test fails without its fix."""
+"""The security fixes: each test fails without its fix."""
 
 from __future__ import annotations
 
 import pytest
 
 
-# ---- H1: a request must use one of the server's own names (DNS rebinding) --------------------------------------------
+# ---- a request must use one of the server's own names (DNS rebinding) --------------------------------------------
 
 def test_a_name_the_server_doesnt_know_is_refused(client):
     """A page elsewhere that points its own name at this server (DNS rebinding) gets nothing — neither a read nor a
@@ -74,7 +74,7 @@ def test_the_names_the_network_gives_this_computer_work_without_any_setting(monk
     monkeypatch.setattr(access, "_own_at", -1e9)  # worked out again for the next tests
 
 
-# ---- H2: a stored file never runs in the app's pages; M1: no framing -------------------------------------------------
+# ---- a stored file never runs in the app's pages; no framing -------------------------------------------------
 
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(document.domain)"/>'
 
@@ -125,7 +125,7 @@ def test_a_jobs_files_are_served_the_same_way(client, tmp_path):
     assert "serving.stored_file" in inspect.getsource(app_module.api_job_file)
 
 
-# ---- M2: no link that runs something ("javascript:") ------------------------------------------------------------------
+# ---- no link that runs something ("javascript:") ------------------------------------------------------------------
 
 def test_safe_link():
     from mister_plis.serving import safe_link, web_link
@@ -168,7 +168,7 @@ def test_the_browser_drops_unsafe_link_addresses():
     assert "MP.safeUrl" in js and '!MP.safeUrl(v, k)) continue;' in js
 
 
-# ---- L1: uploads have a limit ----------------------------------------------------------------------------------------
+# ---- uploads have a limit ----------------------------------------------------------------------------------------
 
 def test_an_upload_larger_than_the_lab_allows_is_refused(client):
     from mister_plis.app import uploads
@@ -201,13 +201,13 @@ def test_the_upload_store_stops_at_the_limit_without_a_length(tmp_path):
     assert store.save("x.bin", io.BytesIO(b"x" * 4096), limit=4096).size == 4096
 
 
-# ---- L4: the API's reference is off ----------------------------------------------------------------------------------
+# ---- the API's reference is off ----------------------------------------------------------------------------------
 
 def test_the_api_reference_is_not_published(client):
     assert client.get("/api/docs").status_code == 404 and client.get("/openapi.json").status_code == 404
 
 
-# ---- L5: a backup's manifest can't fetch a file from elsewhere ----------------------------------------------------------
+# ---- a backup's manifest can't fetch a file from elsewhere ----------------------------------------------------------
 
 def test_a_backup_manifest_cant_bring_in_a_file_from_outside_the_backup(tmp_path, monkeypatch):
     import json
@@ -231,7 +231,7 @@ def test_a_backup_manifest_cant_bring_in_a_file_from_outside_the_backup(tmp_path
     assert not (into / "out" / "stolen.txt").exists()
 
 
-# ---- L2: what people typed never becomes a spreadsheet formula ------------------------------------------------------------
+# ---- what people typed never becomes a spreadsheet formula ------------------------------------------------------------
 
 def test_exported_tables_keep_formulas_as_text(tmp_path):
     import openpyxl
@@ -250,7 +250,7 @@ def test_exported_tables_keep_formulas_as_text(tmp_path):
                                                "'-2+3+cmd|' /C calc'!A0"]
 
 
-# ---- M4: a new server belongs to whoever has its setup code ------------------------------------------------------------
+# ---- a new server belongs to whoever has its setup code ------------------------------------------------------------
 
 @pytest.fixture
 def new_server(tmp_path, monkeypatch):
@@ -286,7 +286,7 @@ def test_a_new_server_changes_nothing_without_its_setup_code(client, new_server)
 
 
 def test_on_the_servers_own_computer_no_code_is_needed(new_server, monkeypatch):
-    """…only when nothing else can reach it: listening on 127.0.0.1, or the Mac app's server (S13). Listening on the
+    """…only when nothing else can reach it: listening on 127.0.0.1, or the Mac app's server. Listening on the
     network, a reverse proxy on the same computer makes every request look local: the code is asked then."""
     from types import SimpleNamespace
 
@@ -314,7 +314,7 @@ def test_once_set_up_changes_need_no_code_but_the_first_account_does(client, new
     assert setupcode.current() and setupcode.relevant()  # until the first account (tests/test_accounts.py)
 
 
-# ---- M3: behind an HTTPS proxy -----------------------------------------------------------------------------------------
+# ---- behind an HTTPS proxy -----------------------------------------------------------------------------------------
 
 def test_over_https_browsers_are_told_to_stay_on_https(client):
     plain = client.get("/api/version")
@@ -366,7 +366,7 @@ def test_no_template_has_an_inline_script_or_handler():
 
 
 def test_only_the_jobs_folders_are_made_group_writable(tmp_path):
-    """S7: with job_user, the job's own folder and the tools' data are shared with its group — not the server's state
+    """With job_user, the job's own folder and the tools' data are shared with its group — not the server's state
     (no umask for the whole server)."""
     import os
     import stat

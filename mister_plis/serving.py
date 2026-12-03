@@ -1,5 +1,5 @@
 """Serving the files people and tools stored (job files, Time Machine's files) so they can't run anything in the app's
-pages (docs/SECURITY_AUDIT.md H2), and the headers every response carries (M1).
+pages, and the headers every response carries.
 
 A file someone uploaded is served from the app's own address. Shown in the browser, an HTML or SVG file would run its
 scripts as the app — with the rights of whoever opens it. So only kinds a browser shows without running anything
@@ -34,7 +34,7 @@ HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
 }
-# The pages' own policy (docs/SECURITY_AUDIT.md "Later"): scripts only from the server's own files — never inline, never
+# The pages' own policy: scripts only from the server's own files — never inline, never
 # from elsewhere —, so a piece of HTML that slips into a page (a tool's HTML result, a crafted name) can't run anything.
 # Styles may be inline (the charts set their own); pictures may be data:/blob: (charts, label previews) or https: (the
 # pictures a module shows from the web); nothing may be sent anywhere but here.
@@ -89,7 +89,7 @@ def stored_file(path: Path, download: bool = False, apart: bool = False) -> File
                         content_disposition_type="attachment", headers=headers)
 
 
-# ---- links (docs/SECURITY_AUDIT.md M2) --------------------------------------------------------------------------------
+# ---- links --------------------------------------------------------------------------------
 # A link people or tools give (a feedback's page, an inventory URL field, a catalogue's homepage, a link in a result's
 # Markdown) must not run anything when clicked: "javascript:…" would run in the app's page. Browsers ignore tabs, line
 # breaks and leading spaces inside a scheme ("java\tscript:"), so those go before the scheme is read.

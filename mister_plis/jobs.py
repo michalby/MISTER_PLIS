@@ -39,7 +39,7 @@ WAITING = "waiting"  # a client's job for the server, not sent yet (mister_plis/
 
 @dataclass
 class JobSpec:
-    """Everything a runner needs to run a job (docs/PREP_PLAN.md R8; mister_plis/runners.py), JSON-serializable."""
+    """Everything a runner needs to run a job (mister_plis/runners.py), JSON-serializable."""
 
     job_id: str
     tool_id: str
@@ -65,7 +65,7 @@ class JobSpec:
     def from_dict(cls, d: dict) -> "JobSpec":
         known = {f for f in cls.__dataclass_fields__}
         return cls(**{k: v for k, v in d.items() if k in known})
-KEEP_INPUTS_BYTES = 200 * 1024 * 1024  # input files above this (in total, per job) are described, not copied (D3)
+KEEP_INPUTS_BYTES = 200 * 1024 * 1024  # input files above this (in total, per job) are described, not copied
 MAX_LOADED = 200  # finished jobs whose results stay loaded in memory
 # What a finished job reads from its job.json when first needed (the rest comes from its index row).
 HEAVY = ("params", "files", "outputs", "saved_logs", "phrases", "inputs", "prefs", "provenance")
@@ -224,7 +224,7 @@ class Job:
     provenance: dict = field(default_factory=dict, repr=False)  # {"tool": {id, name, source, source_url, commit}, "base": {…}}
     worker: str = ""  # the computer that ran it, for a job a worker ran (0.11.0–0.18.0; read, no longer written)
     account: str = ""  # the id of the account that ran it (mister_plis/accounts.py; from 0.15.0, "" before or without accounts)
-    device: str = ""  # the client that ran it (docs/CLIENT_PLAN.md; from 0.25.0), "" for the server
+    device: str = ""  # the client that ran it (from 0.25.0), "" for the server
     store: JobStore | None = field(default=None, repr=False, compare=False)
 
     # ---- a finished job loaded from its index row: the HEAVY fields are read from job.json when first needed ----
@@ -598,7 +598,7 @@ class JobManager:
     def _restore_upload(self, uid: str) -> bool:
         """An expired upload that a job kept a copy of (in its ``inputs/``) is put back, so a job can be run again —
         only from the job that first used it: a later job (one a computer sent, say) can't swap in a file of its own
-        under a colleague's upload (docs/AUDIT_2026-12.md S3)."""
+        under a colleague's upload."""
         for job in sorted(self.jobs.values(), key=lambda j: j.created):
             if not job.record or uid not in job._kept_upload_ids():
                 continue
@@ -619,7 +619,7 @@ class JobManager:
         return False
 
     def _keep_inputs(self, job: Job, tool: Tool, always: bool = False) -> None:
-        """Copy the job's uploaded files into ``inputs/<input name>/`` (D3: up to KEEP_INPUTS_BYTES in total; beyond
+        """Copy the job's uploaded files into ``inputs/<input name>/`` (up to KEEP_INPUTS_BYTES in total; beyond
         that only their names, sizes and checksums are kept). ``always``: whatever their size (a client's job waiting
         for the server: its files are sent from there)."""
         found = []
@@ -654,7 +654,7 @@ class JobManager:
 
     # ---- running ----
     def new_id(self) -> str:
-        """A new job's id; on a client with the client's short name after it (docs/CLIENT_PLAN.md §4.4)."""
+        """A new job's id; on a client with the client's short name after it."""
         return _new_id() + (f"-{self.device_short}" if self.device_short else "")
 
     def submit(self, tool: Tool, raw: dict, prefs: dict | None = None, keyword: str = "", parent: str = "", title: str = "",

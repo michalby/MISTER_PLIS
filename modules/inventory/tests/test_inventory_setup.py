@@ -1,4 +1,4 @@
-"""The inventory's repository as a stored setting: changed on its Settings tab or by a lab file (docs/LAB_SETUP_PLAN.md)."""
+"""The inventory's repository as a stored setting: changed on its Settings tab or by a lab file."""
 
 from pathlib import Path
 from types import SimpleNamespace

@@ -1,4 +1,4 @@
-"""The inventory and the notebook on a computer (Module.sync; docs/CLIENT_PLAN.md §4.3): a copy of the server's, the
+"""The inventory and the notebook on a computer (Module.sync): a copy of the server's, the
 reagents edited offline and sent back cell by cell, a conflict kept for the person to decide, no git on the computer."""
 
 import subprocess

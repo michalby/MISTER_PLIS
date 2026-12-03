@@ -997,7 +997,7 @@ UI: dict[str, str] = {
     # Settings → Tools → Settings of the tools
     'No tool needs anything set up.': 'Żadne narzędzie nie wymaga konfiguracji.',
     'There is no such tool.': 'Nie ma takiego narzędzia.',
-    # the lab's setup: /setup and Settings → Server & updates → Lab setup (docs/LAB_SETUP_PLAN.md)
+    # the lab's setup: /setup and Settings → Server & updates → Lab setup
     'Lab setup': 'Konfiguracja laboratorium',
     'Set up MISTER PLIS for your lab': 'Skonfiguruj MISTER PLIS dla swojego laboratorium',
     "This server isn't set up yet. Start from your lab's file (it says which repositories hold your tools and your lab's other data) or fill in what you need below. Check shows what would change; nothing is changed until you press Set up. Everything here can be changed again later, here or on Settings.":
@@ -1174,7 +1174,7 @@ UI: dict[str, str] = {
     'Bring it here': 'Przenieś tutaj',
     'Bring everything from {lab} into this server and restart it? What is here now is kept, renamed.': 'Przenieść wszystko z {lab} na ten serwer i uruchomić go ponownie? To, co jest tu teraz, zostanie zachowane pod zmienioną nazwą.',
     'Brought in, with {n} job.|Brought in, with {n} jobs.': 'Przeniesiono, z {n} zadaniem.|Przeniesiono, z {n} zadaniami.|Przeniesiono, z {n} zadaniami.',
-    # the lab's label logo (docs/PREP_PLAN.md R11)
+    # the lab's label logo
     "Printed up the left edge of every label (the “Logo” tick in the Labels window leaves it out for one print). A small picture: PNG or JPEG, at most 256 kB; dark on white prints best. Kept in the lab file you download.":
         "Drukowane wzdłuż lewej krawędzi każdej etykiety (pole „Logo” w oknie Etykiety pomija je przy jednym wydruku). Mały obrazek: PNG albo JPEG, najwyżej 256 kB; najlepiej drukuje się ciemne na białym. Zapisywane w pobieranym pliku laboratorium.",
     "Choose a picture…": "Wybierz obrazek…",
@@ -1189,11 +1189,11 @@ UI: dict[str, str] = {
     "The logo should be a picture (a data:image/…;base64 address).": "Logo powinno być obrazkiem (adres data:image/…;base64).",
     "The logo's picture is damaged.": "Obrazek z logo jest uszkodzony.",
     "This lab has no logo for its labels.": "To laboratorium nie ma logo na etykiety.",
-    # who may change what (docs/PREP_PLAN.md R9)
+    # who may change what
     "This request came from another web site, so it was refused.": "To żądanie przyszło z innej strony internetowej, więc zostało odrzucone.",
     "Only someone who may change the lab's settings can do this.": "Może to zrobić tylko ktoś, kto może zmieniać ustawienia laboratorium.",
     "Only someone who may change the lab's settings can change what is here.": "To, co jest tutaj, może zmienić tylko ktoś, kto może zmieniać ustawienia laboratorium.",
-    # the instance's id (docs/PREP_PLAN.md R10); how people reach the server
+    # the instance's id; how people reach the server
     "How people reach this server": "Jak dostać się do tego serwera",
     "Give a new person one of these addresses and an account (Settings → People): they sign in from any computer, phone or tablet on the lab's network. Nothing has to be set up on their devices.":
         "Daj nowej osobie jeden z tych adresów i konto (Ustawienia → Osoby): zaloguje się z dowolnego komputera, telefonu czy tabletu w sieci laboratorium. Na jej urządzeniach nie trzeba niczego ustawiać.",
@@ -1205,13 +1205,13 @@ UI: dict[str, str] = {
         "Ten serwer nie odpowiada na nazwę „{name}”. Otwórz go zamiast tego przez jego adres IP. Nazwę, którą nadaje mu tylko serwer proxy, wpisuje się w server_names w jego config.toml (port {port}).",
     "Local model's address": "Adres lokalnego modelu",
     "This server's id: {id}": "Identyfikator tego serwera: {id}",
-    # Docker and packages (docs/PREP_PLAN.md R4)
+    # Docker and packages
     "How it is updated": "Jak jest aktualizowany",
     "This server runs in Docker: it is updated with a new image (docker compose pull, then docker compose up -d). Its data stays in its volumes.":
         "Ten serwer działa w Dockerze: aktualizuje się go nowym obrazem (docker compose pull, potem docker compose up -d). Jego dane zostają w jego wolumenach.",
     "This server was installed as a package: it is updated by installing the new version (pip install --upgrade mister-plis), then restarting it.":
         "Ten serwer zainstalowano jako pakiet: aktualizuje się go, instalując nową wersję (pip install --upgrade mister-plis), a potem uruchamiając go ponownie.",
-    # versions, the release feed, snapshots (docs/PREP_PLAN.md R5)
+    # versions, the release feed, snapshots
     "Release channel": "Kanał wydań",
     "Release feed": "Lista wydań",
     "Updated from GitHub with git: Sync with git, Run another branch, or by itself at night.":
@@ -1241,7 +1241,7 @@ UI: dict[str, str] = {
         "Przywrócić ustawienia laboratorium z {name} i uruchomić serwer ponownie? Obecne ustawienia zostaną zachowane pod zmienioną nazwą.",
     "Newest release": "Najnowsze wydanie",
     "{n} file|{n} files": "{n} plik|{n} pliki|{n} plików",
-    # bundled tool sources and the catalogue (docs/PREP_PLAN.md R7)
+    # bundled tool sources and the catalogue
     "Tool sources that come with MISTER PLIS, switched off": "Źródła narzędzi dołączone do MISTER PLIS, wyłączone",
     "Tool catalogue": "Katalog narzędzi",
     "A catalogue's address starts with https://.": "Adres katalogu zaczyna się od https://.",
@@ -1267,13 +1267,13 @@ UI: dict[str, str] = {
     "Name": "Nazwa",
     "connected": "połączony",
     "on {name}": "na {name}",
-    # the server's names, the upload limit (docs/SECURITY_AUDIT.md H1, L1)
+    # the server's names, the upload limit
     "Largest upload (MB)": "Największy przesyłany plik (MB)",
     "The largest file one may upload to a tool or to Time Machine, so a mistake can't fill the disk.":
         "Największy plik, jaki można przesłać do narzędzia lub do Time Machine — żeby pomyłka nie zapełniła dysku.",
     "The file is larger than {mb} MB, the most this lab allows (Settings → Jobs & backup).":
         "Plik jest większy niż {mb} MB — najwięcej, ile pozwala to laboratorium (Ustawienia → Zadania i kopie zapasowe).",
-    # the setup code of a new server (docs/SECURITY_AUDIT.md M4)
+    # the setup code of a new server
     "This server's setup code": "Kod konfiguracji tego serwera",
     "Setup code": "Kod konfiguracji",
     "So that a new server belongs to the lab that set it up, setting it up from another computer needs its setup code. The server shows it when it starts (in its window or log), and on the server this shows it again: python -m mister_plis setup-code. On the server's own computer (http://localhost:…) no code is needed.":
@@ -1284,7 +1284,7 @@ UI: dict[str, str] = {
     "That isn't this server's setup code.": "To nie jest kod konfiguracji tego serwera.",
     "Give the largest upload in MB, as a whole number (0: the default).":
         "Podaj największy przesyłany plik w MB jako liczbę całkowitą (0: domyślnie).",
-    # accounts and sign-in (docs/SECURITY_AUDIT.md §7)
+    # accounts and sign-in
     'Signed in — your password and signing out: Settings → You': 'Zalogowano — hasło i wylogowanie: Ustawienia → Użytkownik',
     'Accounts': 'Konta',
     "Activity: sign-ins, accounts and changes to the lab's settings": 'Aktywność: logowania, konta i zmiany ustawień laboratorium',

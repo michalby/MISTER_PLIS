@@ -76,7 +76,7 @@ def _safe_links():
     from .serving import safe_link
 
     class SafeLinks(Treeprocessor):
-        """A link or picture that would run something ("javascript:…") loses its address (docs/SECURITY_AUDIT.md M2)."""
+        """A link or picture that would run something ("javascript:…") loses its address."""
 
         def run(self, root):
             for el in root.iter():

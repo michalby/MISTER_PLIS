@@ -47,7 +47,7 @@ from .outputs import Output, coerce_outputs  # noqa: F401
 
 
 # The version of this module's public API (``__all__``). Tools may use only what is listed there: they will live in
-# their own repositories (docs/reorg/P1.md), so everything else in mister_plis is internal and may change.
+# their own repositories, so everything else in mister_plis is internal and may change.
 TOOLKIT_API = 1
 # Which additions to API 1 are here: "1.1" adds the settings a tool declares (Tool(settings=...), settings_status,
 # tool_setting, ctx.setting, find_program(configured=...)). A tool source that needs them asks for

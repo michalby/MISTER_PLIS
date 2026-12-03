@@ -29,7 +29,7 @@ def _tool_settings_row(tool) -> dict:
 
 @router.get("/api/tools/where")
 def api_tools_where():
-    """Settings → Tools → From clients: which tools clients send to this server (docs/CLIENT_PLAN.md §4.3)."""
+    """Settings → Tools → From clients: which tools clients send to this server."""
     on = set(svc.toolsources.on_server())
     return {"tools": [{"id": t.id, "name": tr(t.name), "source": t.source, "needs": list(t.needs), "on_server": t.id in on}
                       for t in sorted(svc.registry.tools.values(), key=lambda t: tr(t.name)) if t.history],
@@ -84,7 +84,7 @@ def _for_member(s: dict) -> dict:
 @router.get("/api/tools/sources")
 async def api_sources(request: Request):
     """The tool sources and their state; ``startup``: how fetching them after the server started went (background.py).
-    Folders on the server and problems only for an admin (docs/AUDIT_2026-12.md S10)."""
+    Folders on the server and problems only for an admin."""
     sources = await asyncio.to_thread(svc.toolsources.status)
     startup = dict(background.START)
     errors = svc.toolsources.errors
