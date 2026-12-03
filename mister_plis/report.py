@@ -102,6 +102,104 @@ def cell_text(v: Any, decimal: str = ".") -> str:
     return str(v)
 
 
+class Marks(str):
+    """A table cell drawn as a row of small marks, not text: pictures (e.g. hazard pictograms) or coloured badges (e.g.
+    storage categories). Give it to :func:`table_pdf` as a cell ``{"pictures": [path of a PNG, ...], "text": ...}`` or
+    ``{"badges": [{"text": "A", "color": "#e11d48"}, ...], "text": ...}``: pictures are printed about twice the
+    type's height, badges as bold type in a rounded box of their colour; ``text`` stands in when there is nothing to
+    draw (no picture can be read). As a str it is empty, so text measurements leave it alone."""
+
+    items: tuple = ()  # ("picture", path) or ("badge", text, colour)
+
+    def __new__(cls, items):
+        self = super().__new__(cls, "")
+        self.items = tuple(items)
+        return self
+
+
+MARK_GAP = 1.5  # pt between two marks in a cell
+_HEX = re.compile(r"^#?[0-9a-fA-F]{6}$")
+
+
+def _picture_side(size: float) -> float:
+    """A picture's side (pt) in a table set in ``size`` pt type: legible, without making the rows too tall."""
+    return round(size * 1.9, 1)
+
+
+def _mark_sizes(m: Marks, font: str, size: float) -> list[tuple[float, float]]:
+    """(width, height) of each mark."""
+    out = []
+    for it in m.items:
+        if it[0] == "picture":
+            out.append((_picture_side(size),) * 2)
+        else:
+            h = size * 1.5
+            out.append((max(h, pdfmetrics.stringWidth(it[1], font, size) + size * 0.8), h))
+    return out
+
+
+def _text_width(v: str, font: str, size: float) -> float:
+    if isinstance(v, Marks):
+        w = [x for x, _ in _mark_sizes(v, fonts()["bold"], size)]
+        return sum(w) + (len(w) - 1) * MARK_GAP if w else 0.0
+    return pdfmetrics.stringWidth(v, font, size)
+
+
+def _pdf_cell(v: Any, decimal: str) -> str:
+    """A table value as printed: its text, or :class:`Marks` for a cell of pictures or badges."""
+    if isinstance(v, dict) and ("pictures" in v or "badges" in v):
+        items = [("picture", str(x)) for x in v.get("pictures") or [] if x and Path(x).is_file()]
+        for b in v.get("badges") or []:
+            b = b if isinstance(b, dict) else {"text": b}
+            text = str(b.get("text") or "").strip()[:12]
+            color = str(b.get("color") or "").strip()
+            if text:
+                items.append(("badge", text, "#" + color.lstrip("#") if _HEX.match(color) else "#dddddd"))
+        return Marks(items) if items else cell_text(v.get("text"), decimal)
+    return cell_text(v, decimal)
+
+
+def _ink(color: str) -> str:
+    """Dark or white type, whichever reads on ``color`` (as the list on screen chooses)."""
+    n = int(color[1:], 16)
+    return "#111111" if (n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 140 else "#ffffff"
+
+
+class _MarkRow(Flowable):
+    """The marks of one cell, side by side, centred on one line."""
+
+    _images: dict = {}
+
+    def __init__(self, marks: Marks, size: float):
+        super().__init__()
+        self.marks, self.size, self.font = marks, size, fonts()["bold"]
+        self.sizes = _mark_sizes(marks, self.font, size)
+
+    def wrap(self, *_):
+        return sum(w for w, _ in self.sizes) + (len(self.sizes) - 1) * MARK_GAP, max(h for _, h in self.sizes)
+
+    def draw(self):
+        from reportlab.lib.utils import ImageReader
+
+        c, x, top = self.canv, 0.0, max(h for _, h in self.sizes)
+        for it, (w, h) in zip(self.marks.items, self.sizes):
+            y = (top - h) / 2
+            if it[0] == "picture":
+                img = self._images.get(it[1]) or self._images.setdefault(it[1], ImageReader(it[1]))
+                c.drawImage(img, x, y, w, h, mask="auto")
+            else:
+                c.saveState()
+                c.setFillColor(it[2])
+                c.setStrokeColor("#9a9a9a" if _ink(it[2]) == "#111111" else it[2])  # a light badge keeps its edge on white
+                c.setLineWidth(0.4)
+                c.roundRect(x, y, w, h, h * 0.22, stroke=1, fill=1)
+                c.setFillColor(_ink(it[2]))
+                c.setFont(self.font, self.size)
+                c.drawCentredString(x + w / 2, y + h / 2 - self.size * 0.35, it[1])
+                c.restoreState()
+            x += w + MARK_GAP
+
+
 _NUM = re.compile(r"^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 
 
@@ -121,12 +219,17 @@ def _natural(s: str) -> tuple:
 
 def sort_rows(rows: list, col: int, descending: bool) -> list:
     """Sort like the table on screen: numbers by value, text naturally, empty cells always last."""
-    filled = [r for r in rows if col < len(r) and r[col] is not None]
-    empty = [r for r in rows if not (col < len(r) and r[col] is not None)]
+    def value(r):
+        v = r[col] if col < len(r) else None
+        return v.get("text") if isinstance(v, dict) else v  # a cell of pictures or badges: by its text
+
+    filled = [r for r in rows if value(r) is not None]
+    empty = [r for r in rows if value(r) is None]
 
     def key(r):
-        n = _num_prefix(r[col])
-        return (0, n, ()) if n is not None and not math.isnan(n) else (1, 0.0, _natural(str(r[col])))
+        v = value(r)
+        n = _num_prefix(v)
+        return (0, n, ()) if n is not None and not math.isnan(n) else (1, 0.0, _natural(str(v)))
 
     return sorted(filled, key=key, reverse=descending) + empty
 
@@ -156,7 +259,7 @@ def _col_widths(columns, body, numeric, lay: _Layout):
     sw = pdfmetrics.stringWidth
     widths, wants = [], []
     for i, c in enumerate(columns):
-        cells = max((sw(r[i], body_font, lay.size) for r in body), default=0)
+        cells = max((_text_width(r[i], body_font, lay.size) for r in body), default=0)
         word = max((sw(w, head_font, lay.size) for w in c.split()), default=0)
         widths.append(max(cells, word) + hpad + 0.5)
         wants.append(max(cells, sw(c, head_font, lay.size)) + hpad + 0.5)
@@ -173,7 +276,7 @@ def _squeeze(columns, body, lay: _Layout):
     f = fonts()
     sw = pdfmetrics.stringWidth
     hpad = 2 * max(1.5, lay.size * 0.4) + 0.5
-    need = [max([sw(r[i], f["narrow"], lay.size) for r in body] + [sw(columns[i], f["narrow_bold"], lay.size)]) + hpad
+    need = [max([_text_width(r[i], f["narrow"], lay.size) for r in body] + [sw(columns[i], f["narrow_bold"], lay.size)]) + hpad
             for i in range(len(columns))]
     # water-filling: columns narrower than the cap keep their width, the rest share what is left
     left, n = lay.width, len(need)
@@ -336,7 +439,9 @@ def _table(columns, body, numeric, widths, lay: _Layout, wrap_cells: bool) -> Ta
     hs_num = ParagraphStyle("hn", parent=hs, alignment=2)
     cs = ParagraphStyle("c", fontName=body_font, fontSize=lay.size, leading=leading)
     head = [Paragraph(escape(c), hs_num if numeric[i] else hs) for i, c in enumerate(columns)]
-    rows = [[Paragraph(escape(v), cs) if wrap_cells and not numeric[i] else v for i, v in enumerate(r)] for r in body]
+    marks = any(isinstance(v, Marks) for r in body for v in r)
+    rows = [[_MarkRow(v, lay.size) if isinstance(v, Marks) else Paragraph(escape(v), cs) if wrap_cells and not numeric[i] else v
+             for i, v in enumerate(r)] for r in body]
     hpad = max(1.5, lay.size * 0.4)
     style = [
         ("FONT", (0, 1), (-1, -1), body_font, lay.size, leading),
@@ -352,6 +457,8 @@ def _table(columns, body, numeric, widths, lay: _Layout, wrap_cells: bool) -> Ta
         ("BOX", (0, 0), (-1, -1), 0.6, "#555555"),
     ]
     style += [("ALIGN", (i, 1), (i, -1), "RIGHT") for i, n in enumerate(numeric) if n]
+    if marks:  # rows as tall as a picture: their text in the middle
+        style.append(("VALIGN", (0, 1), (-1, -1), "MIDDLE"))
     t = Table([head] + rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     t.setStyle(TableStyle(style))
     return t
@@ -410,7 +517,8 @@ def _build(info, columns, body, numeric, widths, lay, wrap, total_rows, xlsx) ->
 
 def table_pdf(output: dict, info: ReportInfo, sort: int | None = None, descending: bool = False, size: float = 8) -> bytes:
     """PDF bytes for a rendered :class:`~mister_plis.outputs.Table` (its JSON dict). ``size``: the type size to try
-    first (pt); a larger one falls back to the usual 8 pt and smaller when the table doesn't fit."""
+    first (pt); a larger one falls back to the usual 8 pt and smaller when the table doesn't fit. A cell may be
+    ``{"pictures": [...], "text": ...}`` or ``{"badges": [...], "text": ...}`` (see :class:`Marks`)."""
     columns = [str(c) for c in output.get("columns") or []] or [""]
     numeric = list(output.get("numeric") or [False] * len(columns))
     numeric += [False] * (len(columns) - len(numeric))
@@ -419,7 +527,7 @@ def table_pdf(output: dict, info: ReportInfo, sort: int | None = None, descendin
         rows = sort_rows(rows, sort, descending)
         info.note = (info.note + " " if info.note else "") + tr("Sorted by {column}{order}.", column=columns[sort],
                                                                  order=tr(" (descending)") if descending else "")
-    body = [[cell_text(v, info.decimal) for v in r] for r in rows]
+    body = [[_pdf_cell(v, info.decimal) for v in r] for r in rows]
     total = int(output.get("total_rows") or len(rows))
     xlsx = (output.get("download") or {}).get("name", "")
 

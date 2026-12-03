@@ -7,6 +7,7 @@ import io
 import json
 import re
 import time
+from pathlib import Path
 from typing import Callable
 
 from fastapi import Body, Depends, FastAPI, Request
@@ -19,7 +20,9 @@ from mister_plis.i18n import tn, tr, tr_text
 from mister_plis.prefs import from_cookies
 from mister_plis.toolkit import safe_filename
 
-from .service import N_SLOTS, Inventory
+from .service import GHS, N_SLOTS, Inventory
+
+PICTOGRAMS = Path(__file__).parent / "static" / "ghs"  # GHS0N.png: the pictograms in colour, for the PDF
 
 
 _people: dict[str, Callable] = {}  # "who": the base's ctx.who, set by register
@@ -145,8 +148,21 @@ def shown_table(inv: Inventory, data: dict, lang: str, pdf: bool = False) -> dic
     else:
         rows = [r for r in items.values() if r.get("is_disposed") is not True]
     cols = [fields[k] for k in keys]
+    ghs = [f["key"] for f in fields.values() if GHS.match(f["key"]) and f["type"] == "bool"]
+
+    colors = {str(c.get("code")): str(c.get("color_hex") or "") for c in inv.categories()}
+
+    def cell(f: dict, r: dict):
+        v = _cell(f, r.get(f["key"]), lang)
+        if pdf and f["key"] == "_ghs":  # the pictograms themselves on the printed list
+            return {"pictures": [PICTOGRAMS / f"GHS{k[3:5]}.png" for k in ghs if r.get(k) is True], "text": v}
+        if pdf and f["key"] in ("storage_category_primary", "storage_categories") and v:  # in their colours, as on screen
+            codes = [x.strip() for x in str(r.get(f["key"])).split(";") if x.strip()]
+            return {"badges": [{"text": x, "color": colors.get(x, "")} for x in codes], "text": v}
+        return v
+
     return {"columns": [_label(f, lang) for f in cols], "numeric": [f.get("type") == "number" for f in cols],
-            "rows": [[_cell(f, r.get(f["key"]), lang) for f in cols] for r in rows]}
+            "rows": [[cell(f, r) for f in cols] for r in rows]}
 
 
 def _filters(data: dict) -> list[tuple[str, str]]:

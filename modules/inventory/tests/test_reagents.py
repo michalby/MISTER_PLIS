@@ -472,6 +472,16 @@ def test_what_goes_on_the_pdf_is_a_setting(client, app_inv, monkeypatch):
         assert client.post("/api/reagents/fields", json={"display": {"pdf": {"size": "huge"}}}).json()["config"]["pdf"]["size"] == "large"
         assert web.shown_table(app_inv, {"ids": ["1"], "columns": ["label_no"]}, "en", pdf=True)["columns"] == ["Name", "Exact location"]
         assert web.shown_table(app_inv, {"ids": ["1"], "columns": ["label_no"]}, "en")["columns"] == ["Label no."]  # Excel: as shown
+        # the GHS pictograms: printed as the pictures themselves, named in Excel; the categories in their colours
+        pdf_ghs = {"source": "chosen", "columns": ["_title", "_ghs", "storage_categories"], "filters": False, "size": "normal"}
+        client.post("/api/reagents/fields", json={"display": {"pdf": pdf_ghs}})
+        row = web.shown_table(app_inv, {"ids": ["3", "1"]}, "en", pdf=True)["rows"]
+        cell = row[1][1]
+        assert [p.name for p in cell["pictures"]] == ["GHS02.png", "GHS07.png"] and all(p.is_file() for p in cell["pictures"])
+        assert row[0][2] == {"badges": [{"text": "C", "color": "#7030A0"}, {"text": "G", "color": "#D9D9D9"}], "text": "C, G"}
+        assert web.shown_table(app_inv, {"ids": ["1"], "columns": ["_ghs"]}, "en")["rows"][0][0] == cell["text"]
+        assert client.post("/api/reagents/list.pdf", data={"data": json.dumps({"ids": ["1"]})}).status_code == 200
+        client.post("/api/reagents/fields", json={"display": {"pdf": pdf}})
         seen = {}
         real = report.table_pdf
         monkeypatch.setattr(report, "table_pdf", lambda table, info, **kw: (seen.update(info=info, table=table, **kw), real(table, info, **kw))[1])

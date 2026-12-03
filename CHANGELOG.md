@@ -4,6 +4,14 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.43.0 — 2026-12-03
+
+- **GHS pictograms and storage categories in colour on the printed list.** Choose the "GHS pictograms" column
+  (Columns…, or for the PDF in Settings → Reagents & consumables) and the PDF of the reagents prints the pictograms
+  themselves, in colour, about 5 mm high, instead of their names; the storage categories print as coloured badges, as
+  on screen. In the list on screen the GHS column shows the pictograms small as before; it now sits just before the
+  nine yes/no GHS columns in the column pickers, where it is easy to find.
+
 ## 0.42.0 — 2026-12-03
 
 - **Notifications.** A bell in the sidebar lists what happened, and each person chooses on Settings → You which kinds

@@ -58,4 +58,4 @@ The lab's reagent and consumables inventories:
   agent's log, say) is shown and edited as several lines, like the notes.
 - **Code:** `service.py` (Inventory, Consumables, the cell-by-cell merge, the notes), `sync.py` (the client's copy),
   `calculator.py` (Make a solution), `web.py`, `templates/`,
-  `static/` (pages, admin, CSS, the GHS pictograms for the screen), `locale/pl.py`, `tests/`.
+  `static/` (pages, admin, CSS, the GHS pictograms: SVG for the screen, PNG for the printed list), `locale/pl.py`, `tests/`.

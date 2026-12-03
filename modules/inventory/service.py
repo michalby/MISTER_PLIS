@@ -561,9 +561,9 @@ class Inventory:
         prods = sorted({r.get(f"producer_{i}_name") for r in b.rows for i in range(1, N_SLOTS + 1)} - {None, ""}, key=fold)
         out.append({"key": "_producers", "type": "multi", "label": self.PRODUCERS[0], "label_pl": self.PRODUCERS[1], "group": "producers",
                     "virtual": True, "options": prods})
-        if ghs:
-            out.append({"key": "_ghs", "type": "multi", "label": "GHS pictograms", "label_pl": "Piktogramy GHS", "group": "hazards",
-                        "virtual": True, "options": [g["label_pl"] if lang == "pl" else g["label"] for g in ghs]})
+        if ghs:  # just before the pictograms' own yes/no columns, where it's looked for in the column pickers
+            out.insert(out.index(ghs[0]), {"key": "_ghs", "type": "multi", "label": "GHS pictograms", "label_pl": "Piktogramy GHS", "group": "hazards",
+                                           "virtual": True, "options": [g["label_pl"] if lang == "pl" else g["label"] for g in ghs]})
         return out
 
     def _item(self, r: dict, lang: str, ghs: list[dict]) -> dict:

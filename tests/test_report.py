@@ -69,6 +69,28 @@ def test_sorting_matches_the_screen():
     assert "Sorted by conc. [µg/µL] 0 (descending)" in text
 
 
+def test_a_cell_can_be_pictures(tmp_path):
+    from PIL import Image
+
+    pic = tmp_path / "p.png"
+    Image.new("RGBA", (64, 64), (255, 0, 0, 255)).save(pic)
+    out = {"title": "Hazards", "columns": ["Name", "Pictograms"], "numeric": [False, False],
+           "rows": [["acetone", {"pictures": [pic, pic], "text": "flammable, irritant"}],
+                    ["water", {"pictures": [], "text": None}], ["gone", {"pictures": [tmp_path / "missing.png"], "text": "toxic"}]]}
+    doc = _pdf(out)
+    images = [o for o in doc[0].get_objects() if o.type == pdfium.raw.FPDF_PAGEOBJ_IMAGE]
+    assert len(images) == 2  # drawn, not named
+    left, bottom, right, top = images[0].get_bounds()
+    assert 12 < top - bottom < 18 and abs((right - left) - (top - bottom)) < 0.1  # small, square, about twice the 8 pt type
+    text = _text(doc)
+    assert "flammable" not in text and "toxic" in text  # a picture that can't be read: its text instead
+    assert [r[0] for r in sort_rows(out["rows"], 1, False)] == ["acetone", "gone", "water"]
+    # badges: their text in a box of their colour (a bad colour: grey), not the cell's text
+    out["rows"] = [["acetone", {"badges": [{"text": "A", "color": "#cc0000"}, {"text": "G", "color": "javascript:"}], "text": "A, Gx"}]]
+    text = _text(_pdf(out))
+    assert "A" in text and "Gx" not in text
+
+
 def test_cell_text_matches_screen():
     assert cell_text(1.5e-07) == "1.5e-7" and cell_text(2.5, ",") == "2,5" and cell_text(None) == "" and cell_text(True) == "true"
 
