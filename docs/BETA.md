@@ -11,8 +11,8 @@ repositories (inventory, notebook) that a server is set up to use.
 
 | Server | Who uses it | Data | Set up from |
 |---|---|---|---|
-| **The lab's Mac Studio** | our lab | real | `labs/example.toml` (it is already set up: nothing to do) |
-| **Your MacBook Pro** | you, testing | made up | `labs/smith-lab-test.toml`: our tools and notebook, but the inventory stays on the MacBook (§3) |
+| **The lab's Mac Studio** | our lab | real | our lab file (it is already set up: nothing to do) |
+| **Your MacBook Pro** | you, testing | made up | our lab file, with the inventory kept on the MacBook (§3) |
 | **Your friend's Mac** | his lab | his | the setup page, or his own lab file (§2) |
 
 Later, each lab's server moves to the faculty's server as a whole (§4). One server per lab is also how the final
@@ -42,14 +42,16 @@ specific token first, then the Keychain. No classic token needed.
    in that folder `./scripts/build_app.sh` → `dist/MISTER PLIS Server.app`. (Or you build it and send him the `.dmg`: the app
    only remembers the repository's address, never a token.)
 3. Copy the app into `/Applications`, open it (*Privacy & Security → Open Anyway* the first time), paste the token.
-4. The browser opens on the **setup page**: his lab's name and language; **Tools**: add a source `lab`,
-   `https://github.com/smith-lab/lab-tools.git`, trusted; **Modules**: the inventory with his own repository
+4. The browser opens on the page that makes his lab's first account (an admin, with the setup code the server
+   prints), then on the **setup page**: his lab's name and language; **Tools**: add a source `lab`,
+   `https://github.com/smith-lab/lab-tools.git`, trusted (the basic tools come with MISTER PLIS); **Modules**: the inventory with his own repository
    (or empty: kept on his Mac only, then **Start an empty inventory** on its Settings tab), the notebook off unless he
    has an Obsidian vault in git; his folders and printer. **Check**, **Set up**, **Restart now**.
 5. **Download as a lab file** (on the setup page) keeps all of it in one file, to set up his next server the same way.
 
-**Updates:** he gets what reaches the branch his server follows (`stable` or `beta`) — by **Sync with git**, or by itself at night if he turns on **Update by
-itself**. So keep both working: run the tests before pushing, and try risky work on a branch first (**Run another
+**Updates:** he gets what reaches the branch his server follows (`stable` or `beta`: his lab's release channel, on
+*Settings → Server & updates* or `[updates] channel` in his lab file) — by **Sync with git**, or by itself at night if
+he turns on **Update by itself**. So keep both working: run the tests before pushing, and try risky work on a branch first (**Run another
 branch** lets one server follow it).
 
 **What he sends you:** the **Feedback** list is per server, so his lab's feedback stays on his Mac. Ask him to copy
@@ -58,10 +60,10 @@ it (**Copy as a list** on the Feedback page) when you want it.
 ## 3. Your MacBook (made-up data)
 
 A clone run with `./scripts/dev.sh` (reloads when you save) keeps its data in that clone's `data/`, apart from the
-Mac Studio's. Set it up with **`labs/smith-lab-test.toml`** (setup page, or `python -m mister_plis setup
-labs/smith-lab-test.toml`): our tools and the notebook (read-only, harmless), but the **inventory kept on the MacBook
-only**, so made-up edits never reach the lab's real inventory. (`labs/example.toml` there would sync them to
-`inventory`.) To start over: stop it, rename `data/` (e.g. `data.old`), start it again — the setup page
+Mac Studio's. Set it up with our lab file (setup page, or `python -m mister_plis setup <file>`): our tools and the
+notebook (read-only, harmless), but keep the **inventory on the MacBook only**, so made-up edits never reach the lab's
+real inventory: put `[module.inventory] repo = ""` in that clone's `config.toml` (it wins over the lab file), or leave
+the inventory's repository empty on the setup page. (`labs/example.toml` is a made-up lab, to try the setup page.) To start over: stop it, rename `data/` (e.g. `data.old`), start it again — the setup page
 opens.
 
 ## 4. Moving a server to another machine
@@ -104,14 +106,14 @@ Fixed along the way: **Move here** for the storage folder (Settings → Jobs & b
 behind in the old folder (nothing was lost, but Time Machine looked empty after the restart). Each module's storage
 folder now moves with the jobs.
 
-## 5. Toward the final version (not built yet)
+## 5. Toward the final version (partly built)
 
 The whole direction — any server (Mac, Linux, Windows in Docker), roles on several computers, updates from releases,
 basic and own tools — is in [FINAL_VERSION.md](FINAL_VERSION.md). In short:
-one server ("instance") per lab, each with a simple login — people who may change Settings, and everyone
-else. What is here already fits it: a lab is one server with its own data, lab file and backup; a server moves whole
-(§4); people's names (and merged names) are kept per server and can become accounts. Nothing in the beta needs to be
-redone for it.
+one server ("instance") per lab, each with its accounts — admins, who may change Settings, and members (built: from
+0.35.0 a server needs its first account before anything else); the lab's computers can run the MISTER PLIS app, synced
+with that server (built: docs/CLIENT.md). What is here already fits it: a lab is one server with its own data, lab
+file and backup; a server moves whole (§4). Nothing in the beta needs to be redone for it.
 
 ## 6. Not tried yet
 

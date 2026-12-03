@@ -142,10 +142,10 @@ class ToolSources:
         return out
 
     def _save(self, items: list[dict] | None = None, **other) -> None:
-        """Write the list (and ``bundled_off``, ``catalogue``: kept as they are unless given)."""
+        """Write the list (and ``bundled_off``, ``catalogue``, ``on_server``: kept as they are unless given)."""
         with self.lock:
             d = self._stored()
-            d = {k: v for k, v in d.items() if k in ("bundled_off", "catalogue")}
+            d = {k: v for k, v in d.items() if k in ("bundled_off", "catalogue", "on_server")}
             d = {"sources": items if items is not None else self.sources(), **d, **other}
             self.file.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.file.with_suffix(".tmp")

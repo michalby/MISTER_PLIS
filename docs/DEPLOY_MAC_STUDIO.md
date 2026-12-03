@@ -1,8 +1,8 @@
 # Running MISTER PLIS on the lab Mac Studio
 
 One Mac Studio runs the server; every computer, tablet or phone on the same network opens it in a
-browser at an address like `http://mister-plis.local:8000`. Nothing is installed on the other
-computers.
+browser at an address like `http://mister-plis.local:8000`. Nothing has to be installed on the other
+computers (a Mac or Windows computer may also run the MISTER PLIS app, which syncs with this server: docs/CLIENT.md).
 
 On the Mac Studio it's an ordinary app, **MISTER PLIS Server.app**: put it in Applications, double-click
 it, and it stays in the Dock serving the lab. It has Python inside, so the Mac needs no Homebrew and
@@ -29,13 +29,13 @@ MISTER PLIS Server.app (fixed)                ~/Library/Application Support/MIST
 ───────────────────────                       ──────────────────────────────────────────
 launcher: dock icon and menu,     sets up →   python/          copy of the bundled Python
 first-run setup, restarts the                 MISTER_PLIS/     git checkout of this repository
-server if it stops, keeps the     runs    →     .venv/         packages from requirements.txt
+server if it stops, keeps the     runs    →     .venv/         packages from requirements.lock
 Mac awake                                       config.toml    your settings (optional)
 Python 3.12 (bundled)                           data/  logs/   uploads, results, server.log
 ```
 
 The server's code is a normal git checkout, so **Sync with git** in the web interface works as
-always: it pulls, reinstalls packages if `requirements.txt` changed, and restarts the server. Only
+always: it pulls, reinstalls packages if `requirements.lock` changed, and restarts the server. Only
 the launcher is fixed inside the app — rebuild the app only when `macos/launcher/` changes or you
 want a newer bundled Python (the full list, for the client app too: [RELEASES.md §4](RELEASES.md#4-what-reaches-a-lab-without-building-the-apps-again)).
 
@@ -73,23 +73,24 @@ password or token.
 
 ## 2. Make a GitHub token
 
-The repository is private, so the Mac Studio needs a key that can read it. On github.com:
+The code repository is public, but the lab's own repositories (its tools, inventory and notebook) usually aren't, so
+the Mac Studio needs a key that can read them. On github.com:
 
 1. Profile picture → **Settings** → **Developer settings** → **Personal access tokens** →
    **Fine-grained tokens** → **Generate new token**.
    (The app's token window has a "Create Token on GitHub…" button that opens this page.)
 2. **Name:** e.g. `MISTER PLIS Mac Studio`. **Expiration:** the longest offered.
-3. **Repository access:** *Only select repositories* → the code and every repository the lab file names. Ours:
-   `mister-plis`, `tools-png` (the lab's tools — see [Tool sources](#tool-sources) below), `inventory`
+3. **Repository access:** *Only select repositories* → every private repository the lab file names (and the code's,
+   if you build from a private fork). Ours: `tools-png` (the lab's tools — see [Tool sources](#tool-sources) below), `inventory`
    and `notebook` (the lab notebook — see [Lab notebook](#lab-notebook) below). A fine-grained token covers the
-   repositories of **one** owner (a person or an organisation): keep the lab's repositories under one, or make the
-   code repository public so the token only needs the lab's own. The setup page's **Check** says which repository the
+   repositories of **one** owner (a person or an organisation): keep the lab's repositories under one. The setup
+   page's **Check** says which repository the
    token can't read. Repositories of another owner: add a token for that owner on **Settings → Server & updates →
    GitHub access** (the Keychain's token stays the one for everything else).
 4. **Permissions** → **Repository permissions** → **Contents: Read and write** (Reagents sends the lab's edits to
    the inventory repository; the code, the tools and the notebook are only read). Nothing else.
 5. **Generate token** and copy it (it starts with `github_pat_`). You'll paste it once on the Mac
-   Studio; it's stored in that Mac's Keychain.
+   Studio (dock menu → **Change GitHub Token…**, step 3); it's stored in that Mac's Keychain.
 
 The token can only reach these repositories. When it expires, "Sync with git" reports an
 authentication error — make a new one and use **Change GitHub Token…** in the app's dock menu.
@@ -130,12 +131,14 @@ Log in as the macOS user the server should run under. A dedicated account (e.g. 
    can't check it. Click *Done*, then *System Settings → Privacy & Security*, scroll down, and click
    **Open Anyway** next to "MISTER PLIS was blocked". You do this once. (Or in Terminal:
    `xattr -dr com.apple.quarantine "/Applications/MISTER PLIS Server.app"`.)
-4. **Paste the token** when asked, and click *Continue*.
-5. **Wait** while it copies Python, downloads the code and installs packages — a few minutes. When
-   it's done, the browser opens MISTER PLIS. The first start takes ~30 s; later ones a few seconds.
-   Without a lab file baked into the app, it opens on the **setup page**: choose the lab's file (e.g.
-   `labs/example.toml`), **Check**, **Set up**, **Restart now**. (Or **Skip for now**, and set it up later from
-   Settings → Server & updates → Lab setup.)
+4. **Wait** while it copies Python, downloads the code and installs packages — a few minutes. (It asks for a token
+   only if it can't download the code: a private fork.) When it's done, the browser opens MISTER PLIS. The first start
+   takes ~30 s; later ones a few seconds.
+5. **Make the first account, your own, as an admin** (from 0.35.0 nothing else works until it exists). Then, without a
+   lab file baked into the app, it opens on the **setup page**: choose the lab's file (e.g. `labs/example.toml`),
+   **Set up** (**Check** first is optional), **Restart now**. (Or **Skip for now**, and set it up later from
+   Settings → Server & updates → Lab setup.) If the lab's repositories are private, give the token first: dock menu →
+   **Change GitHub Token…** (or Settings → Server & updates → GitHub access).
 6. If macOS asks *"Do you want the application python3.12 to accept incoming network
    connections?"*, click **Allow**.
 
@@ -222,7 +225,8 @@ Put `port = 80` in `config.toml` and choose **Restart Server**. The address beco
 | ---------------------------------- | -------------------------------------------------------------- |
 | The server crashes                 | the app restarts it after 5 s (backing off to 1 min if it keeps failing) |
 | "Sync with git" / restart button   | the server replaces itself; the app keeps watching it          |
-| Someone quits the app              | it asks first: "Stop MISTER PLIS?" — *Keep Running* is the default |
+| Someone quits the app              | it asks first: "Stop MISTER PLIS Server?" — *Keep Running* is the default |
+| An update that doesn't start       | the server goes back to the last code that started (from 0.37.0); Settings → Server & updates can also go back to the version before the last update |
 | The Mac goes to sleep              | the app keeps the Mac awake while it runs (the display may sleep) |
 | The Mac restarts                   | automatic login + the app is a login item                      |
 | Power cut                          | Energy setting: start up after a power failure                 |
@@ -316,7 +320,7 @@ cat ~/Library/Application\ Support/MISTER\ PLIS/launcher.log                  # 
 | `./scripts/build_app.sh` says `permission denied` | The extracted folder lost the script's "executable" flag (some unzip tools do that). Run it as `bash scripts/build_app.sh` instead. |
 | `build_app.sh` says `fatal: not a git repository` | An older build script requires Git history, which GitHub’s source ZIP does not include. Download and extract the latest source ZIP, then run the updated script in that folder ([step 1](#1-build-the-app)). |
 | Setup sits at "Installing Apple's Command Line Tools" | Finish the installer window (it may be behind other windows). Setup continues by itself. |
-| "GitHub didn't accept the token" | The token must include the `mister-plis` repository with *Contents: Read-only*, and mustn't have expired. Make a new one. |
+| "GitHub didn't accept the token" | The token must include the repository it names (a private fork of the code, or the lab's own) with *Contents* access, and mustn't have expired. Make a new one. |
 | "Sync with git" fails with an authentication error | The token expired — dock menu → **Change GitHub Token…**. |
 | "Sync notes" says GitHub didn't let the server read the notebook | Add `notebook` to the token's repository access on github.com (see [Lab notebook](#lab-notebook)). |
 | Works on the Mac Studio, not from other computers | Firewall is blocking Python — see [the firewall step](#allow-it-through-the-macos-firewall). Or `host` in `config.toml` is `127.0.0.1`; remove that line. |
@@ -328,11 +332,10 @@ cat ~/Library/Application\ Support/MISTER\ PLIS/launcher.log                  # 
 
 ## 8. Security
 
-Until the lab makes its first account, MISTER PLIS has no sign-in: anyone who can reach the address can use every
-tool, see recent results, and press "Sync with git" or restart. To turn sign-in on, open **Settings → People** on the
-Mac Studio itself (or with the setup code the app's log shows) and make your own account, as an admin; then add
-everyone else's there (each gets a temporary password and chooses their own). Locked out?
-`python -m mister_plis account reset "<your name>"` on the Mac gives a new password. Either way, it is meant for a lab
+Everyone signs in. A new server asks for its first account, an admin, before anything else (from 0.35.0): on the
+Mac Studio itself, or from another computer with the setup code the app's log shows. Add everyone else's accounts on
+**Settings → People** (each gets a temporary password and chooses their own). Locked out?
+`python -m mister_plis account reset "<your name>"` on the Mac gives a new password. Still, it is meant for a lab
 network, so:
 
 - keep it on the internal lab / institute network,
@@ -353,7 +356,7 @@ Everything reaches the Mac Studio through GitHub. Nobody edits files on the Mac 
 ```
 Claude Code on the web ─┐
 another computer ───────┼─ push ─► mister-plis ──── nightly update ─────────► Mac Studio: the server's code (base + modules)
-                        ├─ push ─► tools-png ── Tool sources: Update ─► Mac Studio: the tools
+                        ├─ push ─► tools-png ── nightly update, or Tool sources: Update ─► Mac Studio: the tools
                         │
 Obsidian + Git plugin ──┴─ push ─► notebook ─── sync every 15 min ──────► Mac Studio: Lab notebook
                                    inventory ◄── cell-by-cell sync ──► Mac Studio: Reagents
@@ -370,13 +373,14 @@ Obsidian + Git plugin ──┴─ push ─► notebook ─── sync every 15 
   server, push a branch and pick it under **Settings → Server & updates → Run another branch**.
 - **On the Mac Studio:** **Settings → Server & updates → Version → Update by itself → every night, between 3 and 5 am**.
   The server pulls what was pushed and restarts, but only while no job is running and nothing was edited on the
-  Mac Studio. Below the choice it says what happened last night. **Sync with git** still updates at once.
+  Mac Studio. The lab's own tool sources that follow a branch bring in their new commits at the same time (from
+  0.37.0). Below the choice it says what happened last night. **Sync with git** still updates at once.
 
 If you also use Claude Code or git yourself *on the Mac Studio*, work in a separate clone (e.g. `~/Code/MISTER_PLIS`),
 never in `~/Library/Application Support/MISTER PLIS/`. Run it on another port (`./scripts/dev.sh --port 8001`),
 and put `repo = ""` under `[module.inventory]` in that clone's `config.toml`, so trying out the Reagents pages doesn't
 edit the real inventory. To work on the tools there too, clone `tools-png` beside it and add
-`tool_folders = ["~/Code/MISTER_PLIS-tools"]`: that clone's tools are used instead of the fetched ones, and the dev
+`tool_folders = ["~/Code/tools-png"]`: that clone's tools are used instead of the fetched ones, and the dev
 server reloads when you save one. The app's token sits in the Keychain as *the* login for github.com, so your own `git push` in the same
 macOS account would use it. Either run the server under its own account ("lab"), or sign git in as yourself with
 `gh auth login` and `gh auth setup-git` (or use SSH remotes).

@@ -1,24 +1,26 @@
 # MISTER PLIS — architecture
 
-*As of the reorganisation (docs/reorg, phases P0–P8, November 2026). The audit it started from is in
-[ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md), kept as history.*
+*As of 0.39.0 (December 2026). The layout comes from the reorganisation (docs/reorg, phases P0–P8, November 2026);
+the audit it started from is in [ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md), kept as history.*
 
 ## In one picture
 
 ```
 GitHub                                              the server (the lab's Mac Studio)
 ──────                                              ─────────────────────────────────
-michalby/mister-plis (main | any branch) ─────────► the code checkout
+michalby/mister-plis (stable | beta | any branch) ► the code checkout
                                                        mister_plis/        the base: a complete app on its own
                                                        modules/timemachine Time Machine           ┐ modules: plugged in through
                                                        modules/inventory   Reagents, Consumables   │ mister_plis/modules.py;
                                                        modules/notebook    the lab notebook        ┘ the base never names them
-the lab's tools (ours: smith-lab/lab-tools) ► <data>/tool-sources/lab/      ┐ tool sources (mister_plis/toolsources.py);
+the basic tools (bundled-tools.toml, pinned) ─────► bundled-tools/basic/          ┐
+the lab's tools (e.g. smith-lab/lab-tools) ───────► <data>/tool-sources/lab/      │ tool sources (mister_plis/toolsources.py);
 other public tool repositories (pinned) ──────────► <data>/tool-sources/<name>/   ┘ or folders on the machine (tool_folders)
                                     their packages ► <data>/tool-packages/<name>/   (pip --prefix; beside the app's own Python)
-the lab's inventory (ours: inventory) ◄─ cell by cell ─► <data>/modules/inventory/repo
-the lab's notebook (ours: notebook) ── read-only ──► <data>/modules/notebook/vault
-                                                    (which repositories: the lab's setup — a lab file, labs/*.toml, or /setup)
+the lab's inventory repository ◄─ cell by cell ─► <data>/modules/inventory/repo
+the lab's notebook repository ── read-only ──────► <data>/modules/notebook/vault
+                                                    (which repositories: the lab's setup — a lab file, or /setup)
+the MISTER PLIS app on a Mac / Windows computer ◄─ sync (/api/sync/v1/) ─► the server: jobs, tools, the modules' copies
 
                                                     <storage>/  (a folder chosen on Settings → Jobs & backup; default: <data>)
                                                        jobs/<job id>/  job.json · inputs/ · out/ · tables/
@@ -45,15 +47,16 @@ each job's phrase book (`i18n.recording` / `i18n.phrases`).
 | `services.py` | one `Services` object (`svc`), built once by `build()`: the jobs, backups, accounts, printer, feedback, people, modules, the lab's setup, the sync's parts (the server's `sync_svc`, a client's `sync_client`), and the helpers the routers share; it is also what modules get as `ctx.services` |
 | `background.py` | the maintenance loop (backups, cleanup), the nightly auto-update (a server only), and the tool sources fetched **after** the server started (status on Settings → Tools; a git or pip timeout is reported, never fatal) |
 | `web/` | `middleware.py`: one ordered middleware (our names → the first account → signed in → not too large → the setup code → to /setup → the person's settings → from our pages, JSON/multipart or `X-MP` → on a client its window, its person, paired first); `errors.py`: every problem answered `{"error": …}`; `render.py`: the templates and `page()` |
-| `routes/` | one router per area: `pages` (home, tools, jobs, Settings, guide, `/api/version`, `/api/client/status`; the feedback list, a server's only; a client sends feedback to it with the sync), `jobs` (runs, records, files, PDFs, uploads), `labels`, and the server's `accounts` (sign-in, accounts, People, activity), `lab` (lab settings, backups, history), `system` (Server & updates, storage, tokens), `toolsources` (Settings → Tools), `setup` (/setup, transfer); a client's `client` (/sync, `/api/client/*`). Marks: `SETTINGS`, `WORK`, `PUBLIC`, `CLIENT_OK` in `routes/__init__.py` |
+| `routes/` | one router per area: `pages` (home, tools, jobs, Settings, guide, `/api/version`, `/api/client/status`; the feedback list, a server's only; a client sends feedback to it with the sync), `jobs` (runs, records, files, PDFs, uploads), `labels`, and the server's `accounts` (sign-in, accounts, People, activity), `lab` (lab settings, backups, history), `system` (Server & updates, storage, tokens), `toolsources` (Settings → Tools), `setup` (/setup, transfer); a client's `client` (/sync, `/api/client/*`) and its
+`feedback_client` (feedback sent on to the server). Marks: `SETTINGS`, `WORK`, `PUBLIC`, `CLIENT_OK` in `routes/__init__.py` |
 | `config.py` | `ROOT` (the code folder) and `HOME` (this instance's folder: config.toml, data/, secrets/, logs/; `MISTER_PLIS_HOME`, else the same as `ROOT`). Relative paths in the settings are relative to `HOME`. `Settings` from config.toml / `MISTER_PLIS_*` (`storage_dir`, `modules`, `[module.<id>]` tables or `MISTER_PLIS_MODULE_<ID>_<KEY>`, `fetch_tool_sources`, `tool_folders`, `lab_file`…); unknown keys are reported at start. `settings.explicit`: what this machine sets, which wins over what the lab stored |
 | `Dockerfile`, `deploy/` | HTTPS with Caddy (`Caddyfile`, `docker-compose.https.yml`); the Docker image (code in `/app`, the instance in the volume `/srv/mister-plis`; `deploy/docker-entrypoint.sh` gives Docker's volume folders to the server's user and drops root), the compose file and the systemd unit (docs/DEPLOY_LINUX.md, DEPLOY_WINDOWS.md) |
 | `formats.py` | the formats register: which version of each on-disk format this version writes and reads (docs/FORMATS.md §15) |
-| `updates.py`, `releasekeys.py` | how this instance is updated (the release feed is checked against the release keys in `releasekeys.py`: docs/RELEASES.md; packages from `requirements.lock`, made by `scripts/lock.sh`): the channel (git, Docker, release) by `install.kind()`, the release feed, and the snapshots of the lab's settings made before every update; `CHANGELOG.md`, `scripts/release.sh` and `scripts/make_feed.py` make a release by hand |
+| `updates.py`, `releasekeys.py` | how this instance is updated (the release feed is checked against the release keys in `releasekeys.py`: docs/RELEASES.md; packages from `requirements.lock`, made by `scripts/lock.sh`): the way (git, Docker, release) by `install.kind()`, the lab's release channel (`[updates] channel`: stable or beta), the release feed, and the snapshots of the lab's settings made before every update; `CHANGELOG.md`, `scripts/release.sh` and `scripts/make_feed.py` make a release by hand |
 | `install.py` | how this instance was installed (`MISTER_PLIS_INSTALL`: docker, mac-app, service; else checkout or package) and where its code and its own files are (Settings → Server & updates) |
 | `transfer.py` | moving a whole server: everything it holds copied into one checked folder (Settings → Server & updates → Move this server, `python -m mister_plis transfer`), and brought into a new server (its setup page). docs/BETA.md |
 | `labsetup.py` | the lab's setup (docs/LAB_SETUP_PLAN.md): a lab file read, compared (old → new) and applied into the stores the pages use; `<data>/lab.json` (set up or not; a server from before counts as set up); `/setup`; `python -m mister_plis setup / export` |
-| `toolkit.py` | **the tools' API** (`TOOLKIT_API = 1`, `TOOLKIT_VERSION = "1.1"`, `__all__`). Tools import nothing else from the base (`tests/test_tool_boundary.py`). |
+| `toolkit.py` | **the tools' API** (`TOOLKIT_API = 1`, `TOOLKIT_VERSION = "1.4"`, `__all__`). Tools import nothing else from the base (`tests/test_tool_boundary.py`). |
 | `toolsettings.py` | what a tool declares it needs on this server (`Tool(settings=…)`, toolkit 1.1): `<data>/tool-settings/<tool id>.json`, set on Settings → Tools |
 | `inputs.py`, `outputs.py` | form fields and result types; `translate_output` shows a stored (English) result in the reader's language |
 | `registry.py`, `toolsources.py`, `pins.py` | tools from tool sources (git repositories), `tool_folders`, and the sources that come with a release (`bundled-tools/`), each as its own package `mp_tools_<name>`; a source's packages installed with the instance (`<data>/tool-packages/`) only if they change none of the app's (`pins.py`) |
@@ -65,8 +68,9 @@ each job's phrase book (`i18n.recording` / `i18n.phrases`).
 | `modules.py` | the module interface: `Module`, `NavItem`, `Hooks`, `ModuleContext`, `SyncSpec`; loading (on a client, only the modules whose `sync` says `"copy"`), nav, panels, scripts, styles, shells |
 | `sync/` | clients that run MISTER PLIS on their own (`clean.py`: a client's committed job made safe before it is shown) (docs/CLIENT_PLAN.md, docs/CLIENT.md, FORMATS.md §19). On the server: `devices.py` (paired computers, their tokens' hashes; `access.sync_access`), `journal.py` (every change numbered), `server.py` (`/api/sync/v1/`: hello, pair, changes, jobs and their files, resumable uploads, commit, remote jobs, tools, the modules' snapshots and operations, labels). On a client (`role = "client"`): `client.py` (the sync engine: sends its jobs, its jobs for the server and the modules' changes; takes in its person's jobs, the server's tools and the modules' copies; keeps the newest 100 / 20 GB, never what isn't sent), the `/sync` page, `/api/client/*` for the client app (github.com/michalby/mister-plis-client), the launch secret. `manifest.py`: a job's files with sizes and SHA-256, checked before use (`tests/test_sync.py`, `modules/inventory/tests/test_client_sync.py`) |
 | `i18n.py`, `locale/` | the catalogue (English → Polish): the base's own `pl_ui.py`, plus every tool source's and module's `locale/pl.py` |
-| `gitutil.py`, `text.py`, `updater.py` | one git runner (with `credentials=True`: the instance's tokens, then the code checkout's helpers, e.g. the Keychain); accent folding; the code's self-update and branch choice (its fetch and pull use the tokens too) |
-| `access.py`, `accounts.py` | who may do what: every route that changes something is marked `settings_access` (the lab's settings: admins) or `work_access` (everyday work); a lab server can't be used before its first account, an admin (from 0.35.0, `access.first_account_needed`: every page leads to `/login`, which makes it, with the setup code from another computer); only a client is open (`access.mode()` "open", its person is the one it was paired as). With accounts, **sign-in**: every page and request needs a signed-in person (`access.PUBLIC` lists the exceptions), who the person is comes from their account (`prefs.signed_in_name`, so `ctx.who` and every name recorded is the account's), and admins see the activity log. `accounts.py`: accounts (`<data>/accounts.json`, scrypt hashes), sessions (`secrets/sessions.json`), sign-in throttling, the activity log; `python -m mister_plis account list|add|reset`. And `known_host()`: a request must use one of the server's own names (DNS rebinding); `same_site()`: a change must come from the server's own pages, not another web site (`tests/test_access.py`, `tests/test_accounts.py`, `tests/test_security.py`) |
+| `gitutil.py`, `text.py`, `updater.py` | one git runner (with `credentials=True`: the instance's tokens, then the code checkout's helpers, e.g. the Keychain); accent folding; the code's self-update (its fetch and pull use the tokens too): the branch (Run another branch, else `git_branch`, else the channel's), a failed install or a code that doesn't start undone, going back to the version before |
+| `access.py`, `accounts.py` | who may do what: every route that changes something is marked `settings_access` (the lab's settings: admins) or `work_access` (everyday work); a lab server can't be used before its first account, an admin (from 0.35.0, `access.first_account_needed`: every page leads to `/login`, which makes it, with the setup code from another computer); only a client is open (`access.mode()` "open", its person is the one it was paired as). With accounts, **sign-in**: every page and request needs a signed-in person (`access.PUBLIC` lists the exceptions), who the person is comes from their account (`prefs.signed_in_name`, so `ctx.who` and every name recorded is the account's), and admins see the activity log. `accounts.py`: accounts (`<data>/accounts.json`, scrypt hashes), sessions (`secrets/sessions.json`), sign-in throttling (`Throttle`: an address is refused after 20 wrong passwords in 15 min; a name is locked after 5, for longer after each further one, until an admin's reset), the activity log; `python -m mister_plis account list|add|reset`. And `known_host()`: a request must use one of the server's own names (DNS rebinding); `same_site()`: a change must come from the server's own pages, not another web site (`tests/test_access.py`, `tests/test_accounts.py`, `tests/test_security.py`) |
+| `discovery.py` | the server announced on the lab's network (Bonjour / mDNS, `_mister-plis._tcp`; `announce` in config.toml), and found by a client's *Lab server* page (docs/CLIENT.md) |
 | `setupcode.py` | the setup code: until a server is set up, a change from another computer needs it (`secrets/setup-code`, printed at start, `python -m mister_plis setup-code`); none on the server's own computer (docs/SECURITY_AUDIT.md M4) |
 | `fileorigin.py` | stored files from an origin of their own: a files-only server in a thread (`files_port`, default port + 1; `files_origin`), signed links to a job's folder (`files_base`, 2 hours, `secrets/files-key`), used by the pages when they reach it (`MP.filesFrom`), else the app's own links |
 | `routes/pages.py`: the app on a home screen | a PWA: `/manifest.webmanifest`, `/sw.js` (`static/js/sw.js`, registered by `boot.js` over HTTPS; keeps only `/offline`, never the lab's pages), `/offline`, the icons in `static/icons/`; public (`access.PUBLIC`) so that a browser can install it before signing in (`tests/test_pwa.py`) |
@@ -81,7 +85,9 @@ each job's phrase book (`i18n.recording` / `i18n.phrases`).
 The sidebar has the tools, **Jobs & results**, the modules' spaces, and at the bottom **Add a tool**, **Feedback** (the
 list of everything sent with the glowing button, with the number still open) and **Settings**. Settings is one page
 with tabs switched in the browser (`MP.tabs` in `static/js/app.js`; the address follows the tab, `/settings#tools`):
-You, Exports & printing, Tools, Jobs & backup, a tab per module that has one, People, Server & updates. Each tab
+You, Exports & printing, Tools, Jobs & backup, a tab per module that has one, People (accounts, the activity log, the
+people, Devices: the paired computers), Server & updates (admins only). On a client only You and Exports & printing
+are there; the rest are the lab's server's. Each tab
 (`templates/settings/<tab>.html`) asks the server for its data the first time it is opened (`MP.whenShown`).
 `/system`, the page it replaced, leads to Server & updates.
 
@@ -94,25 +100,31 @@ none of them (`modules = "none"`; `tests/test_modules.py` checks this, and that 
 | Module | Data | Joins the base's pages through |
 |---|---|---|
 | `timemachine` | `<storage>/modules/timemachine/` (+ its copy in `<backup>/Time Machine/`) | the Add to Time Machine button, the job-list mark and filter, People counts, `in_tm` on jobs, a panel on Settings → Jobs & backup |
-| `inventory` | `<data>/modules/inventory/` (a clone of the lab's inventory repository) | two sidebar links, its own Settings tab, background sync |
+| `inventory` | `<data>/modules/inventory/` (a clone of the lab's inventory repository) | two sidebar links, its own Settings tab, background sync, the client's queue (edits made offline) |
 | `notebook` | `<data>/modules/notebook/` (a sparse clone of the lab's Obsidian vault) | the side panel on every page (shell parts), a sidebar link, its own Settings tab, background sync |
+
+On a client the inventory and the notebook run from a copy of the server's data; Time Machine only takes requests
+("Add to Time Machine") for the server (each module's `sync.py`, `SyncSpec`).
 
 ## Tools
 
 Tools come from tool sources ([ADDING_TOOLS.md](ADDING_TOOLS.md)): the lab's own repository (ours:
-`smith-lab/lab-tools`), given when the lab is set up, and any other repository added on Settings → Tools → Tool
-sources. Each has a `mister-plis-tools.toml`. A source that isn't fetched yet is cloned when the server starts. With no
+`smith-lab/lab-tools` in the example lab file), given when the lab is set up, any other repository added on
+Settings → Tools → Tool sources, and the sources that come with MISTER PLIS (`bundled-tools.toml`: the basic tools,
+cloned into `bundled-tools/` at a pinned commit; a lab can switch one off). Each has a `mister-plis-tools.toml`. A source that isn't fetched yet is cloned when the server starts. With no
 source at all, it runs and says there are no tools yet. A folder on the
 machine can be loaded too (`tool_folders` in config.toml): a working copy while someone writes tools, which stands in
 for the source of the same name. A tool is one file with a `Tool(...)` and a `run(p, ctx)`, and the base does the
 rest: the form, the job, the result page, the PDF, Excel, file naming, backup, Time Machine. The base itself holds no
-tools, except two toys for its own tests (`tests/fixtures/toolsource/`).
+tools, except two toys for its own tests (`tests/fixtures/toolsource/`). A client gets the server's tools with the sync;
+a tool the lab lists in `[tools] on_server` (or one whose needs a client can't meet) is sent to the server to run.
 
 ## Setting a lab up
 
-Nothing in the code names one lab. A new server leads its pages to **/setup** until it is set up; there, or with
-`python -m mister_plis setup <lab file>`, or `lab_file` in config.toml on first start, a **lab file** (`labs/*.toml`:
-ours, and `template.toml` with every setting) gives its name and language, tool sources, which modules are on and each
+Nothing in the code names one lab. A new server first asks for its first account (an admin), then leads its pages
+to **/setup** until it is set up; there, or with
+`python -m mister_plis setup <lab file>`, or `lab_file` in config.toml on first start, a **lab file** (`labs/example.toml`
+is a made-up lab, `labs/template.toml` names every setting) gives its name and language, tool sources, which modules are on and each
 module's own settings (`Module.setup_fields` / `configure`), folders, printer and updates. Applying it writes into the
 same stores the Settings page edits, so the pages stay the one place things change; it can be applied again and shows
 each change first. Settings → Server & updates → Lab setup downloads a server's settings as a lab file. See
@@ -127,9 +139,11 @@ folders, the storage folder, backups). The frozen v0 fixtures in `tests/fixtures
 
 | What | How | Direction |
 |---|---|---|
-| The base and its modules | `git pull --ff-only` on **Sync with git** or nightly; **Run another branch**; `pip install` if requirements changed; the server restarts itself | GitHub → server |
+| The base and its modules | `git pull --ff-only` on **Sync with git** or nightly, from the lab's channel's branch (`stable` or `beta`) or the one chosen with **Run another branch**; the pinned packages (`requirements.lock`) if they changed; the server restarts itself, and a failed update is undone | GitHub → server |
+| The MISTER PLIS app's code | the app installs the commit the lab's server runs, at its next sync (docs/CLIENT.md) | GitHub → clients |
 | Tools | **Tool sources**: Check / Update (fast-forward, or a reviewed pin move) / Branch; restart to load. Nightly (when the server updates by itself), the lab's own sources that follow a branch are updated too; a pinned or untrusted one waits for a person. A client gets the server's tools at its next sync. | GitHub → server → clients |
-| The inventory | each edit is committed and pushed about 20 s later; Sync merges GitHub's changes cell by cell (`repo` can also be a git folder on the machine) | both ways |
+| The inventory | each edit is committed and pushed about 20 s later; Sync merges GitHub's changes cell by cell (`repo` can also be a git folder on the machine); a client's edits wait in its queue and are applied by the server as the person | both ways |
+| Jobs, labels, feedback from a client | the client's queue, sent at each sync; the person's jobs come back to their computer | both ways |
 | The notebook | read-only sync of the chosen folders (from GitHub, or a git folder on the machine) | GitHub → server |
 | Jobs | the backup folder (readable, verified); **Import from backup** brings them back | server → backup → server |
 | A whole server | **Move this server** → a checked folder → the new server's setup page (**Everything from another server**) | old server → folder → new server |

@@ -59,40 +59,60 @@ def test_the_sign_in_page_leads_back_only_to_this_server(client, accounts_on):
 
 
 def test_a_wrong_password_and_too_many_tries(client, accounts_on, monkeypatch):
+    from mister_plis import accounts as accounts_mod
     from mister_plis import app as app_module
 
-    monkeypatch.setattr(app_module.sign_in_throttle, "LIMIT", 3)
     monkeypatch.setattr(app_module.sign_in_throttle, "delay", lambda n: 0)
-    for name in ("Ada Admin", "Nobody", "Ada Admin"):
+    for name in ("Ada Admin", "Nobody", "Ada Admin", "Ada Admin", "Ada Admin", "Ada Admin", "Ada Admin"):
         r = client.post("/api/login", json={"name": name, "password": "guess-guess"})
         assert r.status_code == 401 and r.json()["error"] == "Wrong name or password."  # the same for a name that doesn't exist
-    assert client.post("/api/login", json={"name": "Ada Admin", "password": "admin-password"}).status_code == 429
+    r = client.post("/api/login", json={"name": "Ada Admin", "password": "admin-password"})  # locked: even the right one
+    assert r.status_code == 429 and r.json()["error"].startswith("Too many wrong passwords. Try again in 1 min")
     assert "sign-in failed" in str(app_module.lab_accounts.activity())
+    temporary = app_module.lab_accounts.reset_password("Ada Admin", "command line")  # an admin's reset ends the lock
+    r = client.post("/api/login", json={"name": "Ada Admin", "password": temporary})
+    assert r.status_code == 200 and r.json()["change"]
+    app_module.lab_accounts._change("Ada Admin", password=accounts_mod.hash_password("admin-password"), must_change=False)
+    monkeypatch.setattr(app_module.sign_in_throttle, "LIMIT", 2)
+    for name in ("Nobody", "Someone"):
+        client.post("/api/login", json={"name": name, "password": "guess-guess"})
+    assert client.post("/api/login", json={"name": "Ada Admin", "password": "admin-password"}).status_code == 429  # the address
 
 
-def test_the_throttle_counts_before_checking_and_a_name_only_slows():
+def test_the_throttle_counts_before_checking_and_locks_a_name(monkeypatch):
     """S5: every try is counted when it begins (many at once are many), at most two checks run at once for one address,
-    and a name's failures only make its next tries wait — another address can still sign in as it."""
+    an address with too many failures is refused, and a name with too many is locked — from any address — for longer
+    after each further failure, until an admin's reset."""
+    from mister_plis import accounts
     from mister_plis.accounts import Throttle
 
+    now = [1000.0]
+    monkeypatch.setattr(accounts, "_now", lambda: now[0])
     t = Throttle()
-    t.LIMIT, t.FREE = 4, 1
+    t.LIMIT, t.NAME_FREE = 4, 2
     assert t.begin("ip:a", "name:ada") == 0 and t.begin("ip:a", "name:ada") is not None
     assert t.begin("ip:a", "name:ada") is None  # two checks running for that address already
     t.end("ip:a", "name:ada", False)
     t.end("ip:a", "name:ada", False)
-    assert t.begin("ip:a", "name:ada") is not None
-    t.end("ip:a", "name:ada", False)
-    t.begin("ip:a", "name:ada")
-    t.end("ip:a", "name:ada", False)
-    assert t.begin("ip:a", "name:ada") is None and t.blocked("ip:a")  # four failures from it: refused
-    wait = t.begin("ip:b", "name:ada")  # the real admin, elsewhere: slowed, not locked out
-    assert wait is not None and wait > 0
-    t.end("ip:b", "name:ada", True)
-    assert "name:ada" not in t.failures and not t.running
-    t.failures = {f"name:{i}": [0.0] for i in range(50)}  # long ago
-    t.begin("ip:c", "name:x")
-    assert set(t.failures) == {"ip:c", "name:x"}  # the old ones pruned
+    assert t.begin("ip:b", "name:ada") is not None  # a third failure for the name…
+    t.end("ip:b", "name:ada", False)
+    assert t.begin("ip:c", "name:ada") is None  # …locks it, from anywhere
+    assert t.wait_left("ip:c", "name:ada") == t.LOCK_FIRST
+    now[0] += t.LOCK_FIRST
+    assert t.begin("ip:c", "name:ada") is not None  # the lock is over: one more try…
+    t.end("ip:c", "name:ada", False)
+    assert t.wait_left("ip:c", "name:ada") == t.LOCK_FIRST * 2  # …and the next lock is twice as long
+    t.forget("Ada")  # an admin reset the password
+    assert t.begin("ip:c", "name:ada") is not None
+    t.end("ip:c", "name:ada", True)
+    assert "name:ada" not in t.failures
+    for _ in range(4):  # an address's failures, over several names
+        t.begin("ip:d", f"name:{_}")
+        t.end("ip:d", f"name:{_}", False)
+    assert t.begin("ip:d", "name:zz") is None and t.blocked("ip:d") and 0 < t.wait_left("ip:d", "name:zz") <= t.WINDOW
+    t.failures = {f"name:{i}": [now[0] - t.NAME_WINDOW] for i in range(50)}  # long ago
+    t.begin("ip:e", "name:x")
+    assert set(t.failures) == {"ip:e", "name:x"}  # the old ones pruned
 
 
 # ---- who may do what ---------------------------------------------------------------------------------------------------

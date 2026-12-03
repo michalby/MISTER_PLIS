@@ -16,12 +16,13 @@ Linux ([DEPLOY_LINUX.md](DEPLOY_LINUX.md)). (It also runs straight from a git cl
 
 3. Make a folder for the server, e.g. `C:\MISTER PLIS`, and copy `deploy\docker-compose.yml` into it. Change the
    backup volume to the NAS (below), then in that folder: `docker compose up -d`.
-4. Open `http://localhost:8000` (other computers: `http://<this PC's name>:8000`; allow port 8000 in *Windows Defender
-   Firewall → Inbound rules* for the lab's network). On the setup page choose **`/storage`** as the storage folder and
+4. Open `http://localhost:8000` (other computers: `http://<this PC's name>:8000`; allow ports 8000 and 8001 — the
+   stored files' own port — in *Windows Defender Firewall → Inbound rules* for the lab's network). Make the first
+   account, your own, as an admin (from 0.35.0 nothing else works until it exists). On the setup page choose **`/storage`** as the storage folder and
    **`/backup`** as the backup folder — the paths *inside* the container, not `C:\…`. The server answers only to its own
    names and IP addresses; inside the container it doesn't know the PC's name, so set it in the compose file
-   (`MISTER_PLIS_SERVER_NAMES: "<this PC's name>"`), or open it by its IP address. From another computer, the setup page asks for the server's
-   setup code: `docker compose exec mister-plis python -m mister_plis setup-code` shows it.
+   (`MISTER_PLIS_SERVER_NAMES: "<this PC's name>"`), or open it by its IP address. From another computer, making the first account asks for the
+   server's setup code: `docker compose exec mister-plis python -m mister_plis setup-code` shows it.
 
 **Where the folders are.** Next to the compose file: `home\` (the instance: `config.toml`, `data\`, `secrets\`) and
 `storage\` (the jobs). Keep them on a local disk: Docker Desktop shares Windows folders with the container more slowly

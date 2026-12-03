@@ -26,6 +26,7 @@ import tarfile
 import time
 from pathlib import Path
 
+from mister_plis.errors import ToolError
 from mister_plis.modules import SyncSpec
 
 OUTBOX = "client-outbox.json"
@@ -375,5 +376,17 @@ def _apply_cells(cat, rid: str, values: dict, base: dict, who: str) -> dict:
     return {"status": "conflict", "conflicts": clash} if clash else {"status": "applied"}
 
 
+def file(svc, rel: str) -> Path | None:
+    """A note's file (``info/<note id>/<name>``), for a client that opens it: its copy has the notes, not their files."""
+    parts = rel.split("/")
+    if len(parts) != 3 or parts[0] != "info":
+        return None
+    try:
+        return svc.inventory.info_file(parts[1], parts[2])[0]
+    except ToolError:
+        return None
+
+
 SYNC = SyncSpec(on_client="copy", revision=revision, snapshot=snapshot, apply_snapshot=apply_snapshot,
-                pending_ops=pending_ops, apply_ops=apply_ops, ops_done=ops_done, conflicts=conflicts, resolve=resolve)
+                pending_ops=pending_ops, apply_ops=apply_ops, ops_done=ops_done, conflicts=conflicts, resolve=resolve,
+                file=file)

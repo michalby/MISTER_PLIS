@@ -275,7 +275,7 @@ class Accounts:
     def reset_password(self, name: str, by: str = "") -> str:
         """A temporary password for someone who forgot theirs; their sessions end. Returns it (shown once)."""
         password = temporary_password()
-        acct = self._change(name, password=hash_password(password), must_change=True)
+        acct = self._change(name, password=hash_password(password), must_change=True, reset_at=round(_now(), 3))
         self.end_sessions(acct["name"])
         self.on_password_changed(acct)  # its computers sign in again (the sync's devices: S4)
         self.audit(by, f"reset the password of {acct['name']}")
@@ -396,15 +396,25 @@ class Accounts:
 
 
 class Throttle:
-    """Slows down guessing (docs/AUDIT_2026-12.md S5). Each sign-in reserves its attempt *before* the password is
-    checked (:meth:`begin`, under the lock), so many guesses sent at once are counted as many; at most
-    :attr:`CONCURRENT` checks run at once for one address. An address with :attr:`LIMIT` failures in the window is
-    refused; a name's failures only slow down its next tries (a hard block by name would let anyone on the network lock
-    the real admin out). Old entries are pruned, so the table can't grow without end."""
+    """Stops guessing (docs/AUDIT_2026-12.md S5). Each sign-in reserves its attempt *before* the password is checked
+    (:meth:`begin`, under the lock), so many guesses sent at once are counted as many; at most :attr:`CONCURRENT`
+    checks run at once for one address.
+
+    - An **address** with :attr:`LIMIT` failures in :attr:`WINDOW` is refused until they are older than that.
+    - A **name** with more than :attr:`NAME_FREE` failures in :attr:`NAME_WINDOW` is locked: no password is checked for
+      it until the lock ends — :attr:`LOCK_FIRST` after the last failure, doubling with each further one, at most
+      :attr:`LOCK_MAX`. So one name gets a couple of dozen guesses a day, from however many addresses. Its owner can
+      still get in at once: an admin resets the password (on Settings → People, or ``python -m mister_plis account
+      reset``), which ends the lock.
+
+    Old entries are pruned, so the table can't grow without end."""
 
     WINDOW = 15 * 60
-    FREE = 5  # failures in the window before anything waits
-    LIMIT = 20  # failures from one address in the window: refused
+    LIMIT = 20  # failures from one address in WINDOW: refused
+    NAME_WINDOW = 24 * 3600
+    NAME_FREE = 5  # failures of one name before it is locked
+    LOCK_FIRST = 60
+    LOCK_MAX = 3600
     CONCURRENT = 2  # checks running at once for one address
     MAX_KEYS = 10_000
 
@@ -413,30 +423,49 @@ class Throttle:
         self.running: dict[str, int] = {}
         self.lock = threading.Lock()
 
+    def _window(self, key: str) -> float:
+        return self.WINDOW if key.startswith("ip:") else self.NAME_WINDOW
+
     def _recent(self, key: str, now: float) -> list[float]:
-        return [t for t in self.failures.get(key, []) if now - t < self.WINDOW]
+        return [t for t in self.failures.get(key, []) if now - t < self._window(key)]
 
     def _prune(self, now: float) -> None:
-        for k in [k for k, v in self.failures.items() if not v or now - v[-1] >= self.WINDOW]:
+        for k in [k for k, v in self.failures.items() if not v or now - v[-1] >= self._window(k)]:
             del self.failures[k]
         if len(self.failures) > self.MAX_KEYS:  # a flood of names: keep the newest
             for k in sorted(self.failures, key=lambda k: self.failures[k][-1])[:len(self.failures) - self.MAX_KEYS]:
                 del self.failures[k]
 
     def delay(self, failures: int) -> float:
-        """How long a try waits before its check, after so many failures in the window."""
-        return 0.0 if failures <= self.FREE else min(5.0, 0.5 * (failures - self.FREE))
+        """How long a try waits before its check, after so many failures in the window (a little, against bursts)."""
+        return 0.0 if failures <= 2 else min(3.0, 0.5 * (failures - 2))
+
+    def _locked_for(self, name_recent: list[float], now: float) -> float:
+        over = len(name_recent) - self.NAME_FREE
+        if over <= 0:
+            return 0.0
+        return max(0.0, name_recent[-1] + min(self.LOCK_MAX, self.LOCK_FIRST * 2 ** (over - 1)) - now)
+
+    def wait_left(self, ip_key: str, name_key: str) -> float:
+        """Seconds until a refused sign-in may be tried again (for the message)."""
+        now = _now()
+        with self.lock:
+            ip_recent = self._recent(ip_key, now)
+            ip_wait = ip_recent[-self.LIMIT] + self.WINDOW - now if len(ip_recent) >= self.LIMIT else 0.0
+            return max(0.0, ip_wait, self._locked_for(self._recent(name_key, now), now))
 
     def begin(self, ip_key: str, name_key: str) -> float | None:
-        """Reserve one attempt: None when it is refused (too many failures from this address, or too many checks of it
-        running), else how long to wait before checking (seconds). Once begun, always followed by :meth:`end`."""
+        """Reserve one attempt: None when it is refused (too many failures from this address or for this name, or too
+        many checks from the address running), else how long to wait before checking (seconds). Once begun, always
+        followed by :meth:`end`."""
         now = _now()
         with self.lock:
             self._prune(now)
             ip_recent = self._recent(ip_key, now)
-            if len(ip_recent) >= self.LIMIT or self.running.get(ip_key, 0) >= self.CONCURRENT:
-                return None
             name_recent = self._recent(name_key, now)
+            if (len(ip_recent) >= self.LIMIT or self.running.get(ip_key, 0) >= self.CONCURRENT
+                    or self._locked_for(name_recent, now) > 0):
+                return None
             self.failures[ip_key] = ip_recent + [now]  # counted as failed until it succeeds
             self.failures[name_key] = name_recent + [now]
             self.running[ip_key] = self.running.get(ip_key, 0) + 1
@@ -453,6 +482,16 @@ class Throttle:
                 self.failures.pop(ip_key, None)
                 self.failures.pop(name_key, None)
 
+    def forget(self, name: str, before: float | None = None) -> None:
+        """A name's failures (``before``: those before then) are forgotten — its password was reset: its lock ends."""
+        key = sign_in_keys("", name)[1]
+        with self.lock:
+            kept = [t for t in self.failures.get(key, []) if before is not None and t >= before]
+            if kept:
+                self.failures[key] = kept
+            else:
+                self.failures.pop(key, None)
+
     def blocked(self, ip_key: str) -> bool:
         """Whether an address is refused now."""
         with self.lock:
@@ -465,14 +504,17 @@ def sign_in_keys(ip: str, name: str) -> tuple[str, str]:
 
 
 async def checked_sign_in(throttle: Throttle, accounts: "Accounts", ip: str, name: str, password: str):
-    """A sign-in through the throttle: ("refused", None), ("wrong", None) or ("ok", account). The password is checked in
-    a thread, after the wait the throttle asks for."""
+    """A sign-in through the throttle: ("refused", seconds to wait), ("wrong", None) or ("ok", account). The password is
+    checked in a thread, after the wait the throttle asks for."""
     import asyncio
 
     ip_key, name_key = sign_in_keys(ip, name)
+    reset = (accounts.get(name) or {}).get("reset_at")
+    if isinstance(reset, (int, float)):  # an admin reset the password (here or on the command line): the lock ends
+        throttle.forget(name, before=reset)
     wait = throttle.begin(ip_key, name_key)
     if wait is None:
-        return "refused", None
+        return "refused", throttle.wait_left(ip_key, name_key)
     acct = None
     try:
         if wait:
@@ -481,3 +523,4 @@ async def checked_sign_in(throttle: Throttle, accounts: "Accounts", ip: str, nam
     finally:
         throttle.end(ip_key, name_key, acct is not None)
     return ("ok", acct) if acct is not None else ("wrong", None)
+

@@ -30,6 +30,7 @@ import shutil
 import threading
 import time
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
 
 from mister_plis import gitutil
@@ -331,6 +332,8 @@ class Inventory:
         # On a client (role = "client"): a copy of the server's workbooks, no git; each change waits as an operation
         # for the lab's server (sync.py in this module)
         self.copy_mode = False
+        # …and how a note's file is fetched from the lab's server there: (relative path, where to put it)
+        self.fetch_file: Callable[[str, Path], None] | None = None
 
     @property
     def on_client(self) -> bool:
@@ -974,10 +977,19 @@ class Inventory:
         listed = [f for f in note.get("files") or [] if isinstance(f, dict)]
         listed += [f for m in note.get("thread") or [] if isinstance(m, dict) for f in m.get("files") or [] if isinstance(f, dict)]
         for f in listed:
-            if f.get("name") == name:
-                p = (self.repo / str(f.get("path") or "")).resolve()
-                folder = (self._info_dir() / "files" / iid).resolve()
-                if folder in p.parents and p.is_file():
+            if f.get("name") != name:
+                continue
+            p = (self.repo / str(f.get("path") or "")).resolve()
+            folder = (self._info_dir() / "files" / iid).resolve()
+            if folder in p.parents and p.is_file():
+                return p, INFO_FILE_TYPES.get(p.suffix.lower(), "application/octet-stream")
+            if self.on_client and self.main.fetch_file is not None:
+                # a client's copy has the notes, not their files: fetched from the lab's server when first opened
+                folder = (self.main.root / "info-files" / iid).resolve()
+                p = (folder / name).resolve()
+                if folder in p.parents:
+                    if not p.is_file():
+                        self.main.fetch_file(f"info/{iid}/{name}", p)
                     return p, INFO_FILE_TYPES.get(p.suffix.lower(), "application/octet-stream")
         raise ToolError("That file isn't here (it may not have reached this computer).")
 

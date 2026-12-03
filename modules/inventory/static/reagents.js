@@ -552,7 +552,7 @@
         hidden ? el("span", { class: "muted" }, W().disposedHidden(hidden)) : null,
         active ? el("button", { type: "button", class: "link rg-clear", onclick: clearAll }, MP.t("clear filters")) : null,
         list.length ? el("span", { class: "rg-summary-right" },  // the app's export buttons, in the app's order
-          MP.exportBtn("pdf", { onclick: () => download("pdf"), title: MP.t("A list to print, e.g. for the shelf — what goes on it is set in Settings → Reagents & consumables") }),
+          MP.exportBtn("pdf", { onclick: () => download("pdf"), title: MP.t("A printable list — what goes on it is set in Settings → Reagents & consumables") }),
           MP.exportBtn("xlsx", { onclick: () => download("xlsx"), title: MP.t("What the list shows: these rows, in this order, with these columns") }),
           MP.exportBtn("csv", { onclick: () => download("csv"), title: MP.t("What the list shows: these rows, in this order, with these columns") })) : null);
       drawQuick();
@@ -1033,14 +1033,13 @@
   function reload() { if (VIEW === "info") infoView(); else if (VIEW === "item") itemView(); }
 
   // files attached to a note or to a reply: photos shown small (a click opens them), other files as links. On a
-  // computer with a copy from the lab's server the files aren't there: only their names
+  // computer with a copy from the lab's server, each comes from the server when it is first shown
   const fileUrl = (iid, name) => `${INFO_API}/${encodeURIComponent(iid)}/files/${encodeURIComponent(name)}`;
   function attachments(iid, files) {
     files = (files || []).filter((f) => f && f.name);
     if (!files.length) return null;
     return el("div", { class: "rg-files" }, files.map((f) => {
       const img = /^image\/(jpeg|png|gif|webp)$/.test(f.type || "");
-      if (CLIENT) return el("span", { class: "rg-file", title: MP.t("The file is on the lab's server") }, MP.icon(img ? "image" : "file", 14), f.name);
       return img
         ? el("a", { class: "rg-file-img", href: fileUrl(iid, f.name), target: "_blank", rel: "noopener", title: f.name }, el("img", { src: fileUrl(iid, f.name), alt: f.name, loading: "lazy" }))
         : el("a", { class: "rg-file", href: fileUrl(iid, f.name), target: "_blank", rel: "noopener" }, MP.icon("file", 14), f.name, el("span", { class: "muted" }, ` ${MP.bytes(f.size)}`));
@@ -1191,7 +1190,7 @@
       el("button", { type: "button", class: want === v ? "active" : "", onclick: () => { try { sessionStorage.setItem("mp:rg-info-show", v); } catch (_) { } infoView(); } }, t)));
     put(box,
       el("div", { class: "rg-info-intro panel" },
-        el("p", {}, MP.t("What people noticed — things moved, running low, walks round the lab. The records are corrected from it later, by hand or by an agent; mark each one as dealt with when it is done."),
+        el("p", {}, MP.t("Changes reported by the lab. The records are updated from them later, by hand or by an agent; mark each one as dealt with once it is done."),
           " ", el("span", { class: "muted" }, MP.t("One list for the reagents and the consumables."))),
         el("div", { class: "rg-info-tools" }, seg,
           el("button", { type: "button", class: "btn btn-small btn-primary", onclick: () => $("#rg-info-btn").click() }, MP.icon("plus", 14), MP.t("Add info")),

@@ -14,6 +14,10 @@ from modules.notebook.service import Notebook
 from modules.notebook.sync import SYNC as NOTEBOOK_SYNC
 
 
+PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                    "1f15c4890000000d49444154789c6360000002000105fe0ddf7a0000000049454e44ae426082")
+
+
 class Specs:
     def __init__(self, items):
         self.items = items
@@ -203,9 +207,21 @@ def test_the_server_maps_a_new_row_across_batches_and_refuses_a_number_the_clien
 def test_the_copy_holds_only_the_inventory(pair):
     (pair.server.repo / "data").mkdir()
     (pair.server.repo / "data" / "scan.pdf").write_bytes(b"%PDF big")
-    pair.server.add_info("a note", "Ada")
+    note = pair.server.add_info("a note", "Ada", files=[("shelf.png", PNG), ("list.pdf", b"%PDF-1.4 x")])
     pair.server.commit("data", "t")
     assert pair.sc.sync_once()["ok"]
     have = {p.relative_to(pair.computer.repo).as_posix() for p in pair.computer.repo.rglob("*") if p.is_file()}
     assert "data/scan.pdf" not in have and "AGENTS.md" not in have
     assert "wykaz_odczynnikow_kompletny.xlsx" in have and any(h.startswith("info/") for h in have)
+    assert not any(h.startswith("info/files/") for h in have)  # a note's files: fetched when someone opens one
+    pair.computer.fetch_file = lambda rel, dest: pair.sc.module_file("inventory", rel, dest)
+    path, media = pair.computer.info_file(note["id"], "list.pdf")
+    assert path.read_bytes() == b"%PDF-1.4 x" and media == "application/pdf"
+    assert pair.computer.repo not in path.parents  # kept beside the copy: the next snapshot doesn't touch it
+    pair.computer.fetch_file = lambda rel, dest: pytest.fail("fetched twice")
+    assert pair.computer.info_file(note["id"], "list.pdf")[0] == path
+    with pytest.raises(Exception, match="isn't here"):
+        pair.computer.info_file(note["id"], "../../secrets.json")
+    with pytest.raises(Exception, match="isn't on the lab's server"):
+        pair.sc.module_file("inventory", f"info/{note['id']}/nothing.png", path.with_name("x"))
+    assert not path.with_name("x").exists()

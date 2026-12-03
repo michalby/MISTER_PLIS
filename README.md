@@ -4,20 +4,36 @@
 **P**rocessing, **L**aboratory **I**ntegration & **S**tatistics.
 
 A web toolbox for the lab. It runs on one machine in the lab (a Mac, a Linux server, or Windows with Docker) and
-everyone uses it from their browser — no installs, no logins. Each tool is a single Python file; the web interface,
-file uploads, background jobs and result pages are generated for you.
+everyone uses it from their browser, signed in with their own account — nothing to install. (A computer that should
+work away from the lab can also have the MISTER PLIS app: *On a computer*, below.) Each tool is a single
+Python file; the web interface, file uploads, background jobs and result pages are generated for you.
 
 **For any lab.** Nothing in the code names one lab: which repositories hold a lab's tools, inventory and notebook, its
 folders and printer come from its **lab file** (`labs/<lab>.toml`; ours is [labs/example.toml](labs/example.toml),
 every setting is in [labs/template.toml](labs/template.toml)) or from the **setup page** that a new server opens by
-itself — see [Set it up for your lab](#set-it-up-for-your-lab). The tools and repositories named below are our lab's.
+itself — see [Set it up for your lab](#set-it-up-for-your-lab). Apart from the basic tools, the tools and repositories
+named below are our lab's.
 
-**Tools:**
+**The basic tools** come with MISTER PLIS, for every lab (a tool source of their own,
+[mister-plis-basic-tools](https://github.com/michalby/mister-plis-basic-tools); a lab can switch them off on
+Settings → Tools):
 
-- **Molar solution** — pick a compound, enter molar concentration and volume → mass to weigh and % (w/v).
-- **Stock solution** — C₁·V₁ = C₂·V₂: stock volume and diluent (or solve for any other value).
+- **Solution & dilution** — how much to weigh or measure for a solution (molar, % w/v, % v/v, % w/w, parts, mg/mL), or
+  how to dilute a stock (C₁·V₁ = C₂·V₂); the lab's own compounds are kept for everyone. Results collected in the
+  protocol also print as reagent labels (name, concentration, person, date) on the lab's Brother P-touch tape printer
+  over Wi‑Fi (Settings → Exports & printing; no printer driver needed).
+- **Plate assay (96-well, standard curve)** — mark blank, standard and sample wells, fit the curve (linear, through
+  zero, quadratic, 4PL), concentrations with replicates and dilutions; reads plate-reader exports.
+- **Colorimetric assay (standard curve)** — a cuvette assay with a standard curve: pick a method (Bradford, Bio-Rad
+  DC, Lowry, BCA, Folin–Ciocalteu phenolics, one the lab saved, or your own) and it sets the wavelength, unit, curve
+  and standard series; spectrophotometer tables or full spectra, residuals, LOD/LOQ, dilutions, per gram of tissue, or
+  a saved line instead of standards.
+- **Assay reagents** — how much of each reagent and standard to prepare for N samples, the standard series (from the
+  stock or as a serial dilution), names to type at the spectrophotometer; a method saved here appears in Colorimetric
+  assay too.
 
-  Results collected in the protocol also print as reagent labels (name, concentration, person, date) — one strip of tape on the lab's Brother P-touch PT-E550W over Wi‑Fi, half-cut between labels. Set its address in Settings → Exports & printing; no macOS printer or driver is needed.
+**Our lab's own tools** (its tool source, named in its lab file):
+
 - **77 K fluorescence** — background subtraction per excitation (file prefix A/D = 412 nm, B/E = 440 nm,
   C/F = 470 nm), normalisation (PSII / PSI maximum, equal area, max), mean ± SD bands, PSI/PSII
   ratio with statistics between lines, Gaussian decomposition at the marker wavelengths ± 2 nm.
@@ -26,19 +42,10 @@ itself — see [Set it up for your lab](#set-it-up-for-your-lab). The tools and 
   concentration.
 - **Pchlide fluorescence** — relative protochlorophyllide (peak, area or Gaussian), dilution and
   per-amount correction, statistics.
-- **Protein assay (96-well)** — click-to-assign plate layout (blank / standards / samples with
-  dilutions), linear / quadratic / 4PL standard curve.
-- **Assay reagents** — Bradford, Bradford micro, Bio-Rad DC (a modified Lowry), classic Lowry, BCA,
-  Folin–Ciocalteu total phenolics, or your own method: volumes per cuvette → how much of each reagent
-  (and its components) to prepare for N samples + standards + blanks, the standard dilution series
-  from a stock, the protocol with your volumes, and names to type at the spectrophotometer — all of it on
-  one page, printed with the **PDF** button. Methods
-  with your volumes can be saved for the whole lab.
-- **Cuvette assay (standard curve)** — Shimadzu photometric CSVs (or spectra): pick blanks /
-  standards / samples (guessed from the names: "blank", "250", "std3", "WT_2", "mut x10"), fit a
-  linear / quadratic / 4PL curve with residuals plotted, LOD/LOQ, concentration in the original
-  sample (dilution, different pipetted volume), per g of tissue, volume for a set amount; or reuse a
-  saved slope and intercept.
+- **Protein assay (96-well)** — the basic Plate assay set up for the lab's protein plates (kept under its own id, so
+  old results still open).
+- **PAM imaging (Walz)** — chlorophyll fluorescence from IMAGING-PAM `.xpim` files without ImagingWin: regions saved
+  in the file, the chambers' wells, or placed by hand; tidy tables, sample means and plots.
 - **Same-scale resize** — finds the scale bar burned into micrographs and resizes a set of images
   to one nm-per-pixel (or uses the magnification from the file name).
 - **Image converter** — TIFF → PNG, HEIC, JPEG…, batch resizing.
@@ -51,7 +58,7 @@ itself — see [Set it up for your lab](#set-it-up-for-your-lab). The tools and 
 **Lab notebook.** The lab's Obsidian notes (a git repository; ours is `notebook`) are readable next to every
 tool: the **Notes** panel on the right (button in the top bar, or press **N**) lists the notes, searches
 titles and text (accents optional: "stezenie" finds "stężenie"), and follows `[[links]]` between notes,
-with "Linked from" under each one. Drag its left edge to make it wider; close it to use only the tools.
+with "Linked from" under each one; **PDF** beside a note prints it. Drag its left edge to make it wider; close it to use only the tools.
 It starts open on a wide screen (each browser remembers if you close it) and closed on a small one,
 where it opens over the page. **Lab notebook** in the sidebar shows the same notes as a full page.
 The notes are a read-only copy: edit them in Obsidian, then **Settings → Lab notebook → Sync notes** (manual —
@@ -69,18 +76,27 @@ Polish); anything not in there simply stays in English.
 **Feedback.** The glowing button in the middle of the top bar sends a bug (red), an inconvenience (orange) or
 a feature idea (green), with the page it came from and your name. They are listed on the **Feedback** page (in the
 sidebar, with the number still open), where each can be marked done or deleted, and the open ones copied as a Markdown list
-for whoever implements them. They are stored on the server in `data/feedback.json`.
+for whoever implements them. They are stored on the server in `data/feedback.json`. Feedback sent from the MISTER PLIS
+app reaches the same list (at once, or with its next sync).
 
 **On a phone.** MISTER PLIS installs on a phone's home screen as an app (Android: ⋮ → *Install app*; iPhone: Share →
 *Add to Home Screen*), served by the lab's server as always — no app store. It needs HTTPS; when the server can't be
 reached, it says so. [docs/DEPLOY_LINUX.md, On a phone](docs/DEPLOY_LINUX.md#on-a-phone).
+
+**On a computer.** The **MISTER PLIS app** for Macs and Windows computers
+([mister-plis-client](https://github.com/michalby/mister-plis-client)) runs MISTER PLIS on that computer, paired with
+the lab's server: it finds the server on the lab's network, asks for the person's account, then the tools work there,
+offline too. Jobs, labels to print, reagent edits, additions to Time Machine and feedback wait in a queue (the *Lab
+server* page) and are sent at the next sync; the person's jobs from the server come back. The app runs the same version
+of MISTER PLIS as the lab's server, and only the lab's modules; the lab's settings stay on the server. The contract
+between the two: [docs/CLIENT.md](docs/CLIENT.md).
 
 **Accounts.** A lab server can't be used until it has its first account, an admin: until then every page leads to
 the page that makes it (from another computer, with the setup code the server prints when it starts; or
 `python -m mister_plis account add "<name>" --admin` on the server). Then, on **Settings → People → Accounts**, the
 admin makes everyone else's — each gets a temporary password and chooses their own at the first sign-in. Admins change Settings;
 members do the everyday work. The name on everyone's results is their account's. The same panel shows the activity
-log (sign-ins, accounts, changes to the settings). Locked out: `python -m mister_plis account reset "<name>"` on the
+log (sign-ins, accounts, changes to the settings, someone else's work changed or deleted). Locked out: `python -m mister_plis account reset "<name>"` on the
 server. docs/SECURITY_AUDIT.md §7.
 
 **People.** **Settings → People** lists everyone who added anything — ran a job, sent feedback or kept something in Time Machine — under
@@ -99,8 +115,8 @@ name is counted as the kept one, so the old name doesn't come back. Merges are r
 | **Tools** | the tool sources, the settings a tool needs on this server (e.g. where Blender is), tools that didn't load |
 | **Jobs & backup** | where jobs are kept and how long, the backup folder, clearing the job history, Time Machine's own backup |
 | **Reagents & consumables**, **Lab notebook** | each module's own tab (sync, history, columns, shown folders) |
-| **People** | everyone who added anything, merging two names |
-| **Server & updates** | the lab's name, how people reach the server, the running version, Sync with git, another branch, updating by itself, the server, Restart |
+| **People** | accounts and the activity log, everyone who added anything, merging two names, the computers paired with the MISTER PLIS app (Devices) |
+| **Server & updates** (admins) | the lab's name, how people reach the server, Lab setup, GitHub access, Move this server, snapshots of the lab's settings, the running version, Sync with git, another branch, the release channel, updating by itself, going back to the version before, Restart |
 
 Dates are always shown as yyyy-mm-dd. The old address `/system` opens Server & updates.
 
@@ -132,7 +148,8 @@ they were; Time Machine reads the backup folder the same way.
 
 **Time Machine** (sidebar, the turning galaxy) keeps results worth keeping — the ones a study is built on.
 It is its own space: always dark, under a starry sky. **Add to Time Machine** above any finished result copies it
-(files, settings, who ran it) to `data/timemachine/<job id>/`, which is never cleaned up; the original stays in
+(files, settings, who ran it) into Time Machine's folder (`<storage>/modules/timemachine/`), which is never cleaned up;
+a dialog asks which project it joins (or a new one, or none); the original stays in
 Jobs & results and follows the usual cleanup and backup. On the Time Machine page, typing a job number (or just
 its last six characters) finds the job in Jobs & results or, once cleaned up, in the backup folder, and copies it
 in. Every result page and printed PDF shows the job number with a small galaxy mark. Kept results can be searched,
@@ -166,13 +183,18 @@ order, category, borrowed), plus **All filters**, one per column, by section. Fi
 chooses what the list shows, per browser. Every row has an **Order…** button (which producer, how much, a note), and the
 list scrolls with the page, with a button back to the top. A reagent opens read-only: names, formula, molar mass, purity, category
 and its GHS pictograms at the top, then the other columns by section. **Make a solution** opens Solution & dilution with the
-reagent's name, molar mass and purity filled in (purity 100 % if the inventory has none). **Edit** opens the edit view, where every column can be
-changed, producers one card each. A save refuses to overwrite a change someone else saved meanwhile. Used-up reagents are
+reagent's name, molar mass and purity filled in (purity 100 % if the inventory has none; which tool it opens is
+part of the lab's setup). **Edit** opens the edit view, where every column can be
+changed, producers one card each. A save refuses only the cells someone else changed meanwhile. Used-up reagents are
 marked disposed (the row and its label number stay) and leave the list. **To order** lists producers marked *to order*,
 grouped by producer: copy as text, Excel/CSV, print; *Ordered*, then *Arrived* (with the new container count). **Add info**
 (on the Reagents pages; on a reagent's page it is about that reagent) takes remarks instead of edits — "the Sigma acetone
-moved to cabinet 3", "two bottles left", or a pasted transcript of a walk round the lab — saved as `info/*.json` in the
-repository, listed under **Info from the lab**, and copied as Markdown for an agent. The inventory's GitHub sync, its history and
+moved to cabinet 3", "two bottles left", or a pasted transcript of a walk round the lab — with files if needed
+(**Attach**, paste or drop: a photo of a label, a safety data sheet), saved as `info/*.json` (and `info/files/`) in the
+repository and listed under **Info from the lab**, for a person or an agent working on the inventory repository to deal
+with. Under each note is its conversation: the agent's replies and questions (answered with a button or a short text)
+and **Reply** for anything more; a note waiting for you says *the agent asks you*. The open notes can be copied as
+Markdown. A column whose name ends in `_log` (e.g. an agent's log of what it changed) is shown and edited as several lines. The inventory's GitHub sync, its history and
 **Reagents: fields** (which names the columns and chooses which are visible, quick filters and default list columns, for
 the whole lab) are on **Settings → Reagents & consumables**.
 
@@ -194,7 +216,9 @@ Its fields are in **Settings → Reagents & consumables → Consumables: fields*
 Every change made here edits the workbook in place (formatting, drop-down lists and the other sheets kept), rewrites the
 CSV copy next to it, and is one commit by whoever made it, sent to GitHub about 20 s later. **Sync** (Settings → Reagents & consumables; by hand or every
 15 min / 1 h / 4 h) merges GitHub's changes in: two edits of the workbook are combined cell by cell, by `label_no` and
-column; only the same cell changed differently on both sides stops the sync, and those cells are named. Nothing is ever
+column; only the same cell changed differently on both sides stops the sync, and those cells are named. Two reagents
+added at once here and on GitHub get different numbers (the one added here is renumbered, and the page says so). A sync
+that breaks half-way is undone, and the Reagents and Consumables pages say when the sync is failing. Nothing is ever
 forced. The server's token needs *Contents: Read and write* on the inventory repository.
 
 Every result has one **PDF** button: the whole result on A4 — who ran it, when, the settings, then every number,
@@ -249,7 +273,7 @@ Three ways, one code; each keeps the lab's data apart from the code, and opens i
 
 Everything runs on that one computer: the pages, the tools and their jobs. Anyone on the lab's network reaches it by
 its address (Settings → Server & updates → *How people reach this server* lists them) and signs in with their account;
-nothing is set up on their own devices.
+nothing has to be set up on their own devices (the MISTER PLIS app is optional, for working away from the lab).
 
 ### On the lab Mac Studio
 
@@ -267,8 +291,8 @@ is in [docs/DEPLOY_MAC_STUDIO.md](docs/DEPLOY_MAC_STUDIO.md). The short version:
    reagent edits; it never pushes code). A fine-grained token covers one owner's repositories: keep them under one
    account, or make the code repository public.
 3. On the Mac Studio: `xcode-select --install`, copy the app into `/Applications`, open it, paste
-   the token. It downloads the code and packages, then opens the page in the browser: the setup page, unless a lab
-   file was baked in.
+   the token. It downloads the code and packages, then opens the page in the browser: first the page that makes the
+   lab's first account (an admin), then the setup page, unless a lab file was baked in.
 4. Keep it on: *Users & Groups → Automatically log in as…* (needs FileVault off — see the guide)
    and *Energy → Start up automatically after a power failure*. Allow incoming connections for
    Python when macOS asks.
@@ -301,7 +325,8 @@ it is. **Moving a server** to another machine (the jobs, Time Machine, settings,
 **Settings → Server & updates → Move this server**, then **Everything from another server** on the new server's setup
 page. The beta — our lab, a test MacBook, a friend's lab — and how a move works: [docs/BETA.md](docs/BETA.md); where it is going
 (any server, several computers, releases): [docs/FINAL_VERSION.md](docs/FINAL_VERSION.md).
-What has to change before it is safe on a shared network (the login, keeping labs apart): [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
+The security review behind the accounts and the other protections: [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) (and the
+later [docs/AUDIT_2026-12.md](docs/AUDIT_2026-12.md)).
 The plan and the decisions behind it are in [docs/LAB_SETUP_PLAN.md](docs/LAB_SETUP_PLAN.md); the format is in
 [docs/FORMATS.md](docs/FORMATS.md) §12.
 
@@ -312,16 +337,24 @@ A Mac app or a git clone updates from GitHub, as below. A **Docker** server is u
 the version and the commit the image was built from.
 
 **Settings → Server & updates** shows the running commit and what's waiting on GitHub.
-**Sync with git** does `git pull --ff-only`; if `requirements*.txt` changed it runs
-`pip install -r requirements.txt`; then the server replaces itself with a fresh process
-(same port, ~2 s). Jobs still running are listed first and you're asked to confirm.
+**Sync with git** does `git pull --ff-only`; if the requirements changed it installs the pinned packages
+(`pip install --require-hashes -r requirements.lock`); then the server replaces itself with a fresh process
+(same port, ~2 s). Jobs still running are listed first and you're asked to confirm. A failed install is undone, a
+server that doesn't start after an update goes back to the code that last started, and the same tab can go back to
+the version before the last update.
+
+A server follows the lab's **release channel** (`[updates] channel` in the lab file, or the same tab): `stable` or
+`beta`, the branch of the same name. A server that moves to `beta` follows it from its next update; back to `stable`
+only once `stable` has everything it runs, never to older code.
 
 **Run another branch** (same tab) switches the server to any branch on GitHub — e.g. a test branch on
-your own computer — and restarts it; from then on **Sync with git** follows that branch. The choice is kept
-in `data/git_branch.json` and wins over `git_branch` in `config.toml`. It applies to everyone using that server.
+your own computer — and restarts it; from then on **Sync with git** follows that branch, whatever the channel. The
+choice is kept in `data/git_branch.json` and wins over `git_branch` in `config.toml`. It applies to everyone using that
+server.
 
 **Update by itself** (same tab) pulls and restarts every night between 3 and 5 am, only when no job is running —
-for code pushed from Claude Code on the web or another computer. The **Lab notebook** tab can likewise sync the
+for code pushed from another computer. The lab's own tool sources that follow a branch are updated then too (a pinned
+or untrusted one waits for a person). The **Lab notebook** tab can likewise sync the
 notes by itself (every 15 min, 1 h or 4 h), for notes pushed from Obsidian's Git plugin.
 
 Before every update (and the nightly one) the server makes a **snapshot of the lab's settings** — the newest five
@@ -346,7 +379,8 @@ backup** can move them to another folder), `blender_path` (the older way; the Bl
 Tools** wins), `max_workers`,
 `job_retention_days`, `upload_retention_days`, `git_branch`, `modules` (which modules to load), `fetch_tool_sources`,
 `tool_folders` (tool folders on this computer, e.g. a working copy of the tools repository), `lab_file` (a lab file
-applied when a new server first starts). What the lab sets up (the modules' repositories, how long results are kept,
+applied when a new server first starts), `announce` (announce the server on the lab's network for the MISTER PLIS app;
+on by default), `role` (`client` only in the MISTER PLIS app), `api_docs`; `config.example.toml` explains the rest. What the lab sets up (the modules' repositories, how long results are kept,
 which modules are on…) is stored by the server; `config.toml` is for **this machine** and wins over it where it says
 something: e.g. `[module.inventory] repo = ""` keeps a development copy off the lab's inventory, and the page then
 says so. As environment variables: `MISTER_PLIS_MODULE_INVENTORY_REPO=""`. A key the server doesn't know is reported
@@ -358,7 +392,7 @@ The whole picture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```
 mister_plis/            the base: a complete app on its own
-  toolkit.py            Tool, RunContext, helpers  ← the only thing tools import (TOOLKIT_API 1, version 1.1)
+  toolkit.py            Tool, RunContext, helpers  ← the only thing tools import (TOOLKIT_API 1, version 1.4)
   toolsettings.py       what a tool declares it needs on this server (Settings → Tools)
   inputs.py outputs.py  form fields and result types
   jobs.py jobstore.py jobformat.py   running jobs; one folder per job (job.json), index.json
@@ -368,14 +402,17 @@ mister_plis/            the base: a complete app on its own
   registry.py toolsources.py   tools from git repositories (tool sources) and tool_folders
   updater.py gitutil.py the code's self-update; one git runner
   labsetup.py           the lab's setup: lab files, /setup, python -m mister_plis setup
-  app.py                FastAPI routes; templates/ and static/ hold the UI
+  sync/                 the MISTER PLIS app's sync with the lab's server (both sides)
+  app.py routes/ web/   the FastAPI app, its routers and its one middleware; templates/ and static/ hold the UI
 modules/                large modules, one folder each (see docs/MODULES.md)
   timemachine/          results worth keeping (projects, versions, tasks, history; copied into the backup folder)
   inventory/            Reagents and Consumables (two workbooks in a GitHub repository), notes from the lab
   notebook/             the lab's Obsidian notes, read-only, beside every page
-labs/                   lab files: ours (smith-lab.toml) and template.toml with every setting
-docs/                   ARCHITECTURE, MODULES, ADDING_TOOLS, FORMATS, DEPLOY_MAC_STUDIO, reorg/ (the reorganisation)
-scripts/                setup, run, dev, build_app (the Mac app), install/uninstall service, make_constraints
+labs/                   lab files: example.toml (a made-up lab) and template.toml with every setting
+bundled-tools.toml      the tool sources that come with MISTER PLIS (the basic tools), fetched into bundled-tools/
+docs/                   ARCHITECTURE, MODULES, ADDING_TOOLS, FORMATS, CLIENT, RELEASES, DEPLOY_*, reorg/ (the reorganisation)
+scripts/                setup, run, dev, build_app (the Mac server app), install/uninstall service, lock, release, make_feed, make_constraints
+deploy/, Dockerfile     Docker, HTTPS with Caddy, the systemd unit
 macos/                  the Mac app's launcher (Swift) and icon renderer
 data/                   the server's state (not in git); jobs live in the storage folder (by default this one)
 tests/                  the base's tests; fixtures/ holds the frozen v0 data and two test tools (toolsource/)

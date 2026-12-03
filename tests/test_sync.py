@@ -302,6 +302,8 @@ def test_where_tools_run_is_a_lab_setting(client):
         assert client.post("/api/tools/where", json={"on_server": ["toy-table"]}).json()["on_server"] == ["toy-table"]
         assert lab.current()["tools"]["on_server"] == ["toy-table"]
         assert any(t["id"] == "toy-table" and t["on_server"] for t in client.get("/api/tools/where").json()["tools"])
+        toolsources._save()  # e.g. a tool source added later: the choice stays
+        assert toolsources.on_server() == ["toy-table"]
     finally:
         toolsources.set_on_server([])
 

@@ -128,7 +128,7 @@
     pdfSource.value = pdf.source;
     pdfSource.addEventListener("change", () => pdfBoxes.forEach((b) => { b.disabled = pdfSource.value === "list"; }));
     const pdfFilters = el("input", { type: "checkbox" }); pdfFilters.checked = pdf.filters;
-    const pdfSize = el("select", {}, [["normal", MP.t("normal")], ["large", MP.t("large — to read from a step away, e.g. on a shelf")]].map(([v, t]) => el("option", { value: v }, t)));
+    const pdfSize = el("select", {}, [["normal", MP.t("normal")], ["large", MP.t("large — readable from a distance")]].map(([v, t]) => el("option", { value: v }, t)));
     pdfSize.value = pdf.size;
     const saveBtn = el("button", { type: "button", class: "btn btn-primary" }, MP.icon("check", 16), MP.t("Save"));
     saveBtn.addEventListener("click", async () => {
@@ -153,12 +153,12 @@
       el("label", { class: "rg-check rg-pad" }, toOrder, el("span", {}, MP.t("“To order” as a quick filter"))),
       el("div", { class: "rg-pdf-opts" },
         el("h3", {}, MP.icon("file", 15), MP.t("The printed list (PDF)")),
-        el("p", { class: "muted small" }, MP.t("The PDF button over the list prints the rows it shows — filtered, in its order — e.g. everything in one cupboard, to tape to its shelf. It looks like the app's other PDFs.")),
+        el("p", { class: "muted small" }, MP.t("The PDF button over the list prints the rows it shows, filtered and in its order. It looks like the app's other PDFs.")),
         el("div", { class: "rg-pdf-grid" },
           el("label", {}, el("span", { class: "field-label" }, MP.t("Columns on the PDF")), el("div", { class: "control" }, pdfSource)),
           el("label", {}, el("span", { class: "field-label" }, MP.t("Text size")), el("div", { class: "control" }, pdfSize))),
         el("label", { class: "rg-check" }, pdfFilters, el("span", {}, el("b", {}, MP.t("Name the filters used")), el("small", { class: "muted" },
-          MP.t("As the title (e.g. the cupboard's name) and listed at the top."))))),
+          MP.t("As the title, and listed at the top."))))),
       el("div", { class: "rg-fields-wrap" }, el("table", { class: "data rg-fields-table" },
         el("thead", {}, el("tr", {}, ...[MP.t("Column"), MP.t("Visible"), MP.t("Quick"), MP.t("List"), "PDF", MP.t("Name in Polish"), MP.t("Name in English"), MP.t("Kind"), MP.t("Section")].map((t) => el("th", {}, t)))),
         el("tbody", {}, rows))),

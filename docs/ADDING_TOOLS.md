@@ -24,7 +24,7 @@ a good start for a new lab's own tools repository.
 **Three kinds of source**, loaded in this order (a name already loaded stands in for a later one of the same name):
 this machine's folders (`tool_folders`), the git repositories on Settings → Tools, and the sources **that come with
 MISTER PLIS** — the basic tools (`bundled-tools.toml`: a release brings them, a server running from a git checkout
-fetches them itself at the listed tag). A lab can switch a
+fetches them itself, by the commit it lists; the tag is the version shown). A lab can switch a
 bundled source off (Settings → Tools, or `[tools] bundled_off` in its lab file). A bundled source's packages must be
 among MISTER PLIS's own.
 
@@ -38,9 +38,11 @@ off and pinned, like any source that isn't its own.
 1. In your clone of the tools repository, copy `_template.py` to `my_tool.py`.
 2. Edit `id`, `name`, the inputs and the `run` function.
 3. Point a local MISTER PLIS at your clone (`tool_folders = ["/path/to/tools-png"]` in its `config.toml`),
-   run `./scripts/dev.sh` and open <http://localhost:8000>. It reloads when you save.
+   run `./scripts/dev.sh` and open <http://localhost:8000> (a new one first asks for its admin account and its setup).
+   It reloads when you save.
 4. Commit and push the tools repository. On the lab server: **Settings → Tools → Tool sources → lab → Check →
-   Update**, then restart when it asks.
+   Update**, then restart when it asks. The lab's own source, when it follows a branch, is also brought in by the
+   nightly update (from 0.37.0).
 
 ```python
 from mister_plis.toolkit import Tool, ToolError, inputs as I, outputs as O
@@ -100,6 +102,7 @@ Every input takes `name`, `label`, `default`, `help`, `required` and `show_if`.
 | `I.SampleTable(name, label, source="files", columns=[I.col(...), ...])` | list of row dicts — an editable table, one row per uploaded file (see below) |
 | `I.PlateLayout(name, label, source="plate")` | `{"A1": {"role": "standard", "value": 2.0}, "B3": {"role": "sample", "name": "WT", "dilution": 2}, ...}` |
 | `I.ImageSpots(name, label, source="picture", radius=15, refresh_on=())` (*1.3*) | `[{"id": "A1", "x": 120.0, "y": 80.0, "r": 15.0, "sample": "WT", "group": "", "row": "A", "col": 1}, ...]` — circles (regions) placed and named on a picture (see below; `row`/`col` only for wells of a grid) |
+| `I.Button(name, label, action=fn, reload=False)` | not a value — a button that runs `fn(raw_values)` on the server and shows the message it returns (e.g. "Save to list"); `reload=True` reloads the page afterwards |
 | `I.Section("Advanced", collapsed=True)` | not a value — starts a new group of inputs |
 
 `show_if={"mode": ["exact", "fit"]}` shows an input only when the input `mode` has one of those
@@ -175,6 +178,7 @@ plotly/matplotlib figure a plot, a PIL image an image).
 |---|---|
 | `O.Metric(label, value, unit="", help="", highlight=False)` | a big number card (click copies it) |
 | `O.Markdown(text)` | formatted text, tables, links |
+| `O.HTML(html)` | a piece of HTML as it is (no scripts run: see below) |
 | `O.Alert(text, level="info" \| "success" \| "warning" \| "error")` | a callout |
 | `O.Table(df, title=, max_rows=500, download="name.xlsx")` | sortable table with an Excel download. Every result gets one **PDF** button that prints the whole result — who ran it, when, the settings, then every metric, table, text, chart and picture in order |
 | `O.Plot(fig, title=)` | interactive plotly chart with PNG/SVG export (matplotlib → image) |
@@ -199,7 +203,9 @@ tool is loaded there again from its folder, runs, and its results are written in
 runs stay in the server. So `run` must get everything from `p` and `ctx` (and the toolkit's helpers: `tool_setting`,
 `tool_data_dir`…): a module-level variable set by a `@tool.suggest` or a `Button` action in the server isn't there,
 and what `run` changes in memory doesn't reach the server. It has none of the server's tokens, and with `job_user` it
-runs as another user of the computer (docs/DEPLOY_LINUX.md). What it prints goes to the server's log. An `O.HTML`
+runs as another user of the computer (docs/DEPLOY_LINUX.md). What it prints goes to the server's log. On a computer
+with the MISTER PLIS app (a client, from 0.25.0) the same tools run on that computer, often without a network, so
+`run` can't count on reaching the server either. An `O.HTML`
 result can't run scripts: the pages allow none that aren't the app's own files.
 
 ## Helpers in `mister_plis.toolkit`
@@ -244,9 +250,11 @@ older MISTER PLIS too, import `tool_setting` in `try: … except ImportError:` a
 ## What a tool needs to run (toolkit 1.2)
 
 A tool that needs something particular of the computer it runs on says so: `Tool(..., needs=("gpu",))`, or
-`("program:blender",)`. It is recorded with each job (`job.json` → `tool.needs`). Every job runs on the server (since
-0.19.0; from 0.11.0 to 0.18.0 such a job could go to another computer, a "worker"), so the tool's own `available` check
-is what says whether this server can run it: return a reason there when the program isn't found. A source that sets
+`("program:blender",)`. It is recorded with each job (`job.json` → `tool.needs`). There are no workers any more (from
+0.11.0 to 0.18.0 such a job could go to another computer), so the tool's own `available` check is what says whether a
+computer can run it: return a reason there when the program isn't found. On a client, a job of a tool that isn't
+available there goes to the lab's server when the server can run it, as do the tools ticked on Settings → Tools →
+**From clients** (`[tools] on_server` in a lab file). A source that sets
 `needs` asks for `requires_toolkit = ">=1.2,<2"` — or passes it only on toolkit 1.2 and newer (`TOOLKIT_VERSION`), as
 Blender render does.
 
@@ -259,8 +267,9 @@ checks the test tools). Shared helpers inside a tool source are imported relativ
 A source whose manifest asks for another `requires_toolkit` than this base's toolkit version is not loaded, with a
 clear message on Settings → Tools. The version is `TOOLKIT_VERSION` ("1.4"): API 1 plus the additions marked *1.1*,
 *1.2*, *1.3* (`inputs.ImageSpots`) and *1.4* (`ctx.out(name, unique=True)`, `UploadedFile.display_name`,
-`safe_filename(name, max_bytes=…)`, `tool_data_json`). A source that uses them asks for `requires_toolkit = ">=1.1,<2"` (then an older MISTER PLIS refuses it with that
-message instead of failing on its tools); `">=1,<2"` keeps matching.
+`safe_filename(name, max_bytes=…)`, `tool_data_json`). A source that uses them asks for the version that added
+them, e.g. `requires_toolkit = ">=1.4,<2"` (then an older MISTER PLIS refuses it with that message instead of failing
+on its tools); `">=1,<2"` keeps matching.
 
 | Name | What it is |
 |---|---|
@@ -330,4 +339,5 @@ first. An instance moved to another computer, or a new Python after an update, r
 - Keep heavy imports (e.g. `torch`) inside `run()` so the app starts fast.
 - A tool that fails to import doesn't take the app down — it shows a warning on the home page
   with the traceback.
-- Results are kept for 30 days and uploads for 3 days (`config.toml` changes this).
+- Results are kept for 30 days and uploads for 3 days (`[jobs] keep_days` / `keep_uploads_days` in the lab file, or
+  `job_retention_days` / `upload_retention_days` in `config.toml`).

@@ -139,6 +139,8 @@ UI: dict[str, str] = {
     "Type the lab server's address, e.g. https://labserver.tail1234.ts.net or http://192.168.1.20:8000.":
         "Wpisz adres serwera laboratorium, np. https://labserver.tail1234.ts.net lub http://192.168.1.20:8000.",
     "That isn't a server's address (e.g. http://192.168.1.20:8000).": "To nie jest adres serwera (np. http://192.168.1.20:8000).",
+    "The file is on the lab's server, which can't be reached now.": "Plik jest na serwerze laboratorium, z którym nie ma teraz połączenia.",
+    "That file isn't on the lab's server any more.": "Tego pliku nie ma już na serwerze laboratorium.",
     "Waiting for the lab's server: it is sent when this computer reaches it.":
         "Czeka na serwer laboratorium: zostanie wysłane, gdy ten komputer się z nim połączy.",
     "Running on the lab's server.": "Działa na serwerze laboratorium.",
@@ -898,7 +900,7 @@ UI: dict[str, str] = {
     'waiting': 'czeka',
     'Unknown choice.': 'Nieznany wybór.',
     'Update by itself': 'Aktualizuj samo',
-    "For code pushed to GitHub from elsewhere (Claude Code on the web, another computer). At night the server pulls it, brings in the new commits of the lab's own tool sources, and restarts — only when no job is running and nothing was edited on this machine.": 'Dla kodu wysłanego na GitHuba z innego miejsca (Claude Code w przeglądarce, inny komputer). W nocy serwer go pobiera, pobiera nowe zmiany własnych źródeł narzędzi laboratorium i restartuje się — tylko gdy nie trwa żadne zadanie i nic nie zmieniono na tym komputerze.',
+    "For code pushed to GitHub from another computer. At night the server pulls it, brings in the new commits of the lab's own tool sources, and restarts — only when no job is running and nothing was edited on this machine.": 'Dla kodu wysłanego na GitHuba z innego komputera. W nocy serwer go pobiera, pobiera nowe zmiany własnych źródeł narzędzi laboratorium i restartuje się — tylko gdy nie trwa żadne zadanie i nic nie zmieniono na tym komputerze.',
     'only by hand (Sync with git)': 'tylko ręcznie (Synchronizuj z repozytorium)',
     'every night, between 3 and 5 am': 'co noc, między 3 a 5 rano',
     'Last night: {result} ({when})': 'Ostatnio w nocy: {result} ({when})',
@@ -1320,7 +1322,7 @@ UI: dict[str, str] = {
     'On this browser, or on every browser you signed in on (a changed password signs out the others too).': 'W tej przeglądarce albo we wszystkich, w których się logowano (zmiana hasła też wylogowuje pozostałe).',
     'Sign in first.': 'Najpierw się zaloguj.',
     'Choose your own password first.': 'Najpierw wybierz własne hasło.',
-    'Too many tries. Wait a quarter of an hour, or ask an admin to reset your password.': 'Za dużo prób. Odczekaj kwadrans albo poproś administratora o nowe hasło.',
+    'Too many wrong passwords. Try again in {minutes} min, or ask an admin to reset the password.': 'Zbyt wiele błędnych haseł. Spróbuj ponownie za {minutes} min albo poproś administratora o nowe hasło.',
     'Wrong name or password.': 'Zła nazwa albo hasło.',
     'The lab has accounts already: an admin adds the next ones.': 'Laboratorium ma już konta: kolejne dodaje administrator.',
     'Make the first account (yours, an admin) first.': 'Najpierw utwórz pierwsze konto (swoje, administratora).',

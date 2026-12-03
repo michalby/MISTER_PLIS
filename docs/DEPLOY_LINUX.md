@@ -2,8 +2,9 @@
 
 *November 2026 (docs/PREP_PLAN.md R4). Two ways: **Docker** (the simplest; also how Windows runs it, see
 [DEPLOY_WINDOWS.md](DEPLOY_WINDOWS.md)), or a **service** run by systemd from a git clone. A Mac uses the app instead
-([DEPLOY_MAC_STUDIO.md](DEPLOY_MAC_STUDIO.md)). Whichever you choose, a new server opens its **setup page**, and a
-server from another machine moves in with **Everything from another server** there ([BETA.md](BETA.md) §4).*
+([DEPLOY_MAC_STUDIO.md](DEPLOY_MAC_STUDIO.md)). Whichever you choose, a new server first asks for its first account
+(an admin, from 0.35.0), then opens its **setup page**, and a server from another machine moves in with **Everything
+from another server** there ([BETA.md](BETA.md) §4).*
 
 ## Where things are
 
@@ -36,13 +37,13 @@ You need Docker Engine with the compose plugin (`docker compose version`).
    docker compose up -d
    ```
 
-3. Open `http://<server>:8000`. On the setup page choose **`/storage`** as the storage folder and **`/backup`** as the
+3. Open `http://<server>:8000` and make the first account, your own, as an admin. On the setup page choose **`/storage`** as the storage folder and **`/backup`** as the
    backup folder (or, in a lab file: `[jobs] storage_folder = "/storage"`, `[backup] folder = "/backup"`).
    The server answers only to its own names and to IP addresses (docs/SECURITY_AUDIT.md H1). Inside a container it
    doesn't know the host's name, so give the names people use in the compose file
    (`MISTER_PLIS_SERVER_NAMES: "labserver, labserver.uni.example"`), or open it by its IP address.
-   The setup page asks for the server's **setup code** (so a new server belongs to whoever started it, not whoever
-   opens it first): `docker compose logs mister-plis | grep "setup code"`, or
+   Making that account from another computer asks for the server's **setup code** (so a new server belongs to whoever
+   started it, not whoever opens it first): `docker compose logs mister-plis | grep "setup code"`, or
    `docker compose exec mister-plis python -m mister_plis setup-code`.
 4. Private repositories (the lab's tools, inventory, notebook): add a token on **Settings → Server & updates → GitHub
    access** (one per owner if needed). Or give `MISTER_PLIS_GIT_TOKEN` from a file that never goes into git
@@ -79,18 +80,18 @@ then `docker compose up -d`. The data stays in the volumes; the setup page doesn
    journalctl -u mister-plis -f
    ```
 
-4. Open `http://<server>:8000` and set it up; the setup page asks for the server's setup code
-   (`journalctl -u mister-plis | grep "setup code"`, or `python -m mister_plis setup-code` as the server's user with
-   its `MISTER_PLIS_HOME`). Updates come from git as on a Mac (**Sync with git**, **Update by
-   itself**); the clone needs read access to the code repository (a token on Settings → GitHub access, or the code
-   repository public).
+4. Open `http://<server>:8000`, make the first account (an admin) and set it up; from another computer this asks
+   for the server's setup code (`journalctl -u mister-plis | grep "setup code"`, or `python -m mister_plis setup-code`
+   as the server's user with its `MISTER_PLIS_HOME`). Updates come from git as on a Mac (**Sync with git**, **Update by
+   itself**, and the lab's `[updates] channel` picks `stable` or `beta`); the code repository is public, so only a
+   private fork needs a token (Settings → Server & updates → GitHub access).
 
 ## The firewall
 
 The server listens on port 8000 on every network interface. Open it to the lab's network only, e.g. with ufw:
-`sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp`. Anyone who can reach the port can use the server and
-change its settings until the lab makes its first account (Settings → People; then everyone signs in, and only
-admins change Settings); a change can only come from the server's own pages, never from another
+`sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp`. Until its first account exists, a new server does
+nothing but make it (from another computer only with the setup code); then everyone signs in, and only admins change
+Settings. A change can only come from the server's own pages, never from another
 web site, and only by one of the server's own names (its IP addresses, the names the computer and the network give it, and
 `server_names` in `config.toml`). With HTTPS
 (below), open ports 80 and 443 instead, and close 8000.
@@ -107,7 +108,7 @@ with `network_mode: host`; without it, people type the address once. `announce =
 
 ## HTTPS
 
-Without it, everything people send — and, once there is a login, their passwords — crosses the network readable by
+Without it, everything people send — their passwords too — crosses the network readable by
 anyone on it. A **proxy** in front of the server does HTTPS: [Caddy](https://caddyserver.com) answers on port 443 and
 passes each request on to MISTER PLIS, which no longer listens on the network itself. Pick a name people will open,
 e.g. `mister-plis.lab.example`, that points at this server (ask IT), and where its **certificate** comes from:
@@ -193,10 +194,11 @@ reach it either. Ways that work:
   (e.g. `server_names = "labserver, labserver.tail1234.ts.net"`); `tailscale serve --bg 8000` gives it HTTPS with a
   certificate every phone trusts. Ask IT first whether the university allows it.
 - **The server on the faculty's network itself** (a cable to the faculty's socket, an address and a name from IT):
-  then every device on the faculty's Wi-Fi or the university's VPN reaches it. Turn sign-in on first, and HTTPS.
+  then every device on the faculty's Wi-Fi or the university's VPN reaches it. Turn HTTPS on first.
 - **Wider Wi-Fi:** another access point of the lab's router (or a mesh) in the rooms where it's needed.
 
-Turn sign-in on (Settings → People) before the server is reachable from anywhere but the lab's own room.
+Everyone signs in (from 0.35.0 a server can't be used without accounts); still, add HTTPS before the server is
+reachable from anywhere but the lab's own room.
 
 ## Jobs as another user
 
@@ -235,9 +237,9 @@ rights, so the only wall between two labs is the operating system's (docs/SECURI
   shared between two labs, and none is mounted into another lab's container.
 - **Its own name and port:** with HTTPS, one Caddy for the machine with one block per lab name
   (`smith.mister-plis.uni.example { reverse_proxy lab-smith-mister-plis-1:8000 }`, with Caddy on each lab's Docker
-  network); without, a port per lab (`"8001:8000"`, `"8002:8000"`).
+  network); without, a port per lab (`"8010:8000"`, `"8020:8000"`; leave out `"8001:8001"`: the pages then take the
+  stored files from the lab's own port, sandboxed).
 - **Its own GitHub tokens**, fine-grained and limited to that lab's repositories (read-only, except the inventory's).
 - **Its own backup share** on the NAS, which only that lab's server (and its people) can read: a backup holds
   everything, readable.
-- A **local model** (Ollama) may be shared, but stays on the internal network: it has no login.
 

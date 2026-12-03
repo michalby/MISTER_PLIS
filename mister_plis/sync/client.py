@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Callable
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from ..accounts import _write_private
 from ..errors import ToolError
@@ -1042,6 +1042,31 @@ class SyncClient:
         try:
             return self._call(c, "GET", "/jobs", params={"scope": scope, "limit": limit}).get("jobs", [])
         finally:
+            _close(c)
+
+    def module_file(self, mid: str, rel: str, dest: Path) -> None:
+        """Download a file of a module's data from the server (SyncSpec.file) to ``dest``: whole, or not at all."""
+        try:
+            c, _ = self._open()
+        except Offline:
+            raise ToolError("The file is on the lab's server, which can't be reached now.") from None
+        tmp = dest.with_name(dest.name + ".part")
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with c.stream("GET", f"{PREFIX}/modules/{quote(mid)}/files/{quote(rel)}") as r:
+                if r.status_code >= 400:
+                    r.read()
+                    self._answer(r)
+                with tmp.open("wb") as f:
+                    for chunk in r.iter_bytes():
+                        f.write(chunk)
+            tmp.replace(dest)
+        except ToolError:
+            raise
+        except Exception as e:  # the connection dropped half-way
+            raise ToolError("The file is on the lab's server, which can't be reached now.") from e
+        finally:
+            tmp.unlink(missing_ok=True)
             _close(c)
 
     def bring(self, job_id: str) -> bool:

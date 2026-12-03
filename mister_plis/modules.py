@@ -126,6 +126,9 @@ class SyncSpec:
     # taking one out before it is sent (service, id) → bool
     queue_items: Callable[[Any], list] | None = None
     cancel_op: Callable[[Any, str], bool] | None = None
+    # on the server: a file of the module's data that a client fetches only when it needs it (too large for the
+    # snapshot): (service, relative path) → its path, or None when there is no such file
+    file: Callable[[Any, str], Path | None] | None = None
 
 
 @dataclass

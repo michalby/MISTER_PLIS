@@ -68,7 +68,8 @@ release at once. Servers need `ssh-keygen` to check signatures: it comes with ma
 ## 3. `stable` and `beta` on GitHub (the owner, in GitHub's settings)
 
 Until labs update from releases, servers that update with git take whatever is on the branch they follow (`stable` or
-`beta`), every night if asked. So whoever can push to a branch can change every server that follows it. In the repository's settings on
+`beta`, the lab's release channel, or another branch chosen on the server), every night if asked, and the MISTER PLIS
+app on a lab's computers installs the commit its server runs. So whoever can push to a branch can change every server that follows it. In the repository's settings on
 github.com:
 
 1. **Settings → Rules → Rulesets → New branch ruleset** for `stable` and `beta` (and any other branch a lab's server follows):

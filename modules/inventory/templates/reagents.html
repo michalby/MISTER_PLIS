@@ -44,7 +44,7 @@
       <a href="{{ base }}/info" class="tab {% if reagents_view == 'info' %}active{% endif %}"{% if reagents_view == 'info' %} aria-current="page"{% endif %}>{{ icon("info", 15) }}<span>{{ _("Info from the lab") }}</span><span class="tab-n" id="rg-n-info" hidden></span></a>
     </nav>
     <button type="button" class="btn btn-small rg-info-btn" id="rg-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="rg-info-pop"
-            title="{{ _('Tell us what changed: something moved, running low, or paste a transcript of a walk round the lab') }}">
+            title="{{ _('Report a change in the inventory') }}">
       {{ icon("info", 15) }}<span id="rg-info-btn-text">{{ _("Add info") }}</span>
     </button>
   </header>
@@ -99,16 +99,16 @@
       <button type="button" class="icon-btn icon-btn-sm" id="rg-info-close" aria-label="{{ _('Close') }}">{{ icon("x", 16) }}</button>
     </div>
     {% if cons %}
-    <p class="rg-info-hint" id="rg-info-hint">{{ _("Instead of editing: “last box of 200 µl tips”, “the cheap PVDF membranes tear — buy Millipore next time”, or paste a transcript of a walk round the lab. Reagents and consumables in one message are fine — it is one list.") }}</p>
+    <p class="rg-info-hint" id="rg-info-hint">{{ _("Describe what has changed instead of editing the records. Longer texts are welcome. Reagents and consumables can share one message.") }}</p>
     {% else %}
-    <p class="rg-info-hint" id="rg-info-hint">{{ _("Instead of editing: “the Sigma acetone moved to cabinet 3”, “only two bottles left — order more”, or paste a transcript of a walk round the lab. The records are corrected from it later.") }}</p>
+    <p class="rg-info-hint" id="rg-info-hint">{{ _("Describe what has changed instead of editing the records. Longer texts are welcome. The records are updated from it later.") }}</p>
     {% endif %}
-    <textarea id="rg-info-text" rows="7" maxlength="60000" required placeholder="{{ _('What changed? Long texts and transcripts are fine.') }}"></textarea>
+    <textarea id="rg-info-text" rows="7" maxlength="60000" required placeholder="{{ _('What has changed?') }}"></textarea>
     <div class="rg-chosen" id="rg-info-chosen" hidden></div>
     <div class="fb-foot">
       <span class="fb-who" id="rg-info-who"></span>
       <span class="rg-foot-actions">
-        <button type="button" class="btn btn-small" id="rg-info-attach" title="{{ _('Photos of labels, an SDS, a supplier’s list… (you can also paste or drop them here)') }}">{{ icon("upload", 14) }}{{ _("Attach") }}</button>
+        <button type="button" class="btn btn-small" id="rg-info-attach" title="{{ _('Photos, documents or spreadsheets (you can also paste or drop them here)') }}">{{ icon("upload", 14) }}{{ _("Attach") }}</button>
         <input type="file" id="rg-info-file" multiple hidden>
         <button type="submit" class="btn btn-primary btn-small" id="rg-info-send">{{ _("Send") }}</button>
       </span>

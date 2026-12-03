@@ -4,6 +4,17 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.40.0 — 2026-12-03
+
+- **Sign-in stops guessing.** After five wrong passwords for one name (from any computer), that name is locked for a
+  minute, then twice as long after each further wrong one, up to an hour; the message says how long to wait. An admin's
+  password reset ends the lock at once. The same counts for pairing the MISTER PLIS app and for the current password
+  asked when changing one. One address is still refused after 20 wrong passwords in a quarter of an hour.
+- **The MISTER PLIS app opens the files of notes from the lab** (photos and documents under *Info from the lab*): each
+  comes from the lab's server the first time it is opened, and stays on the computer.
+- **Plainer texts on the Reagents and Consumables pages:** *Add info* and *Info from the lab* say what they are for,
+  without examples.
+
 ## 0.39.0 — 2026-12-02
 
 - **Notes from the lab carry files, and an agent can talk back.** *Add info* has **Attach** (or paste or drop):

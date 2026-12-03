@@ -18,8 +18,9 @@ Paths are relative to the **data folder** (`data_dir`; default `<repo>/data`; on
 - JSON files are written to `<name>.tmp` (or `.<name>.tmp`) and then renamed into place, so a reader sees the
   old file or the new one, never half a file. Readers treat a missing or unreadable file as empty or default.
 - Times are Unix seconds (`time.time()`, a float or an int) unless a field is named `*_date` (then `yyyy-mm-dd`).
-- A person is a free-text name from the browser's `name` cookie, cut to 60 characters. Names merged on System &
-  updates → People are rewritten in place (see `people.json`).
+- A person is a free-text name from the browser's `name` cookie, cut to 60 characters (once the lab has accounts,
+  from 0.14.0, the signed-in account's name: §18). Names merged on Settings → People are rewritten in place (see
+  `people.json`).
 - **Job id:** `YYYYmmdd-HHMMSS-xxxxxx` (local time, then 6 hex digits), matched by
   `^\d{8}-\d{6}-[0-9a-f]{6}$`.
 
@@ -131,7 +132,7 @@ Written by `mister_plis/backup.py` (`copy_job`) for jobs that are finished, reco
 From reorg P4 on, the same folder lives in `<storage>/modules/timemachine/` (moved once, the old one kept as
 `timemachine.migrated-<date>`), and is copied into the backup folder, in `<backup>/Time Machine/` (modules/timemachine/MODULE.md).
 
-Written by `mister_plis/timemachine.py` and `tmgit.py`.
+Written by `modules/timemachine/service.py` and `history.py` (in v0, `mister_plis/timemachine.py` and `tmgit.py`).
 
 ```
 timemachine/
@@ -172,7 +173,7 @@ Each change is one commit:
 - author: the person's name, email `time-machine@mister-plis.local`;
 - subject: a sentence ("Keep Chlorophyll concentration (…) from Jobs & results into “PSI paper”");
 - body: trailers, one per line, `Job: <id>` (one or more), `Project: <p-id>` (zero or more) and
-  `Action: <start|add|manual|task|version|projects|project|note|title|people|remove|restore>`.
+  `Action: <start|add|manual|task|version|projects|project|note|title|people|keep|remove|restore>`.
 
 **See history** filters on these trailers.
 
@@ -181,12 +182,13 @@ Each change is one commit:
 From reorg P5 on, the same folder is `<data>/modules/inventory/` (moved once, the old one kept as
 `reagents.migrated-<date>`).
 
-Written by `mister_plis/reagents.py` (and, 0.33–0.36, `tidy.py`: the tidy-up by a local model, removed in 0.37.0; what it
+Written by `modules/inventory/service.py` (in v0, `mister_plis/reagents.py`; and, 0.33–0.36, `tidy.py`: the tidy-up by a local model, removed in 0.37.0; what it
 wrote is listed below so old folders can be read, and is no longer written).
 
 ```
 reagents/
-    settings.json           {"push": bool, "auto_minutes": 0|15|60|240, "synced_at": float, "pushed_at": float}
+    settings.json           {"push": bool, "auto_minutes": 0|15|60|240, "synced_at": float, "pushed_at": float}; as a
+                            module also "repo", "branch", "calculator" (the lab's choices; config.toml wins)
     repo/                   a git clone of reagents_repo (github.com/smith-lab/inventory), branch reagents_branch
         wykaz_odczynnikow_kompletny.xlsx   master workbook; sheet "reagents" (key label_no), sheet "columns"
                                            (column | type | values | label_pl | label_en | group | description_pl),
@@ -249,7 +251,8 @@ reagents/
 
   Two changes of one note (here and on GitHub) are merged: the conversations and files joined, the answers kept, and
   the status following who spoke last (a person's reply after the agent's last message: `new`; else `done`, then
-  `question`). Files are not sent to the app on a computer; it shows their names.
+  `question`). Files are not in the copy the app on a computer gets; from 0.40.0 it fetches one from the server the
+  first time it is opened and keeps it in `<data>/modules/inventory/info-files/<note id>/<name>`.
 
   From commit `64e1771` on, `created` keeps microseconds (a float); before that it was whole seconds.
 - **Commits:** every change is one commit by the person (email `reagents@mister-plis.local`), with trailers
@@ -261,11 +264,12 @@ reagents/
 From reorg P6 on, the same folder is `<data>/modules/notebook/` (moved once, the old one kept as
 `notes.migrated-<date>`).
 
-Written by `mister_plis/notes.py`.
+Written by `modules/notebook/service.py` (in v0, `mister_plis/notes.py`).
 
 ```
 notes/
-    settings.json   {"folders": [vault folders shown], "synced_at": float, "auto_minutes": 0|15|60|240}
+    settings.json   {"folders": [vault folders shown], "synced_at": float, "auto_minutes": 0|15|60|240}; as a module
+                    also "repo", "branch" and "synced_commit" (the vault's commit at the last sync)
     vault/          a partial, sparse git clone of notes_repo (notebook), read-only
 ```
 
@@ -281,10 +285,12 @@ notes/
 | `tool-packages/<source>/` | `toolsources.py` | from November 2026 (R6): the packages a tool source's `requirements.txt` adds, installed with `pip install --prefix` (its `site-packages` is appended to `sys.path` when the tools load) and `.mister-plis.json` = `{"requirements_sha256", "python": "3.12", "platform", "machine", "installed_at"}`. Rebuilt whenever that doesn't match (an instance moved, another Python); never in a transfer. Packages a source found in the app's own environment before this are used from there |
 | `label_logo.png` | `labels.py` | the lab's logo for its labels (PNG, at most 256 kB); no file = no logo |
 | `git_branch.json` | `updater.py` | `{"branch": str, "switched": float}`: the branch chosen under Run another branch (wins over `git_branch` in config) |
-| `auto_update.json` | `updater.py` | `{"mode": off\|night, "last_day": "YYYY-mm-dd", "last": {at, ok, result}}` |
-| `assays.json` | the lab's tool `_assays.py` (now in `tools-png`) | the lab's saved assay methods: name → method dict (see the module's docstring) |
-| `compounds.json` | the lab's tool `molarity.py` (now in `tools-png`) | the lab's saved compounds: name → molar mass (g/mol) |
-| `tool-data/<tool>/…` | `toolkit.tool_data_dir` | from P1 on: what tools save; `tool-data/molarity/compounds.json` and `tool-data/assay-reagents/assays.json` replace the two files above (copied once on first use; the old files stay) |
+| `auto_update.json` | `updater.py` | `{"mode": off\|night, "last_day": "YYYY-mm-dd", "last": {at, ok, result}}`; from 0.37.0 `last` also has `tools` (the tool sources the nightly update brought in) and `tools_problems`; `channel` and `feed`: §15 |
+| `last_update.json` | `updater.py` | from 0.37.0: `{"from": <commit>, "to": <commit>, "at"}`, the last update from GitHub (*Go back to the version before the last update* returns to `from`) |
+| `last_good_commit.json` | `updater.py` | from 0.37.0: `{"commit", "at"}`, the last code that started and served; a start that crashes goes back to it |
+| `assays.json` | the lab's tool `_assays.py` (now in the basic tools) | the lab's saved assay methods: name → method dict (see the module's docstring) |
+| `compounds.json` | the lab's tool `molarity.py` (now in the basic tools) | the lab's saved compounds: name → molar mass (g/mol) |
+| `tool-data/<tool>/…` | `toolkit.tool_data_dir` | from P1 on: what tools save (in the storage folder from P2, §9); `tool-data/molarity/compounds.json` and `tool-data/assay-reagents/assays.json` replace the two files above (copied once on first use; the old files stay) |
 
 ## 8. Outside the data folder (v0)
 
@@ -509,7 +515,8 @@ it is applied into the stores above and below. `python -m mister_plis export` wr
 | `[jobs]` | `keep_days`, `keep_uploads_days` (1–3650), `max_upload_mb` (from 0.12.0), `storage_folder` (a full path; only while there are no jobs) | `lab_settings.json`, `storage.json` |
 | `[backup]` | `folder` (a full path, `""` = none), `after_days` (0, 1, 3, 7) | `lab_settings.json` |
 | `[label_printer]` | `address`, `tape_mm` (9, 12, 18, 24), `hires`, `half_cut`, `auto_cut`, `chain`, `logo` (a picture next to the lab file, an `https://` address, or the picture itself as `data:image/png;base64,…` — what a downloaded lab file holds; `""` = none) | `label_printer.json`, `label_logo.png` |
-| `[updates]` | `auto` (`"off"`, `"night"`) | `auto_update.json` |
+| `[updates]` | `auto` (`"off"`, `"night"`), `channel` (`"beta"`, `"stable"`), `feed` (an `https://` address or `""`) | `auto_update.json` |
+| `[tools]` | `bundled_off` (a list of source names), `catalogue` (an `https://` address or `""`), `on_server` (from 0.25.0: a list of tool ids clients send to the server) | `tool_sources.json` (§16) |
 | `[server]` | `names` (0.12.0 to 0.18.0). **Ignored from 0.19.0**, with a note: a name only a proxy gives the server is `server_names` in its config.toml | — |
 | `[services]` | `model`, `facility` (November 2026 to 0.18.0). **Ignored from 0.19.0**, with a note: the inventory has its own `ollama_url` | — |
 | `[tool.<tool id>]` | the tool's own settings (`Tool(settings=…)`) | `tool-settings/<tool id>.json` |
@@ -569,7 +576,8 @@ protocol; username `x-access-token`).
 ## 15. Versions, the release feed and snapshots (from November 2026; docs/PREP_PLAN.md R5)
 
 **The formats register.** `mister_plis/formats.py`: `WRITES` — the version of each format this MISTER PLIS writes
-(job, job index, backup, backup catalogue, lab file, `lab.json`, transfer, tool settings, release feed) — and `READS`,
+(job, job index, backup, backup catalogue, backup folder marker, lab file, `lab.json`, transfer, tool settings, release
+feed, accounts, devices, the sync journal, a client's `client.json`, the sync's job manifest) — and `READS`,
 the oldest and newest it reads. `tests/test_updates.py` fails when a
 writer's constant and the register differ. `/api/version` returns `"formats": WRITES`.
 
@@ -609,7 +617,8 @@ files, renames each file it replaces `<name>.before-restore-<date>`, and the ser
 **`<data>/tool_sources.json`** gains two optional keys beside `"sources"` (older files lack them; older readers ignore
 them): `"bundled_off": ["basic", …]` — the sources that come with MISTER PLIS (`<code>/bundled-tools/<name>/`, each with
 its manifest) that this lab switched off — and `"catalogue": "https://…"`, the tool catalogue it browses. The lab file
-names both: `[tools] bundled_off = [...]`, `catalogue = "https://…"`.
+names both: `[tools] bundled_off = [...]`, `catalogue = "https://…"`. From 0.25.0 also `"on_server": ["<tool id>", …]`:
+the tools clients send to this server to run (Settings → Tools → From clients; `[tools] on_server`).
 
 **`bundled-tools.toml`** (in this repository): `[[source]]` tables with `name`, `url` (`https://`), `tag`, and optionally
 `commit` (40 hex digits) — what a release clones into `bundled-tools/` when it is built (`scripts/release.sh`), and what a
@@ -673,7 +682,7 @@ rename, and names attached to it (typed before there were accounts); what was un
 name. `name`: as on the person's results (at most 60 characters; one account per name, capitals not counting). `role`:
 `admin` (may change Settings) or `member`. `password`: never the password itself, only its scrypt hash with its own
 salt. `must_change`: the password was given by an admin (a new account, a reset); its person chooses their own at the
-next sign-in. An entry without `name` or with another `role` is ignored.
+next sign-in. `reset_at` (from 0.40.0, optional): when an admin last reset the password; wrong passwords tried before then no longer lock the name. An entry without `name` or with another `role` is ignored.
 
 **`<instance>/secrets/sessions.json`** — the browsers signed in: `{"format": 1, "sessions": [{"key": "<sha256 of the
 cookie's key>", "name": "Anna Kowalska", "started": …, "seen": …, "remember": true}]}`. In the secrets folder (§14): never copied.
@@ -742,8 +751,15 @@ each side's own business (the server's NAS backup).
  "tool_order": ["<source>", …], "tool_bundled": ["<source>"],
  "labels": [{"id", "at", "body": {"labels": […], "options": {…}}, "count", "title", "error", "held", "confirmed"}],
  "feedback": [{"id", "kind", "text", "user", "page", "where", "created", "status", "device", "error"}],
- "last_sync": …, "last_ok": …, "last_error": "", "offline_why": ""}
+ "last_sync": …, "last_ok": …, "last_error": "", "offline_why": "",
+ "lab": {"lab_name", "language", "modules_on": ["<module>", …]}, "last_instance": "<the server's instance id>",
+ "held": {"from": "<another server's instance id>", "at", "labels": int, "changes": int}, "update_needed": ""|"app"|"server"}
 ```
+
+Optional, older files lack them: `lab` (from 0.37.0) is what the server says of its lab at each sync (the client shows
+its name, uses its language and only its modules); `held` (from 0.37.0) is set when the client is paired with another lab's server
+while labels or module changes made for the first still wait (they wait for the person; `{}` = none); `update_needed`
+says which side must be updated when the two sync in different ways.
 
 Its token is in `<instance>/secrets/sync-token.json` (`{"token", "address"}`, readable by the computer's user only).
 The server's tool sources are unpacked in `<data>/sync/tools/<source>/` (their packages in `<data>/sync/tool-packages/`).

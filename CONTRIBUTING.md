@@ -16,8 +16,10 @@ Thank you for helping. The short version:
 | `stable` | labs (the default branch) | a maintainer moves it forward to `beta`, after testing |
 | `beta` | labs that test new versions | maintainers push to it, after the tests pass; pull requests from forks |
 
-A server follows the branch it was cloned with. Settings → Server & updates → *Run another branch* switches it, e.g.
-to `beta` for a test computer.
+A server updated with git follows the lab's release channel (`[updates] channel` in its lab file, or Settings →
+Server & updates): the branch of the same name. *Run another branch* on the same tab switches one server to any
+branch, e.g. a test branch on a test computer. The MISTER PLIS app on a lab's computers runs the commit its server
+runs.
 
 ## Rules that keep labs safe
 

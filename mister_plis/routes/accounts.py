@@ -62,7 +62,8 @@ async def api_login(request: Request, body: dict = Body(default={})):
     outcome, acct = await accounts_mod.checked_sign_in(svc.sign_in_throttle, svc.lab_accounts, ip, name, password)
     if outcome == "refused":
         svc.lab_accounts.audit(name, "sign-in refused: too many tries", ip)
-        return JSONResponse({"error": tr("Too many tries. Wait a quarter of an hour, or ask an admin to reset your password.")},
+        return JSONResponse({"error": tr("Too many wrong passwords. Try again in {minutes} min, or ask an admin to reset the password.",
+                                    minutes=max(1, int(-(-acct // 60))))},
                             status_code=429)
     if acct is None:
         svc.lab_accounts.audit(name, "sign-in failed", ip)
@@ -97,6 +98,9 @@ def api_account(request: Request):
     return {"mode": access.mode(), "name": person.name, "role": person.role, "signed_in": person.signed_in}
 
 
+WRONG_OLD = "That isn't your current password."
+
+
 @router.post("/api/account/password", dependencies=WORK)
 async def api_account_password(request: Request, body: dict = Body(default={})):
     """One's own new password (with the current one; not after an admin's reset, which the sign-in just used)."""
@@ -105,11 +109,22 @@ async def api_account_password(request: Request, body: dict = Body(default={})):
         return JSONResponse({"error": tr("Sign in first.")}, status_code=401)
     acct = svc.lab_accounts.get(person.name) or {}
     old = None if acct.get("must_change") else str(body.get("old") or "")
+    # the current password is checked like a sign-in's: a session left open mustn't let anyone guess it
+    keys = accounts_mod.sign_in_keys(access.where(request), person.name)
+    if old is not None and svc.sign_in_throttle.begin(*keys) is None:
+        return JSONResponse({"error": tr("Too many wrong passwords. Try again in {minutes} min, or ask an admin to reset the password.",
+                                         minutes=max(1, int(-(-svc.sign_in_throttle.wait_left(*keys) // 60))))}, status_code=429)
+    ok = False
     try:
         await asyncio.to_thread(svc.lab_accounts.set_password, person.name, str(body.get("new") or ""), old,
                                 request.cookies.get(accounts_mod.COOKIE, ""))
+        ok = True
     except ToolError as e:
+        ok = str(e) != WRONG_OLD  # a new password that isn't good enough is no guess
         return JSONResponse({"error": tr(str(e))}, status_code=422)
+    finally:
+        if old is not None:
+            svc.sign_in_throttle.end(*keys, ok)
     return {"ok": True}
 
 

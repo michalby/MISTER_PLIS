@@ -4,7 +4,7 @@ The lab's reagent and consumables inventories:
 
 - two workbooks in one GitHub repository (the lab's inventory repository), edited from the pages;
 - each change committed by the person who made it, and merged with GitHub's changes cell by cell;
-- orders (To order → Ordered → Arrived), notes from the lab, portion labels on the P-touch printer;
+- orders (To order → Ordered → Arrived), portion labels on the P-touch printer;
 - notes from the lab (`info/*.json` in the repository, synced like everything else), with files (`info/files/<id>/`) and a conversation with an agent working on the repository: its messages and questions (yes/no, a choice, a short answer), people's replies and answers. The tidy-up by a local model
   (0.33–0.36) was removed in 0.37.0: it wasn't reliable enough. Its old folder `tidy/` is left on disk, unused.
 
@@ -28,14 +28,17 @@ The lab's reagent and consumables inventories:
 - **On the base's pages:**
   - two sidebar links;
   - its own Settings tab, Reagents & consumables (`SettingsTab`): the GitHub sync, its history (`panels/sync.html`)
-    and the columns of both inventories (`panels/columns.html`), driven by `static/reagents_admin.js`;
-  - Settings: which columns are shown, for each inventory (`panels/settings.html`).
+    and the columns of both inventories (`panels/columns.html`), driven by `static/reagents_admin.js`.
 - **To the solution calculator:** a reagent's page has **Make a solution**, which opens the tool `calculator`
-  (default `molarity`, Solution & dilution in tools-png) with the reagent's name, `molar_mass_g_mol` and
+  (chosen when the lab is set up, e.g. `molarity`, Solution & dilution in the basic tools; none by default; a server
+  from before this setting keeps `molarity`) with the reagent's name, `molar_mass_g_mol` and
   `purity_percent` filled in (`calculator.py`; the base fills a tool's inputs from its address). Shown only while that
   tool is loaded and has the inputs `compound` (with `custom`), `new_name` and `mw`; `purity` (100 if unknown) and
   `density` (cleared) only if it has them.
 - **Background:** the sync loop (every 15 min / 1 h / 4 h, as chosen).
+- **On a client** (`role = "client"`, `sync.py`): a copy of the server's repository (no git), edited offline. Each
+  change waits in `client-outbox.json` and the server applies it as the person; a cell someone changed meanwhile comes
+  back as a conflict for the person (`client-conflicts.json`). New rows get their number from the server. A note's files aren't in the copy: each is fetched from the server when first opened (`sync.file`) and kept in `info-files/<id>/`, beside the copy.
 - **Labels:** the portion labels use the base's label printer (`mister_plis/labels.py`). Its layout options (a
   category letter in a square, a large number on the right, GHS pictograms) are generic, so the renderer stayed in
   the base; this module only fills them in.
@@ -51,6 +54,8 @@ The lab's reagent and consumables inventories:
   banner on the inventory pages (`status()["last_error"]`, `["waiting_since"]`).
 - **Edits:** the edit form sends only the cells changed, each with what it was when the form opened (`base`); only a
   cell someone else changed meanwhile is refused. On a client, a row added there and edited before the server
-  numbered it is named `new:<first local number>` (sync.py; docs/FORMATS.md).
-- **Code:** `service.py` (Inventory, Consumables, the cell-by-cell merge), `web.py`, `templates/`,
+  numbered it is named `new:<first local number>` (sync.py; docs/FORMATS.md). A column whose name ends in `_log` (an
+  agent's log, say) is shown and edited as several lines, like the notes.
+- **Code:** `service.py` (Inventory, Consumables, the cell-by-cell merge, the notes), `sync.py` (the client's copy),
+  `calculator.py` (Make a solution), `web.py`, `templates/`,
   `static/` (pages, admin, CSS, the GHS pictograms for the screen), `locale/pl.py`, `tests/`.

@@ -64,6 +64,8 @@ def setup(ctx):
         inv = Inventory(ctx.services.data_path, "", "main", root=root)
         inv.copy_mode = True
         inv.locked = ["repo", "branch"]
+        # a note's files aren't in the copy: fetched from the lab's server when someone opens one
+        inv.fetch_file = lambda rel, dest: ctx.services.sync_client.module_file("inventory", rel, dest)
         consumables = Consumables(inv)
         calculator = Calculator(ctx.services.registry, _setting(ctx, "calculator", inv.stored()))
         return SimpleNamespace(inventory=inv, consumables=consumables, calculator=calculator)
@@ -188,7 +190,7 @@ module = Module(
     register=register,
     nav=[NavItem(label="Reagents", href="/reagents", icon="flask", order=30, title="Reagent inventory: where everything is, and what to order"),
          NavItem(label="Consumables", href="/consumables", icon="box", order=31,
-                 title="Lab consumables: tips, membranes, papers, vials… what there is, and what to order")],
+                 title="Lab consumables: what there is, and what to order")],
     threads=[_sync_loop],
     templates=HERE / "templates",
     static=HERE / "static",

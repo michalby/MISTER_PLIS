@@ -16,6 +16,7 @@ together, and raise `SHELL_API` (in the client's `src-tauri/src/server.rs`) when
     MISTER_PLIS_ROLE=client
     MISTER_PLIS_LAUNCH_SECRET   a new random secret each start
     MISTER_PLIS_COMMIT          the commit it runs (there is no git on a client: mister_plis/updater.head_info)
+    MISTER_PLIS_COMMIT_DATE     that commit's date, from GitHub (shown in the version footer)
     MISTER_PLIS_SHELL_API=1
     MISTER_PLIS_SHELL_PID       the app's own process id: MISTER PLIS stops when the app is gone (from 0.27.0)
 ```
@@ -54,7 +55,7 @@ refused with 401 forgets its token (keeping the server's address) and is back at
 The server announces `_mister-plis._tcp` on its local network (mDNS), with `id` (its instance id) and `v` (its
 version) in the TXT record (mister_plis/discovery.py; `announce` in config.toml). On a client, `GET /api/client/discover`
 → `{"servers": [{"address", "lab_name", "id", "version", "host"}]}`: only servers that answer `/api/sync/v1/hello` with the
-instance id they announced. The *Lab server* page shows them; pairing still needs the person's account A server on the same computer (`http://127.0.0.1:8000`,
+instance id they announced. The *Lab server* page shows them; pairing still needs the person's account. A server on the same computer (`http://127.0.0.1:8000`,
 not announced when it listens on 127.0.0.1 only) is asked directly (`discovery.LOCAL_PORTS`).
 
 ## Which version runs
@@ -62,7 +63,10 @@ not announced when it listens on 127.0.0.1 only) is asked directly (`discovery.L
 While the client is paired, the app installs and runs **the commit the lab's server runs** (`server_commit`, remembered
 in `shell.json`), so a client is never older or newer than its server: update the server, and each client follows at its
 next sync (the app asks before restarting MISTER PLIS). Before pairing, or when that commit can't be downloaded from
-GitHub (a server running unpushed code), it follows its channel's branch (stable or beta) as before.
+GitHub (a server running unpushed code), it follows the channel chosen in the app (Stable or Beta: the branch of the
+same name). While it follows its server, the app's Stable / Beta choice is greyed out. A version whose `shell_api`
+doesn't include the app's `SHELL_API` is treated like one that doesn't start: the app goes back to the one before and
+asks for a newer installer.
 
 ## What a client has, and what it hasn't
 

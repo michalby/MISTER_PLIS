@@ -264,7 +264,8 @@ def register(app, svc: SimpleNamespace) -> None:
 
             outcome, acct = await checked_sign_in(svc.throttle, svc.accounts, ip, name, password)
             if outcome == "refused":
-                return JSONResponse({"error": tr("Too many tries. Wait a quarter of an hour, or ask an admin to reset your password.")},
+                return JSONResponse({"error": tr("Too many wrong passwords. Try again in {minutes} min, or ask an admin to reset the password.",
+                                    minutes=max(1, int(-(-acct // 60))))},
                                     status_code=429)
             if acct is None:
                 svc.accounts.audit(name, "pairing a computer failed", ip)
@@ -541,6 +542,15 @@ def register(app, svc: SimpleNamespace) -> None:
         rev, data = snap
         # a header is Latin-1 only, and a revision may name the lab's folders ("Protokoły/Metody"): percent-encoded
         return Response(data, media_type="application/gzip", headers={"X-Revision": quote(rev, safe=":,/@;=+")})
+
+    @app.get(f"{PREFIX}/modules/{{mid}}/files/{{rel:path}}", dependencies=SYNC)
+    def module_file(mid: str, rel: str):
+        """A file of a module's data that a client fetches when it needs it (SyncSpec.file), e.g. a note's photo."""
+        spec, service = spec_of(mid)
+        path = spec.file(service, rel) if spec.file is not None else None
+        if path is None or not Path(path).is_file():
+            raise HTTPException(404, tr("That file isn't on the lab's server any more."))
+        return FileResponse(path, headers={"X-Content-Type-Options": "nosniff"})
 
     @app.post(f"{PREFIX}/modules/{{mid}}/ops", dependencies=SYNC)
     def module_ops(request: Request, mid: str, body: dict = Body(default={})):

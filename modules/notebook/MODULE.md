@@ -23,6 +23,8 @@ and as a side panel beside every page, with search (accents optional), `[[links]
   - its own Settings tab, Lab notebook (`SettingsTab`): check, sync, sync by itself, and the shown folders (`panels/sync.html`,
     `static/notes_admin.js`).
 - **Background:** the "sync by itself" loop (every 15 min / 1 h / 4 h, as chosen). A sync never restarts the server.
+- **On a client** (`role = "client"`, `sync.py`): read-only there too. The server sends the folders it shows (without
+  git) at its commit; the client keeps and indexes them as the server does.
 - **Code:** `service.py` (Notebook, the sparse sync and the index), `obsidian.py` (Obsidian Markdown → HTML), `pdf.py`
   (a note as a PDF, `/api/notes/note.pdf?id=…`, built on the base's report header and footer),
-  `web.py`, `templates/`, `static/` (`notes.js`, `notes_admin.js`, `notebook.css`), `locale/pl.py`, `tests/`.
+  `sync.py`, `web.py`, `templates/`, `static/` (`notes.js`, `notes_admin.js`, `notebook.css`), `locale/pl.py`, `tests/`.
