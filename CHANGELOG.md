@@ -4,6 +4,18 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.42.0 — 2026-12-03
+
+- **Notifications.** A bell in the sidebar lists what happened, and each person chooses on Settings → You which kinds
+  they get, and deletes their own (one, or all). On the lab's server: your jobs that finished or failed, everyone's jobs
+  (admins), syncs of the reagents and the notebook that worked or failed, backups that worked or failed, the nightly
+  update, a new computer connected, new feedback and low disk space. In the MISTER PLIS app: jobs back from the lab's
+  server (not the tools that run on the computer itself), syncs that worked or stopped, and changes that need a look.
+- **As the computer's own notifications:** the MISTER PLIS app shows them on macOS, Windows and Linux (with an app
+  from 0.5.0); a browser shows the server's once allowed on Settings → You (browsers allow it only over HTTPS); and the
+  server's own screen shows the ones chosen on Settings → Server & updates (a Mac, Windows or a Linux desktop; nothing
+  on Docker).
+
 ## 0.41.0 — 2026-12-03
 
 - **The app on the lab's notes:** a note with files, and a reply to a note, can now be sent from the MISTER PLIS app

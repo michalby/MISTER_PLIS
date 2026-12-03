@@ -59,4 +59,16 @@
     <div class="seg"><button type="button" id="forget-btn">{{ _("Forget") }}</button></div>
   {% endcall %}
 </section>
+<section class="panel" id="notify-prefs">
+  <div class="panel-head"><h2>{{ icon("bell", 18) }} {{ _("Notifications") }}</h2></div>
+  {% if client_role %}
+  <p class="hint">{{ _("The MISTER PLIS app shows the ones you choose as this computer's own notifications (macOS, Windows or Linux); every one is also on the Notifications page.") }}</p>
+  {% else %}
+  {% call setting("On this computer", "Shown by your browser as the computer's own notifications while a page of MISTER PLIS is open (browsers allow it only over HTTPS, or on the server's own computer). Every one is also on the Notifications page.") %}
+    <div class="notify-browser"><span class="muted" id="notify-browser-state"></span>
+      <div class="seg"><button type="button" id="notify-browser-on">{{ _("Turn on") }}</button><button type="button" id="notify-browser-off">{{ _("Turn off") }}</button></div></div>
+  {% endcall %}
+  {% endif %}
+  <div class="notify-kinds" data-notify-kinds="mine"><p class="muted">{{ _("Loading…") }}</p></div>
+</section>
 {% for p in module_panels("settings:you") %}{% include p %}{% endfor %}

@@ -283,6 +283,9 @@ def register(app, svc: SimpleNamespace) -> None:
         except ToolError as e:
             return JSONResponse({"error": tr(str(e))}, status_code=422)
         svc.accounts.audit(person, f"paired the computer {device['name']}", ip)
+        if getattr(svc, "notifications", None) is not None:
+            svc.notifications.add("device", "A computer was connected", "{who}: {device}",
+                                  values={"who": person, "device": device.get("name", "")}, link="/settings#people")
         return {"token": token, "device": device, "person": {"name": person, "account": account, "role": role},
                 "instance_id": labsetup.read_state().get("instance", {}).get("id", ""), "seq": svc.journal.seq}
 

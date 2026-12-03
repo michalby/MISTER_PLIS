@@ -4,6 +4,7 @@ once, even offline; Settings → Tools shows how the fetch went)."""
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 import threading
@@ -35,6 +36,7 @@ def maintenance_loop() -> None:  # pragma: no cover - a background thread
         except Exception as e:
             print(f"backup failed: {e}", file=sys.stderr)
         if n % 6 == 0:
+            check_disk()
             try:
                 job_days, upload_days = svc.keep_days()
                 svc.jobs.cleanup(job_days * DAY, upload_days * DAY, keep=svc.backups.pending)
@@ -54,10 +56,43 @@ def auto_update_loop() -> None:  # pragma: no cover - a background thread
                 r = updater.auto_update(busy=any(j.record for j in svc.jobs.active()),
                                         before_sync=lambda: svc.channel().snapshot("before the nightly update"),
                                         tools=svc.toolsources.update_followed)
+                note_update(r)
                 if r.get("restart"):
                     updater.schedule_restart()
         except Exception as e:
             print(f"automatic update failed: {e}", file=sys.stderr)
+
+
+LOW_SHARE, LOW_BYTES = 0.05, 10 * 1024**3  # a folder is almost full below 5 % or 10 GB free, whichever is less
+
+
+def check_disk() -> None:
+    """The storage and backup folders: almost full is said (notify.py), once a day for each."""
+    if svc.notifications is None:
+        return
+    folders = {"storage": settings.storage_path}
+    backup = svc.backups.settings().backup_dir
+    if backup:
+        folders["backup"] = backup
+    for which, folder in folders.items():
+        try:
+            use = shutil.disk_usage(folder)
+        except OSError:
+            continue  # not mounted: the backup says so itself
+        if use.free < min(LOW_SHARE * use.total, LOW_BYTES):
+            title = "The storage folder is almost full" if which == "storage" else "The backup folder is almost full"
+            svc.notifications.add("disk", title, "{free} free in {folder}",
+                                  values={"free": f"{use.free / 1024**3:.1f} GB", "folder": str(folder)},
+                                  level="error", link="/settings#jobs", key=f"disk:{which}", every=86400)
+
+
+def note_update(r: dict) -> None:
+    """The nightly update's outcome (notify.py): installed, or failed. "Already up to date" isn't news."""
+    if svc.notifications is None or r.get("waiting") or (r.get("ok") and not r.get("restart")):
+        return
+    svc.notifications.add("update", "The server updated itself" if r.get("ok") else "The nightly update failed",
+                          "{result}", values={"result": r.get("result") or ""}, translated=("result",),
+                          level="info" if r.get("ok") else "error", link="/settings#server")
 
 
 def fetch_tool_sources(reload) -> None:

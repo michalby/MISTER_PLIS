@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Notifications") }} · MISTER PLIS{% endblock %}
+{% block page %}notifications{% endblock %}
+{% block crumbs %}<span class="here">{{ _("Notifications") }}</span>{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>{{ _("Notifications") }}</h1>
+  <p class="lede">{% if client_role %}{{ _("What happened while you were away: jobs back from the lab's server, syncs. The MISTER PLIS app also shows them as this computer's notifications.") }}{% else %}{{ _("What happened: finished jobs, syncs, backups… Deleting one here deletes it only for you.") }}{% endif %}
+    <a class="link" href="/settings#you">{{ _("Choose which ones") }}</a></p>
+</header>
+
+<section class="panel" id="notify-page">
+  <div class="panel-head">
+    <h2>{{ icon("bell", 18) }} {{ _("Notifications") }}</h2>
+    <span class="grow"></span>
+    <button type="button" class="btn btn-small" id="notify-clear" hidden>{{ icon("trash", 14) }} {{ _("Delete all") }}</button>
+  </div>
+  <div class="notify-list" id="notify-list"><div class="notify-empty">{{ _("Loading…") }}</div></div>
+</section>
+{% endblock %}

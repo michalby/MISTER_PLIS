@@ -462,6 +462,7 @@ class JobManager:
         self.migration: dict = {}  # what moving jobs from legacy_root did (Settings → Jobs & backup)
         self.device_name = ""  # on a client (role = "client"): its name, recorded with each job it runs
         self.device_short = ""  # …and its short name, at the end of each job id
+        self.on_finished: Callable[[Job], None] | None = None  # a job of the history finished (the lab's server: notify.py)
 
     # ---- lifecycle ----
     def load_history(self) -> None:
@@ -819,6 +820,11 @@ class JobManager:
             print(f"job {job_id}: the record couldn't be saved: {e}", file=sys.stderr, flush=True)
         finally:
             job.done.set()
+        if job.record and self.on_finished is not None:
+            try:
+                self.on_finished(job)
+            except Exception as e:  # noqa: BLE001 - the job is over all the same
+                print(f"job {job_id}: {e}", file=sys.stderr, flush=True)
 
     def set_title(self, job: Job, title: str) -> None:
         """Give a job a title (or change it); kept with the job."""

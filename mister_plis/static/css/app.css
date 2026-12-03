@@ -1199,3 +1199,20 @@ details.setup-group > summary .muted { font-size: 13px; }
 .where-row { padding: 6px 20px; }
 .sync-conflict { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
 .device-row { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 20px; border-top: 1px solid var(--line); }
+
+/* ---- notifications (/notifications, Settings → You; static/js/notifications.js) ---- */
+.notify-list { display: flex; flex-direction: column; }
+.notify-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--line); }
+.notify-item:first-child { border-top: 0; }
+.notify-item > .icon { flex: none; margin-top: 2px; color: var(--ink-3); }
+.notify-error > .icon { color: var(--bad, #c0392b); }
+.notify-new .notify-title { font-weight: 700; }
+.notify-text { flex: 1; min-width: 0; }
+.notify-title { font-weight: 600; }
+.notify-body { color: var(--ink-2); overflow-wrap: anywhere; margin-top: 2px; }
+.notify-when { font-size: 12px; margin-top: 4px; }
+.notify-empty { padding: 32px; text-align: center; color: var(--ink-3); }
+.notify-browser { grid-column: 2; grid-row: 1 / span 2; justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 280px; text-align: right; font-size: 13px; }
+.notify-browser .seg { grid-column: auto; grid-row: auto; }
+.notify-kind { grid-template-columns: minmax(0, 1fr); }
+#notify-prefs .hint, #notify-desktop-panel .panel-text { padding: 0 20px; }

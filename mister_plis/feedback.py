@@ -13,6 +13,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
+from typing import Callable
 
 from .errors import ToolError
 
@@ -57,6 +58,7 @@ class FeedbackStore:
     def __init__(self, data_path: Path):
         self.path = data_path / "feedback.json"
         self.lock = threading.Lock()
+        self.on_add: Callable[[dict], None] | None = None  # new feedback (the lab's server: notify.py)
 
     def _read(self) -> list[dict]:
         try:
@@ -104,6 +106,11 @@ class FeedbackStore:
                 return same
             items.append(item)
             self._write(items[-MAX_ITEMS:])
+        if self.on_add is not None:
+            try:
+                self.on_add(item)
+            except Exception as e:  # noqa: BLE001 - the feedback is kept all the same
+                print(f"after new feedback: {e}", flush=True)
         return item
 
     def update(self, item_id: str, status: str) -> dict:

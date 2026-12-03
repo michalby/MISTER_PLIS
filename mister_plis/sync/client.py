@@ -123,6 +123,7 @@ class SyncClient:
         self.modules = None  # the app's modules (Module.sync: their data on this client)
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
+        self.notifications = None  # what happened, for the person (mister_plis/notify.py; set by the app)
         self._apply_device()
 
     # ---- what the client remembers ----
@@ -409,6 +410,8 @@ class SyncClient:
             return {"ok": False, "busy": True}
         self.busy = True
         now = time.time()
+        before = self.state()
+        conflicts = len(self.conflicts())
         try:
             c, hello = self._open()  # notes what the server runs, at once: the app follows it even when a later step fails
             try:
@@ -422,6 +425,7 @@ class SyncClient:
                 _close(c)
             removed = self.retention()
             self.update(last_sync=now, last_ok=now, last_error="", offline_why="")
+            self._notify_sync(before, True, "", sent, got, conflicts)
             return {"ok": True, "sent": sent, "received": got, "removed": removed}
         except Offline as e:
             # not an error: away from the lab's network the work stays here and goes at the next sync. last_error
@@ -433,13 +437,42 @@ class SyncClient:
             # with the server's address kept for it; the jobs here stay
             self.token_file.unlink(missing_ok=True)
             self.update(last_sync=now, last_error=str(e), offline_why="")
+            self._notify_sync(before, False, str(e))
             return {"ok": False, "error": str(e), "signed_out": True}
         except ToolError as e:
             self.update(last_sync=now, last_error=str(e), offline_why="")
+            self._notify_sync(before, False, str(e))
             return {"ok": False, "error": str(e)}
         finally:
             self.busy = False
             self.lock.release()
+
+    def _notify_sync(self, before: dict, ok: bool, error: str, sent: int = 0, got: int = 0, conflicts: int = 0) -> None:
+        """Tell the person (mister_plis/notify.py): a sync that moved jobs, or works again after a problem (not after
+        being away from the lab's network); a problem when it starts; changes the server didn't take."""
+        n = self.notifications
+        if n is None:
+            return
+        failing = bool(before.get("last_error")) and not before.get("offline_why")
+        if ok:
+            if failing:
+                n.add("sync_ok", "Syncing with the lab's server works again", link="/sync")
+            elif sent or got:
+                n.add("sync_ok", "Synced with the lab's server", "{sent} jobs sent, {got} received.",
+                      values={"sent": sent, "got": got}, link="/sync")
+            now = len(self.conflicts())
+            if now > conflicts:
+                n.add("conflicts", "Changes need a look", "{n} changes the lab's server didn't take wait for your choice.",
+                      values={"n": now}, link="/sync", level="error")
+        elif error != before.get("last_error"):
+            n.add("sync_failed", "Syncing with the lab's server stopped", "{error}", values={"error": error[:300]},
+                  translated=("error",), link="/sync", level="error")
+
+    def _notify_back(self, job_id: str) -> None:
+        """A job this computer sent to the lab's server has come back (only those: not the tools run here)."""
+        job = self.jobs.get(job_id)
+        if self.notifications is not None and job is not None:
+            self.notifications.job_finished(job, back=True)
 
     # ---- sending this client's jobs ----
     def upload_file(self, c, key: str, path: Path, size: int, sha: str) -> str:
@@ -559,6 +592,7 @@ class SyncClient:
             return 0
         if local is None and not force and not self._wanted(float(rec.get("created") or 0)):
             return 0
+        back = local is not None and local.status == WAITING  # a job this computer sent to the server to run
         part = self.jobs.root / f".{job_id}.sync-partial"
         part.mkdir(parents=True, exist_ok=True)
         for f in man["files"]:
@@ -588,6 +622,8 @@ class SyncClient:
                 st["sent"][job_id] = st["sent"].get(job_id) or time.time()
             st["remote"].pop(job_id, None)
             self.save(st)
+        if back:
+            self._notify_back(job_id)
         return 1
 
     def _note_remote(self, local, rec: dict) -> None:

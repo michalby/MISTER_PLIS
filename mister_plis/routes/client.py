@@ -47,6 +47,15 @@ def sync_page(request: Request):
     return page(request, "sync.html", sync=_client().status(), computer=computer_name())
 
 
+@router.get("/api/client/notifications")
+def api_client_notifications():
+    """For the MISTER PLIS app (docs/CLIENT.md): the notifications it hasn't shown yet, from the last hour, as the
+    person chose them on Settings → You. Each is given once; the app shows them as the computer's own."""
+    from ..notify import Viewer
+
+    return {"items": svc.notifications.deliver(Viewer("me", admin=True))}
+
+
 @router.get("/api/client/discover")
 def api_client_discover():
     """The lab servers this computer finds on its local network (Bonjour), each checked by asking it who it is."""

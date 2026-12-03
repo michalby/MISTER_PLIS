@@ -27,11 +27,13 @@ import json
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
 from .errors import ToolError
 from .jobformat import to_v1
@@ -472,6 +474,7 @@ class Backups:
         self.jobs = jobs
         self.lab = lab  # lab_name from config.toml: used when no name is set on Settings
         self.status = Status()
+        self.on_run: Callable[[Status, Status], None] | None = None  # (this run, the one before): notify.py
         self._lock = threading.Lock()
         self.catalogue = BackupCatalogue(lambda: self.settings().backup_dir, ours=lambda root: not self.folder_problem(root))
 
@@ -713,7 +716,12 @@ class Backups:
                     status.last_error = f"{len(status.failed)} jobs could not be backed up; they are tried again next time. The last: {status.last_error}"
                 return status
             finally:
-                self.status = status
+                before, self.status = self.status, status
+                if self.on_run is not None:
+                    try:
+                        self.on_run(status, before)
+                    except Exception as e:  # noqa: BLE001 - a notification never stops the backups
+                        print(f"after the backup: {e}", file=sys.stderr, flush=True)
 
     def clear(self, doomed: list[Job], backup_first: set[str]) -> dict:
         """Delete jobs from the history with their result files; those in ``backup_first`` that aren't backed up

@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("MISTER_PLIS_MODULE_INVENTORY_REPO", "")  # no GitHub during tests
 os.environ.setdefault("MISTER_PLIS_MODULE_NOTEBOOK_REPO", "")
 os.environ.setdefault("MISTER_PLIS_SERVER_NAMES", "testserver")  # the name FastAPI's TestClient uses (access.known_host)
+os.environ.setdefault("MISTER_PLIS_DESKTOP_NOTIFICATIONS", "0")  # no notifications on the screen of whoever runs them
 os.environ.setdefault("MISTER_PLIS_FETCH_TOOL_SOURCES", "0")  # nor tool sources:
 os.environ.setdefault("MISTER_PLIS_TOOL_FOLDERS", str(ROOT / "tests" / "fixtures" / "toolsource"))  # the test tools
 sys.path.insert(0, str(ROOT))

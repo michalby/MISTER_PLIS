@@ -11,7 +11,7 @@
   {% for href in module_styles %}<link rel="stylesheet" href="{{ href }}?v={{ asset_v }}">
   {% endfor %}
   {#- what the scripts start from (static/js/boot.js reads it): data, not code, so no inline script is needed #}
-  <script type="application/json" id="mp-boot">{"commit": {{ running.commit|tojson }}, "icons": {{ icons_json|safe }}, "prefs": {{ prefs|tojson }}, "maxUpload": {{ max_upload|tojson }}, "filesOrigin": {{ files_origin|tojson }}, "dark": {{ 'true' if dark else 'false' }}, "sw": {{ ("/sw.js?v=" ~ asset_v ~ "&lang=" ~ prefs.lang)|tojson }}}</script>
+  <script type="application/json" id="mp-boot">{"commit": {{ running.commit|tojson }}, "icons": {{ icons_json|safe }}, "prefs": {{ prefs|tojson }}, "maxUpload": {{ max_upload|tojson }}, "filesOrigin": {{ files_origin|tojson }}, "dark": {{ 'true' if dark else 'false' }}, "client": {{ 'true' if client_role else 'false' }}, "sw": {{ ("/sw.js?v=" ~ asset_v ~ "&lang=" ~ prefs.lang)|tojson }}}</script>
   <script src="/static/js/boot.js?v={{ asset_v }}"></script>
   {% for s in shells if s.head %}{% include s.head %}{% endfor %}
   {% if prefs.lang != "en" %}<script src="/i18n/{{ prefs.lang }}.js?v={{ asset_v }}"></script>{% endif %}
@@ -68,6 +68,7 @@
     <div class="side-foot">
       <a href="/guide" class="side-link {% if path == '/guide' %}active{% endif %}">{{ icon("book", 18) }}<span>{{ _("Add a tool") }}</span></a>
       {% if can("feedback_store") %}{# a client's feedback would never reach the lab #}<a href="/feedback" class="side-link side-feedback {% if path == '/feedback' %}active{% endif %}">{% with flask_id = "-side" %}{% include "partials/flask.html" %}{% endwith %}<span>{{ _c("page", "Feedback") }}</span><span class="side-count side-count-soft" id="feedback-count" title="{{ _('Feedback not done yet') }}"{% if not feedback_open %} hidden{% endif %}>{{ feedback_open }}</span></a>{% endif %}
+      <a href="/notifications" class="side-link side-notes {% if path == '/notifications' %}active{% endif %}">{{ icon("bell", 18) }}<span>{{ _("Notifications") }}</span><span class="side-count" id="notify-count" title="{{ _('New notifications') }}" hidden></span></a>
       {% if client_role %}<a href="/sync" class="side-link {% if path == '/sync' %}active{% endif %}">{{ icon("sync", 18) }}<span>{{ _("Lab server") }}</span></a>{% endif %}
       <a href="/settings" class="side-link {% if path == '/settings' %}active{% endif %}">{{ icon("settings", 18) }}<span>{{ _("Settings") }}</span></a>
       <div class="version" title="{{ running.subject }}">
@@ -166,6 +167,7 @@
 </div>
 
 <script src="/static/js/app.js?v={{ asset_v }}"></script>
+<script src="/static/js/notifications.js?v={{ asset_v }}"></script>
 {% if can("feedback_store") or can("sync_client") %}<script src="/static/js/feedback.js?v={{ asset_v }}"></script>{% endif %}
 {% for src in module_scripts(self.page()) %}<script src="{{ src }}?v={{ asset_v }}"></script>
 {% endfor %}{% block scripts %}{% endblock %}

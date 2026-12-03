@@ -11,6 +11,13 @@
   {% endcall %}
 </section>
 
+<section class="panel" id="notify-desktop-panel">
+  <div class="panel-head"><h2>{{ icon("bell", 18) }} {{ _("Notifications on this server's screen") }}</h2></div>
+  <p class="panel-text">{{ _("Shown as the system's own notifications on the computer the server runs on (a Mac, Windows or a Linux desktop), for whoever sits at it, even with no page open. Each person chooses their own on Settings → You.") }}</p>
+  <p class="panel-text muted small" id="notify-desktop-none" hidden>{{ _("This server has no screen to show them on (Docker, or a server without a desktop): nothing is shown.") }}</p>
+  <div class="notify-kinds" data-notify-kinds="desktop"><p class="muted">{{ _("Loading…") }}</p></div>
+</section>
+
 <section class="panel" id="reach-panel">
   <div class="panel-head"><h2>{{ icon("galaxy", 18) }} {{ _("How people reach this server") }}</h2></div>
   <p class="panel-text">{{ _("Give a new person one of these addresses and an account (Settings → People): they sign in from any computer, phone or tablet on the lab's network. Nothing has to be set up on their devices.") }}</p>

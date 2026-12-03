@@ -34,6 +34,7 @@ class Services:
     # the stores (set by build)
     jobs = backups = uploads = registry = printer = feedback = None
     lab_accounts = sign_in_throttle = merged_people = modules = lab = None
+    notifications = None  # what happened, for whoever wants to hear (mister_plis/notify.py)
     toolsources = None
     sync_svc = None  # on the lab's server: the sync API's parts (devices, journal…; mister_plis/sync/server.py)
     sync_client = None  # on a client: the sync engine (mister_plis/sync/client.py)
@@ -445,6 +446,7 @@ def build() -> Services:
     prefs_mod.canonical_name = svc.merged_people.canonical  # an old (merged) name in a cookie is read as the kept one
     prefs_mod.lab_language = svc.lab_language  # a browser that hasn't chosen a language gets the lab's
     access.extra_names = lambda: [*svc.backups.settings().server_names, *settings.server_name_list()]  # access.known_host
+    _notifications()
     svc.modules = Modules()  # Time Machine and the other large modules: loaded by the app (mister_plis/modules.py)
 
     if role_mod.can("sync_server"):  # the lab's server: the sync API's parts (devices, journal, uploads from clients)
@@ -456,7 +458,8 @@ def build() -> Services:
             lab_profile=lambda: lab_profile(svc),
             tool_where=lambda: {i: "server" for i in toolsources.on_server()},
             feedback=svc.feedback,
-            print_labels=lambda body: svc.printer.print(svc.labels_from(body), svc.label_options(body))))
+            print_labels=lambda body: svc.printer.print(svc.labels_from(body), svc.label_options(body)),
+            notifications=svc.notifications))
 
         def revoke(acct: dict) -> None:  # a reset or changed password: the account's computers sign in again
             if acct.get("id"):
@@ -467,6 +470,36 @@ def build() -> Services:
         _client_engine()
     svc.built = True
     return svc
+
+
+def notification_texts(item: dict, language: str | None = None) -> tuple[str, str]:
+    """A notification's title and text in ``language`` (else the request's): its English text and values translated."""
+    values = dict(item.get("values") or {})
+    for k in item.get("translated") or []:
+        if isinstance(values.get(k), str) and values[k]:
+            values[k] = tr(values[k], language)
+    return tr(item.get("title") or "", language, **values), tr(item.get("body") or "", language, **values)
+
+
+def _notifications() -> None:
+    """What happened, recorded for whoever wants to hear it (mister_plis/notify.py). On the lab's server: its jobs,
+    backups, new feedback and computers, and its own screen; a client's sync engine reports its own."""
+    from . import desktop
+    from .notify import Notifications
+
+    n = svc.notifications = Notifications(settings.data_path / "notifications.json", role=role_mod.ROLE,
+                                          canonical=svc.merged_people.canonical)
+    n.translate = notification_texts
+    n.language = svc.lab_language
+    if not role_mod.is_server():
+        return
+    n.desktop = desktop.show
+    svc.jobs.on_finished = n.job_finished
+    svc.backups.on_run = n.backup_result
+    svc.feedback.on_add = lambda item: n.add(
+        "feedback", "New feedback from {who}", "{text}", values={"who": item.get("user") or "?",
+                                                              "text": " ".join(str(item.get("text") or "").split())[:200]},
+        link="/feedback")
 
 
 def lab_profile(s: Services) -> dict:
@@ -486,6 +519,7 @@ def _client_engine() -> None:
     from .sync.client import SyncClient
 
     client = svc.sync_client = SyncClient(settings.data_path, settings.secrets_path, svc.jobs)
+    client.notifications = svc.notifications
 
     def on_save(rec: dict) -> None:
         if rec.get("status") not in (*ACTIVE, "waiting"):

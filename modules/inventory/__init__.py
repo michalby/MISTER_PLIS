@@ -50,6 +50,32 @@ def _migrate(inv, explicit=()) -> None:
         inv.save_settings(calculator=OLD_CALCULATOR)
 
 
+def _problem(r: dict) -> str:
+    bad = [s for s in (r.get("steps") or []) if not s.get("ok")]
+    return (bad[-1].get("output") or bad[-1].get("name") or "") if bad else ""
+
+
+def _notify_syncs(service, notifications, source: str, mark, link: str) -> None:
+    """Each sync of ``service`` reported to the lab's notifications (mister_plis/notify.py): a failure when it starts,
+    a success when ``mark()`` (what the copy holds) changed or it works again."""
+    if notifications is None:
+        return
+    plain = service.sync
+
+    def sync(*args, **kw):
+        before = mark()
+        try:
+            r = plain(*args, **kw)
+        except Exception as e:
+            notifications.sync_result(source, False, str(e), link=link)
+            raise
+        if isinstance(r, dict) and "Another sync is still running" not in str(r.get("steps")):
+            notifications.sync_result(source, bool(r.get("ok")), _problem(r), changed=bool(r.get("ok")) and mark() != before, link=link)
+        return r
+
+    service.sync = sync
+
+
 def setup(ctx):
     from .calculator import Calculator
     from .service import Consumables, Inventory
@@ -77,6 +103,8 @@ def setup(ctx):
     inv.locked = sorted(k for k in ("repo", "branch") if k in ctx.settings)  # set in config.toml: not on the page
     consumables = Consumables(inv)  # a second workbook in the same repository
     calculator = Calculator(ctx.services.registry, _setting(ctx, "calculator", stored))
+    _notify_syncs(inv, getattr(ctx.services, "notifications", None), "Reagents & consumables",
+                  lambda: inv.git("rev-parse", "HEAD")[1].strip() if inv.has_commits() else "", "/reagents")
     return SimpleNamespace(inventory=inv, consumables=consumables, calculator=calculator)
 
 

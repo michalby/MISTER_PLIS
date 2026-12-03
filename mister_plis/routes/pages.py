@@ -175,6 +175,75 @@ def api_client_status():
     return out
 
 
+# --- notifications (mister_plis/notify.py): the bell in the sidebar, /notifications, Settings → You -----------------
+
+def viewer(request: Request):
+    """Who reads the notifications: a client's one person, else the signed-in account (or, without accounts, the name)."""
+    from ..notify import Viewer
+
+    if role.is_client():
+        return Viewer("me", admin=True)
+    p = access.current(request)
+    return Viewer(f"account:{p.account}" if p.account else f"name:{p.name}", p.name, p.account, p.role == "admin")
+
+
+def _kinds(v, prefs: dict) -> list[dict]:
+    from ..notify import kinds_for
+
+    return [{"id": k.id, "label": tr(k.label), "hint": tr(k.hint[role.ROLE]), "on": prefs.get(k.id, k.default)}
+            for k in kinds_for(role.ROLE, v.admin)]
+
+
+@router.get("/notifications", response_class=HTMLResponse)
+def notifications_page(request: Request):
+    return page(request, "notifications.html")
+
+
+@router.get("/api/notifications")
+def api_notifications(request: Request, since: int = 0, limit: int = 100):
+    return svc.notifications.listing(viewer(request), since=max(0, since), limit=max(1, min(limit, 300)))
+
+
+@router.post("/api/notifications/read", dependencies=WORK)
+def api_notifications_read(request: Request):
+    svc.notifications.mark_read(viewer(request))
+    return {"ok": True}
+
+
+@router.post("/api/notifications/delete", dependencies=WORK)
+def api_notifications_delete(request: Request, body: dict = Body(default={})):
+    ids = body.get("ids") if isinstance(body.get("ids"), list) else []
+    return {"deleted": svc.notifications.delete(viewer(request), ids, everything=body.get("all") is True)}
+
+
+@router.get("/api/notifications/prefs")
+def api_notification_prefs(request: Request):
+    from .. import desktop
+
+    v = viewer(request)
+    out = {"kinds": _kinds(v, svc.notifications.prefs(v)), "role": role.ROLE}
+    if role.is_server() and v.admin:
+        from ..notify import DESKTOP, Viewer
+
+        out["desktop"] = {"available": desktop.available(), "kinds": _kinds(v, svc.notifications.prefs(Viewer(DESKTOP, admin=True)))}
+    return out
+
+
+@router.post("/api/notifications/prefs", dependencies=WORK)
+def api_notification_prefs_set(request: Request, body: dict = Body(default={})):
+    v = viewer(request)
+    return {"kinds": _kinds(v, svc.notifications.set_prefs(v, body if isinstance(body, dict) else {}))}
+
+
+@router.post("/api/notifications/prefs/desktop", dependencies=SETTINGS)
+def api_notification_prefs_desktop(body: dict = Body(default={})):
+    """What the server's own screen shows (Settings → Server & updates)."""
+    from ..notify import DESKTOP, Viewer
+
+    v = Viewer(DESKTOP, admin=True)
+    return {"kinds": _kinds(v, svc.notifications.set_prefs(v, body if isinstance(body, dict) else {}))}
+
+
 # --- feedback (the button in the top bar; listed on /feedback): the lab's server's ---------------------------------
 
 @feedback.get("/feedback", response_class=HTMLResponse)

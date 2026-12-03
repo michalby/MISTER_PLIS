@@ -17,6 +17,7 @@ ICONS = {
     "convert": '<path d="M4 7.5h14l-3.5-3.5M20 16.5H6l3.5 3.5"/>',
     "file": '<path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5"/>',
     "grid": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    "bell": '<path d="M6 9.5a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15.5 6 9.5"/><path d="M10.3 20.5a1.9 1.9 0 0 0 3.4 0"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "sync": '<path d="M20.5 11A8.5 8.5 0 0 0 5.6 6.4L3.5 8.5M3.5 13a8.5 8.5 0 0 0 14.9 4.6l2.1-2.1"/><path d="M3.5 3.5v5h5M20.5 20.5v-5h-5"/>',
     "book": '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v16H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>',

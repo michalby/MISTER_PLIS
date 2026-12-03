@@ -48,6 +48,32 @@ def _migrate(nb, explicit=()) -> None:
         nb._save_settings(folders=list(OLD_FOLDERS))
 
 
+def _problem(r: dict) -> str:
+    bad = [s for s in (r.get("steps") or []) if not s.get("ok")]
+    return (bad[-1].get("output") or bad[-1].get("name") or "") if bad else ""
+
+
+def _notify_syncs(service, notifications, source: str, mark, link: str) -> None:
+    """Each sync of ``service`` reported to the lab's notifications (mister_plis/notify.py): a failure when it starts,
+    a success when ``mark()`` (what the copy holds) changed or it works again."""
+    if notifications is None:
+        return
+    plain = service.sync
+
+    def sync(*args, **kw):
+        before = mark()
+        try:
+            r = plain(*args, **kw)
+        except Exception as e:
+            notifications.sync_result(source, False, str(e), link=link)
+            raise
+        if isinstance(r, dict) and "Another sync is still running" not in str(r.get("steps")):
+            notifications.sync_result(source, bool(r.get("ok")), _problem(r), changed=bool(r.get("ok")) and mark() != before, link=link)
+        return r
+
+    service.sync = sync
+
+
 def setup(ctx):
     from .service import Notebook
 
@@ -69,6 +95,8 @@ def setup(ctx):
     nb = Notebook(ctx.services.data_path, _setting(ctx, "repo", stored), _setting(ctx, "branch", stored), root=root)
     nb.locked = sorted(k for k in ("repo", "branch") if k in ctx.settings)  # set in config.toml: not on the page
     nb.load()
+    _notify_syncs(nb, getattr(ctx.services, "notifications", None), "Lab notebook",
+                  lambda: nb._settings().get("synced_commit") or "", "/notes")
     return nb
 
 

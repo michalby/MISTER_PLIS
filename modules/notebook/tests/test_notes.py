@@ -312,3 +312,29 @@ def test_a_sync_that_fails_after_the_fetch_is_recorded(vault, monkeypatch):
     monkeypatch.setattr(nb, "_apply_sparse", lambda folders, files: (1, "sparse-checkout: out of disk space"))
     r = nb.sync()
     assert not r["ok"] and "out of disk space" in nb.status()["last_error"]
+
+
+def test_syncs_reported_to_notifications(tmp_path):
+    """Each sync goes to the lab's notifications (mister_plis/notify.py): a failure once, a sync that changed something."""
+    from types import SimpleNamespace
+
+    from mister_plis.notify import Notifications, Viewer
+    from modules.notebook import _notify_syncs
+
+    state = {"commit": "a", "ok": False}
+    nb = SimpleNamespace(sync=lambda: {"ok": state["ok"], "steps": [{"name": "git fetch", "ok": state["ok"], "output": "no network"}]})
+    n = Notifications(tmp_path / "n.json")
+    _notify_syncs(nb, n, "Lab notebook", lambda: state["commit"], "/notes")
+    nb.sync()
+    nb.sync()
+    state.update(ok=True, commit="b")
+    nb.sync()
+    state["commit"] = "c"
+    nb.sync()
+    assert [i["title"] for i in reversed(n.listing(Viewer("x", admin=True))["items"])] == [
+        "Lab notebook: sync failed", "Lab notebook: syncing works again"]
+    nb_changed = SimpleNamespace(sync=lambda: {"ok": True, "steps": []})
+    marks = iter(["c", "d"])
+    _notify_syncs(nb_changed, n, "Lab notebook", lambda: next(marks), "/notes")
+    nb_changed.sync()
+    assert n.listing(Viewer("x", admin=True))["items"][0]["title"] == "Lab notebook: synced"
