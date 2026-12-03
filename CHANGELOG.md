@@ -4,6 +4,12 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.43.1 — 2026-12-03
+
+- **Choosing "GHS pictograms" in Columns… puts them where the ✓ columns were.** The nine yes/no GHS columns it
+  repeats are taken out, so the pictograms show in the list (and on the PDF made from it) instead of far off to the
+  right, after them.
+
 ## 0.43.0 — 2026-12-03
 
 - **GHS pictograms and storage categories in colour on the printed list.** Choose the "GHS pictograms" column

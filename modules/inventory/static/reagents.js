@@ -603,6 +603,10 @@
           const cb = el("input", { type: "checkbox", value: f.key });
           cb.addEventListener("change", () => {
             order = cb.checked ? [...order.filter((x) => x !== f.key), f.key] : order.filter((x) => x !== f.key);
+            if (cb.checked && f.key === "_ghs") {  // the pictograms take the place of the ✓ columns they repeat
+              const at = order.findIndex((k) => GHS_KEY.test(k));
+              if (at >= 0) { order = order.filter((k) => k !== "_ghs" && !GHS_KEY.test(k)); order.splice(at, 0, "_ghs"); syncBoxes(); }
+            }
             if (!order.length) { order = [f.key]; cb.checked = true; }
             drawOrder();
           });
