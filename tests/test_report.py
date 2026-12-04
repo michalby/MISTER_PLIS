@@ -27,8 +27,15 @@ def _text(doc):
     return "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
 
 
-def test_report_has_run_details():
+def test_report_has_run_details(monkeypatch):
+    from mister_plis import report
+
+    seen, real = {}, report._table
+    monkeypatch.setattr(report, "_table", lambda c, b, n, widths, lay, wrap: (seen.update(w=widths, lay=lay), real(c, b, n, widths, lay, wrap))[1])
     doc = _pdf(_table(5))
+    # a narrow table spans the page: the room left over widens the text column, the numbers stay as they are
+    natural = report._col_widths(*(lambda o: (o["columns"], [[report._pdf_cell(v, ".") for v in r] for r in o["rows"]], o["numeric"]))(_table(5)), seen["lay"])
+    assert abs(sum(seen["w"]) - seen["lay"].width) < 0.5 and seen["w"][1:] == natural[1:] and seen["w"][0] > natural[0]
     text = _text(doc)
     for s in ("Protein", "Anna Kowalska", "Michał Ł.", "Unit", "µg/mL", "20261019-120000-abcdef", "page 1 of 1"):
         assert s in text, s

@@ -503,7 +503,20 @@ def _canvas_class(info: ReportInfo):
     return Footed
 
 
+def _stretch(widths: list, numeric: list, width: float) -> list:
+    """Widths that fill the page: the room left over goes to the text columns (in proportion to their width;
+    to every column when there is no text), so a narrow table spans the page as a tool's report does."""
+    spare = width - sum(widths)
+    grow = [w if not n else 0 for w, n in zip(widths, numeric)]
+    if sum(grow) <= 0:
+        grow = list(widths)
+    if spare <= 0 or sum(grow) <= 0:
+        return widths
+    return [w + spare * g / sum(grow) for w, g in zip(widths, grow)]
+
+
 def _build(info, columns, body, numeric, widths, lay, wrap, total_rows, xlsx) -> tuple[bytes, int]:
+    widths = _stretch(widths, numeric, lay.width)
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=lay.pagesize, leftMargin=lay.margin, rightMargin=lay.margin,
                             topMargin=lay.margin, bottomMargin=lay.margin, title=info.title,

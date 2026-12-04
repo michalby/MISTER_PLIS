@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.43.4 — 2026-12-04
+
+- **Printed tables fill the page's width:** the reagent and consumables lists, "To order" and a result table's PDF no
+  longer stop short of the right margin; the room left over widens the text columns, numbers stay as they are.
+
 ## 0.43.3 — 2026-12-04
 
 - **The Mac server's notifications come from MISTER PLIS Server,** with its name and icon, instead of from Script
