@@ -17,6 +17,11 @@ each version writes are in `mister_plis/formats.py`; every format is described i
   sidebar keeps only the rest — Solution & dilution and Chlorophyll, say. They stay on the All tools page; a tool
   added later is shown until you untick it. Per browser, like the other settings on You, on the server and in the app.
 
+## 0.43.4 — 2026-12-04
+
+- **Printed tables fill the page's width:** the reagent and consumables lists, "To order" and a result table's PDF no
+  longer stop short of the right margin; the room left over widens the text columns, numbers stay as they are.
+
 ## 0.43.3 — 2026-12-04
 
 - **The Mac server's notifications come from MISTER PLIS Server,** with its name and icon, instead of from Script
