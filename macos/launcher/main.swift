@@ -15,6 +15,7 @@
 import AppKit
 import ServiceManagement
 import SystemConfiguration
+import UserNotifications
 
 // MARK: - Paths and settings
 
@@ -36,6 +37,9 @@ let readyMarker = venvDir.appendingPathComponent(".mister-plis-ready")
 let serverLog = repoDir.appendingPathComponent("logs/server.log")
 let launcherLog = homeDir.appendingPathComponent("launcher.log")
 let pidFile = homeDir.appendingPathComponent("server.pid")
+// The server leaves its notifications here (mister_plis/desktop.py) and this app shows them, so they come in its name
+// and with its icon, not Script Editor's (osascript's).
+let notifyDir = homeDir.appendingPathComponent("notifications")
 let bundledPython = Bundle.main.resourceURL!.appendingPathComponent("python")
 let bundledPythonVersion = ((try? String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("python-version.txt"),
                                          encoding: .utf8)) ?? "?").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -77,6 +81,7 @@ func childEnvironment() -> [String: String] {
     // How the server was installed (Settings → Server & updates). MISTER_PLIS_HOME is removed above: here it is this
     // launcher's own test folder, so the server's instance folder stays its checkout.
     e["MISTER_PLIS_INSTALL"] = "mac-app"
+    e["MISTER_PLIS_NOTIFY_DIR"] = notifyDir.path
     // The lab file baked in at build time (MISTER_PLIS_LAB_FILE): the server applies it on its first start, while it
     // isn't set up yet, and ignores it afterwards. config.toml's lab_file or the variable win.
     if e["MISTER_PLIS_LAB_FILE"] == nil, let labFile = info["MPLabFile"] as? String, !labFile.isEmpty {
@@ -231,7 +236,7 @@ enum State {
     case stopped(String)
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     var state = State.settingUp("starting…")
     var server: Process?
     var port = 8000
@@ -246,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var openBrowserWhenRunning = true
     var activity: NSObjectProtocol?
     var sigterm: DispatchSourceSignal?
+    var notifyWatch: DispatchSourceFileSystemObject?
     let serverMenu = NSMenu(title: "Server")
     lazy var setupWindow = SetupWindow()
     let work = DispatchQueue(label: "com.misterplis.setup")
@@ -278,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         src.resume()
         sigterm = src
         log("Launcher started (Python \(bundledPythonVersion), repository \(repoURL))")
+        watchNotifications()
 
         if !testMode && fm.fileExists(atPath: oldAgentPlist.path) && !removeOldService() {
             quitting = true
@@ -285,6 +292,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         work.async { self.setUp() }
+    }
+
+    // MARK: Notifications
+
+    /// Show what the server leaves in notifyDir (one JSON file each: {"title", "body"}), as this app's own.
+    func watchNotifications() {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound]) { ok, error in
+            if !ok { log("Notifications aren’t allowed (System Settings → Notifications)\(error.map { ": \($0)" } ?? "")") }
+        }
+        try? fm.createDirectory(at: notifyDir, withIntermediateDirectories: true)
+        let fd = open(notifyDir.path, O_EVTONLY)
+        guard fd >= 0 else { log("Can’t watch \(notifyDir.path) for notifications"); return }
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
+        src.setEventHandler { [weak self] in self?.deliverNotifications() }
+        src.setCancelHandler { close(fd) }
+        src.resume()
+        notifyWatch = src
+        deliverNotifications()
+    }
+
+    func deliverNotifications() {
+        let files = (try? fm.contentsOfDirectory(at: notifyDir, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        for f in files.filter({ $0.pathExtension == "json" && !$0.lastPathComponent.hasPrefix(".") })
+                      .sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let data = try? Data(contentsOf: f)
+            try? fm.removeItem(at: f)
+            // One left from before a restart is old news after an hour.
+            let made = (try? f.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+            guard let data, Date().timeIntervalSince(made) < 3600,
+                  let item = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = item["title"] as? String ?? "MISTER PLIS"
+            content.body = item["body"] as? String ?? ""
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content,
+                                                                         trigger: nil)) { error in
+                if let error { log("A notification couldn’t be shown: \(error)") }
+            }
+        }
+    }
+
+    // Shown even while this app is in front.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list])
+    }
+
+    // Clicking one opens MISTER PLIS.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        DispatchQueue.main.async { self.openInBrowser() }
+        done()
     }
 
     /// The service from scripts/install_service.sh would fight the app for the port.

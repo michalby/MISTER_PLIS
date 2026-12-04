@@ -1,16 +1,22 @@
 """A notification on the lab's server's own screen (mister_plis/notify.py): the system's own, on a Mac (Notification
-Centre, through ``osascript``), on Windows (a toast, through PowerShell) and on Linux (``notify-send``). A server
-without a screen (Docker, a Linux server without a desktop, a Windows service) shows nothing; nothing ever fails.
+Centre: handed to the MISTER PLIS Server app, which shows it in its own name and with its icon, or else through
+``osascript``, which shows it as Script Editor's), on Windows (a toast, through PowerShell) and on Linux
+(``notify-send``). A server without a screen (Docker, a Linux server without a desktop, a Windows service) shows
+nothing; nothing ever fails.
 
 Off with ``MISTER_PLIS_DESKTOP_NOTIFICATIONS=0`` (the tests set it)."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 import sys
 import threading
+import time
+import uuid
+from pathlib import Path
 
 _MAC = ['on run argv', 'display notification (item 2 of argv) with title (item 1 of argv)', 'end run']
 # Windows 10/11: a toast in PowerShell's name (a program needs a registered id to show one; PowerShell has one)
@@ -26,6 +32,12 @@ $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.
 """
 
 
+def _app_folder() -> Path | None:
+    """Where the Mac app (macos/launcher/main.swift) picks up notifications to show, if it started this server."""
+    folder = os.environ.get("MISTER_PLIS_NOTIFY_DIR", "").strip()
+    return Path(folder) if sys.platform == "darwin" and folder and Path(folder).is_dir() else None
+
+
 def available() -> bool:
     """Whether this computer can show one (Settings → Server & updates says so)."""
     if os.environ.get("MISTER_PLIS_DESKTOP_NOTIFICATIONS", "").strip() in ("0", "off", "false", "no"):
@@ -33,7 +45,7 @@ def available() -> bool:
     if os.environ.get("MISTER_PLIS_INSTALL") == "docker":
         return False
     if sys.platform == "darwin":
-        return shutil.which("osascript") is not None
+        return _app_folder() is not None or shutil.which("osascript") is not None
     if os.name == "nt":
         return shutil.which("powershell") is not None
     return shutil.which("notify-send") is not None and bool(
@@ -53,7 +65,16 @@ def show(title: str, body: str = "") -> bool:
     """Show it, in a thread of its own (a slow system mustn't hold up what reports it). False if it can't be shown."""
     if not available():
         return False
-    args, extra = command(title[:200], body[:500])
+    title, body = title[:200], body[:500]
+    if (folder := _app_folder()) is not None:
+        name = f"{time.time_ns()}-{uuid.uuid4().hex[:8]}.json"
+        try:  # written aside first, so the app never reads half of one
+            (folder / f".{name}").write_text(json.dumps({"title": title, "body": body}), encoding="utf-8")
+            (folder / f".{name}").replace(folder / name)
+            return True
+        except OSError as e:
+            print(f"a notification couldn't be handed to the app: {e}", file=sys.stderr, flush=True)
+    args, extra = command(title, body)
 
     def run() -> None:
         try:

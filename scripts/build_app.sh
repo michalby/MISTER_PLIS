@@ -63,7 +63,7 @@ echo "Compiling the launcher…"
 rm -rf "$APP" "$ZIP" "$ROOT"/dist/MISTER\ PLIS\ Server*.dmg
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -swift-version 5 -target arm64-apple-macos13.0 \
-  -framework AppKit -framework ServiceManagement -framework SystemConfiguration \
+  -framework AppKit -framework ServiceManagement -framework SystemConfiguration -framework UserNotifications \
   macos/launcher/main.swift -o "$APP/Contents/MacOS/MISTER PLIS"
 
 swiftc -O -swift-version 5 macos/make_icon.swift -o "$BUILD/make_icon"

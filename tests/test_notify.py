@@ -3,6 +3,8 @@
 import time
 from types import SimpleNamespace
 
+import pytest
+
 from mister_plis.notify import DESKTOP, Notifications, Viewer
 
 ADA = Viewer("account:a1", "Ada", "a1", admin=True)
@@ -127,3 +129,19 @@ def test_pages_and_routes(client, tmp_path):
     finally:
         client.cookies.set("lang", "en")
         client.cookies.delete("name")
+
+
+def test_mac_app_shows_them_in_its_own_name(tmp_path, monkeypatch):
+    """Started by MISTER PLIS Server.app, the server hands them to the app (not osascript, which shows Script Editor)."""
+    import json
+
+    from mister_plis import desktop
+
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.delenv("MISTER_PLIS_DESKTOP_NOTIFICATIONS", raising=False)
+    monkeypatch.setenv("MISTER_PLIS_NOTIFY_DIR", str(tmp_path))
+    monkeypatch.setattr(desktop.subprocess, "run", lambda *a, **k: pytest.fail("osascript was run"))
+    assert desktop.show("Lab notebook: syncing works again", "x" * 900)
+    [f] = tmp_path.iterdir()
+    assert f.suffix == ".json" and not f.name.startswith(".")
+    assert json.loads(f.read_text()) == {"title": "Lab notebook: syncing works again", "body": "x" * 500}

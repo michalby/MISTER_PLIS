@@ -4,6 +4,12 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.43.3 — 2026-12-04
+
+- **The Mac server's notifications come from MISTER PLIS Server,** with its name and icon, instead of from Script
+  Editor. Needs the app rebuilt (`./scripts/build_app.sh`) and put in Applications; the first time, macOS asks
+  whether it may show notifications. Clicking one opens MISTER PLIS. An older app keeps showing them as before.
+
 ## 0.43.2 — 2026-12-04
 
 - **The MISTER PLIS app says when a long job on this computer is done.** A tool that ran there for more than 2 minutes
