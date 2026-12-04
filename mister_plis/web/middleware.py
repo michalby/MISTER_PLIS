@@ -71,14 +71,16 @@ def plain_form(request: Request) -> bool:
 
 
 def install(app) -> None:
-    """Add the one middleware to ``app``. Whether it is a client's is fixed now (the role when the app is built)."""
-    client = role.is_client()
+    """Add the one middleware to ``app``. Whether it is the app on one person's computer (a client, or standalone) is
+    fixed now (the role when the app is built)."""
+    client = role.own_computer()
+    paired = role.is_client()  # only a client is paired with a lab's server first
 
     @app.middleware("http")
     async def pipeline(request: Request, call_next):
         resets: list = []
         try:
-            response = await _checks(request, call_next, client, resets)
+            response = await _checks(request, call_next, client, resets, paired)
         finally:
             for var, token in reversed(resets):
                 var.reset(token)
@@ -94,7 +96,7 @@ def _set(resets: list, var, value) -> None:
     resets.append((var, var.set(value)))
 
 
-async def _checks(request: Request, call_next, client: bool, resets: list):
+async def _checks(request: Request, call_next, client: bool, resets: list, paired: bool = True):
     path = request.url.path
     # 1. our names
     name = access.unknown_host(request)
@@ -149,8 +151,9 @@ async def _checks(request: Request, call_next, client: bool, resets: list):
         # 6. to the setup page
         if request.method == "GET" and not path.startswith(NOT_LED_TO_SETUP) and labsetup.is_new():
             return RedirectResponse("/setup", status_code=307)
-    # 7. the person's settings, from the browser's cookies (a client's person is set first: their name is the account's)
-    if client:
+    # 7. the person's settings, from the browser's cookies (a client's person is set first: their name is the account's;
+    # standalone has no account: the name on Settings → You)
+    if client and paired:
         person = svc.sync_client.state()["person"] if svc.sync_client is not None else {}
         _set(resets, prefs_mod.signed_in_name, person.get("name") or None)
         _set(resets, prefs_mod.signed_in_account, person.get("account", ""))
@@ -158,11 +161,12 @@ async def _checks(request: Request, call_next, client: bool, resets: list):
     # 8. from our pages only
     if not access.same_site(request) or plain_form(request):
         return JSONResponse({"error": tr("This request came from another web site, so it was refused.")}, status_code=403)
-    # 9. a client: its own window, then paired first
+    # 9. the app on one person's computer: its own window; a client is paired first
     if client:
         refused = _launched_here(request)
         if refused is not None:
             return refused
+    if client and paired:
         refused = _paired_first(request)
         if refused is not None:
             return refused

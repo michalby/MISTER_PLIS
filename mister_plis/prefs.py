@@ -20,7 +20,9 @@ PREFS: dict[str, tuple[str, tuple[str, ...]]] = {
     "plot_scale": ("3", ("2", "3", "4", "6")),  # PNG export of plots, × screen size
     "remember_inputs": ("on", ("on", "off")),  # tool forms keep their last values
 }
-TEXT_PREFS = {"name": 60}  # free text → longest allowed; "name" is who appears on PDF reports
+# free text → longest allowed; "name" is who appears on PDF reports; "tools_hidden": the tools left out of the sidebar
+# (their ids, comma-separated: Settings → You → Tools in the sidebar; they stay on the All tools page)
+TEXT_PREFS = {"name": 60, "tools_hidden": 3000}
 DEFAULTS = {**{k: v[0] for k, v in PREFS.items()}, **{k: "" for k in TEXT_PREFS}}
 
 current_prefs: ContextVar[dict] = ContextVar("prefs", default=DEFAULTS)
@@ -53,6 +55,11 @@ def from_cookies(cookies: Mapping[str, str]) -> dict:
     account = signed_in_name.get()
     out["name"] = account if account is not None else canonical_name(out["name"])
     return out
+
+
+def hidden_tools(prefs: Mapping[str, str]) -> set[str]:
+    """The ids of the tools this person left out of the sidebar."""
+    return {t for t in str(prefs.get("tools_hidden") or "").split(",") if t}
 
 
 def pref(name: str) -> str:

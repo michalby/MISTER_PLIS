@@ -1,6 +1,6 @@
 """A client's own pages and requests (role = "client"): its Lab server page (/sync), and ``/api/client/*`` for that
 page and for the client app (docs/CLIENT.md). Mounted on a client only; ``/api/client/status`` is in :mod:`.pages`
-(the server answers it with its role)."""
+(the server answers it with its role). ``own``: what the app asks of standalone too (its notifications, Quit)."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from ..web.render import page
 from . import WORK
 
 router = APIRouter()
+own = APIRouter()  # what the MISTER PLIS app asks of any MISTER PLIS it runs: a client's, or one on its own (standalone)
 
 
 def _client():
@@ -47,7 +48,7 @@ def sync_page(request: Request):
     return page(request, "sync.html", sync=_client().status(), computer=computer_name())
 
 
-@router.get("/api/client/notifications")
+@own.get("/api/client/notifications")
 def api_client_notifications():
     """For the MISTER PLIS app (docs/CLIENT.md): the notifications it hasn't shown yet, from the last hour, as the
     person chose them on Settings → You. Each is given once; the app shows them as the computer's own."""
@@ -230,7 +231,7 @@ def api_client_pin(body: dict = Body(default={})):
     return {"pinned": jid in pinned}
 
 
-@router.post("/api/client/quit", dependencies=WORK)
+@own.post("/api/client/quit", dependencies=WORK)
 def api_client_quit(body: dict = Body(default={})):
     """The client app closes MISTER PLIS (it waits for running jobs unless ``force``)."""
     running = [j for j in svc.jobs.active() if j.record]

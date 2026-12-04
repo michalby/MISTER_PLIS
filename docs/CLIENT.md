@@ -80,6 +80,30 @@ then it is in the *Lab server* page's queue); the list itself is the server's. L
 modules' changes made while paired with one lab's server are held, not sent, after pairing with another: the *Lab
 server* page asks whether to send them there or remove them.
 
+## On its own (`role = "standalone"`, from 0.44.0)
+
+The app can also run MISTER PLIS **without a lab server**: it asks at its first start (with a lab's server, or on its
+own), keeps that choice in `shell.json` (`"mode": "connected"|"standalone"`; none = connected) and can switch from its
+icon's menu. On its own it starts MISTER PLIS the same way, with `MISTER_PLIS_ROLE=standalone`, in a folder of its own,
+`instance-standalone/` (`config.toml` with `role = "standalone"`), so each way keeps its own data. It always follows its
+channel's branch. A MISTER PLIS that can run on its own lists `"standalone"` in `/api/version`'s `roles` (and says its
+`role`); an older one is stopped and the person is told.
+
+What MISTER PLIS does then (mister_plis/role.py: `own_computer`, `tool_downloads`):
+
+- no accounts, no pairing, no lab setup, no git; only the app's window (the launch secret, as on a client); the
+  person's name is the one on Settings → You;
+- Settings has You, Exports & printing (with the label printer, printed to directly), **Tools & GitHub** (the tool
+  sources downloaded from GitHub — the basic tools at their pin, the lab's own added by address and updated by hand —
+  and the GitHub tokens) and the tabs of the modules that run there (`Module.standalone`);
+- the inventory syncs with the lab's GitHub repository through GitHub's API (modules/inventory/standalone.py): the
+  client's copy and queue, with GitHub standing in for the server — each change one commit on GitHub, a cell changed
+  there meanwhile kept for the person (keep mine / GitHub's);
+- `GET /api/client/status` → `{"role": "standalone", "set_up", "last_sync", "last_error", "offline", "offline_why",
+  "queued", "conflicts", …}` (the modules that sync with GitHub, together; the client's other keys empty);
+  `POST /api/client/sync` syncs them (409 while none is set up); `/api/client/notifications` and `/api/client/quit` as
+  on a client.
+
 ## What the app never does
 
 - touch `instance/` beyond writing `config.toml` once: everything the person made is there;

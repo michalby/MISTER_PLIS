@@ -50,6 +50,23 @@
   {% endcall %}
 </section>
 
+<section class="panel" id="sidebar-tools">
+  <div class="panel-head"><h2>{{ icon("menu", 18) }} {{ _("Tools in the sidebar") }} {{ scope(false) }}</h2></div>
+  <p class="panel-text">{{ _("Untick the tools you don't use: they leave the sidebar on the left, and stay on the All tools page. A tool added later is shown until you untick it.") }}</p>
+  <div class="tool-pick" id="tool-pick">
+    {% for cat, items in categories %}
+    <fieldset class="tool-pick-group"><legend>{{ _(cat) }}</legend>
+      {% for t in items %}
+      <label class="tool-pick-item"><input type="checkbox" data-tool="{{ t.id }}"{% if t.id not in hidden_tools %} checked{% endif %}><span>{{ icon(t.icon, 16) }} {{ _(t.name) }}</span></label>
+      {% endfor %}
+    </fieldset>
+    {% else %}
+    <p class="muted">{{ _("No tools yet.") }}</p>
+    {% endfor %}
+  </div>
+  {% if categories %}<div class="seg"><button type="button" id="tool-pick-all">{{ _("Show all") }}</button></div>{% endif %}
+</section>
+
 <section class="panel">
   <div class="panel-head"><h2>{{ icon("tool", 18) }} {{ _("Forms") }} {{ scope(false) }}</h2></div>
   {% call setting("Remember inputs", "Each tool opens with the values you used last time (uploaded files are not kept).") %}

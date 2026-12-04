@@ -39,6 +39,14 @@ The lab's reagent and consumables inventories:
 - **On a client** (`role = "client"`, `sync.py`): a copy of the server's repository (no git), edited offline. Each
   change waits in `client-outbox.json` and the server applies it as the person; a cell someone changed meanwhile comes
   back as a conflict for the person (`client-conflicts.json`). New rows get their number from the server. A note's files aren't in the copy: each is fetched from the server when first opened (`sync.file`) and kept in `info-files/<id>/`, beside the copy. A note with files, and a reply, go straight to the server (`sync.call`): they need it reachable; a text note waits in the outbox like any change.
+- **On its own** (`role = "standalone"`: the MISTER PLIS app without a lab server; `standalone.py`): the client's
+  copy, queue and conflicts, with GitHub standing in for the lab's server, through GitHub's API (no git): a sync reads
+  the branch's newest commit, applies the waiting changes to its files with this module's own code (`sync.apply_ops`),
+  each one a commit on GitHub with the person's name, moves the branch forward (never forced; if it moved meanwhile, the
+  sync starts again from GitHub's newest), then takes the result in as the copy. What only the repository's own copy
+  does (a note with files or a reply, a note dealt with or deleted, the columns, an empty inventory) is done on GitHub at
+  once (`GitHubSync.direct`, `call`). The repository and its token are set on Settings (Reagents & consumables; Tools &
+  GitHub); conflicts are kept or dropped there.
 - **Labels:** the portion labels use the base's label printer (`mister_plis/labels.py`). Its layout options (a
   category letter in a square, a large number on the right, GHS pictograms) are generic, so the renderer stayed in
   the base; this module only fills them in.

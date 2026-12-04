@@ -4,6 +4,19 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.44.0 — 2026-12-04
+
+- **MISTER PLIS on its own: the MISTER PLIS app without a lab server** (`role = "standalone"`; the app asks at its
+  first start, from its version 0.6.0). No sign-in and no pairing. Its tools are downloaded from GitHub (the basic
+  tools at once; the lab's own by their repository, Settings → Tools & GitHub, where private repositories get a
+  token), and the reagents and consumables sync with the lab's GitHub repository directly, without git: changes made
+  on the computer wait there, even offline, and each reaches GitHub as a commit with the person's name; a cell changed
+  on GitHub meanwhile is shown on Settings → Reagents & consumables to keep yours or GitHub's. Labels print to the
+  printer set on Exports & printing. docs/CLIENT.md, "On its own".
+- **Choose the tools in the sidebar** (Settings → You → Tools in the sidebar): untick the ones you don't use and the
+  sidebar keeps only the rest — Solution & dilution and Chlorophyll, say. They stay on the All tools page; a tool
+  added later is shown until you untick it. Per browser, like the other settings on You, on the server and in the app.
+
 ## 0.43.3 — 2026-12-04
 
 - **The Mac server's notifications come from MISTER PLIS Server,** with its name and icon, instead of from Script

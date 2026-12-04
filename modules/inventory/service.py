@@ -336,6 +336,8 @@ class Inventory:
         self.fetch_file: Callable[[str, Path], None] | None = None
         # …and how a note with files, or a reply, is sent there at once: (name, fields, files) → the server's answer
         self.call_server: Callable[[str, dict, list], dict] | None = None
+        # On MISTER PLIS on its own (role = "standalone"): the copy is synced with GitHub directly (standalone.py)
+        self.github = None
 
     @property
     def on_client(self) -> bool:
@@ -372,6 +374,8 @@ class Inventory:
         """Start an empty reagents workbook (a new lab), when there is none: on an inventory kept on this server only,
         or once a sync has shown the repository has none — never before, so a repository's own workbook isn't
         shadowed. The consumables' workbook follows by itself."""
+        if self.main.github is not None and self.main is self and not self.xlsx.exists():
+            return bool(self.github.direct(self.BOOK, "start_workbook", user))
         if self.main is not self or self.on_client or self.xlsx.exists() or (self.repo / ".git" / "MERGE_HEAD").exists():
             return False
         if self.url and not self.settings()["synced_at"]:
@@ -401,6 +405,8 @@ class Inventory:
         synced (or had no repository) stays, and goes to the new repository at the next sync."""
         if self.main is not self:
             return self.main.set_repository(url, branch)
+        if self.github is not None:
+            return self.github.set_repository(url, branch)
         url = gitutil.address(gitutil.check_address(url))
         branch = gitutil.check_branch(branch)
         with self.lock:
@@ -784,6 +790,8 @@ class Inventory:
         return self.save(vals, user, rid)
 
     def set_columns(self, changes: list, display: dict, user: str = "") -> None:
+        if self.main.github is not None:
+            return self.main.github.direct(self.BOOK, "set_columns", changes, display, user)
         self._server_only()
         """Rename columns on screen (label_pl / label_en in the `columns` sheet) and choose the quick filters, the
         list columns and what goes on the printed list (mister_plis.json)."""
@@ -840,6 +848,8 @@ class Inventory:
             self.commit(self.SHOWN, user, ["Action: fields"])
 
     def history(self, rid: str = "", limit: int = 100) -> list[dict]:
+        if self.main.github is not None:
+            return self.main.github.history(rid, limit)
         if not self.has_commits():
             return []
         args = ["log", f"-n{max(1, min(limit, 1000))}", "--format=%H%x1f%an%x1f%at%x1f%s%x1e"]
@@ -914,6 +924,8 @@ class Inventory:
         return item
 
     def set_info(self, iid: str, status: str, user: str = "") -> dict:
+        if self.main.github is not None:
+            return self.main.github.direct(self.BOOK, "set_info", iid, status, user)
         self._server_only()
         if status not in ("new", "done") or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}", iid or ""):
             raise ToolError("Unknown status.")
@@ -1066,6 +1078,8 @@ class Inventory:
             self._book = None
 
     def delete_info(self, iid: str, user: str = "") -> None:
+        if self.main.github is not None:
+            return self.main.github.direct(self.BOOK, "delete_info", iid, user)
         self._server_only()
         with self.lock:
             self._no_merge()
@@ -1163,6 +1177,8 @@ class Inventory:
                     code, out = self.git("log", "--reverse", "--format=%ct", f"{self.remote_ref}..HEAD")
                     first = out.split()[0] if code == 0 and out.split() else ""
                     d["waiting_since"] = int(first) if first.isdigit() else None
+        if self.github is not None:
+            d.update(self.github.status_extra())
         return d
 
     def _merge_workbook(self, path: str) -> tuple[bool, str]:
@@ -1249,6 +1265,8 @@ class Inventory:
         return True, "\n".join(out)
 
     def sync(self, user: str = "") -> dict:
+        if self.main.github is not None:
+            return self.main.github.sync(user)
         self._server_only()
         return self._sync(user)
 
@@ -1493,7 +1511,7 @@ class Inventory:
         return trailers
 
     def auto_sync_loop(self) -> None:  # pragma: no cover - a background thread
-        if self.on_client:
+        if self.on_client and self.github is None:
             return
         last = 0.0
         while True:

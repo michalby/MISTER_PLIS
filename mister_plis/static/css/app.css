@@ -1216,3 +1216,12 @@ details.setup-group > summary .muted { font-size: 13px; }
 .notify-browser .seg { grid-column: auto; grid-row: auto; }
 .notify-kind { grid-template-columns: minmax(0, 1fr); }
 #notify-prefs .hint, #notify-desktop-panel .panel-text { padding: 0 20px; }
+
+/* Settings → You → Tools in the sidebar */
+.tool-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 20px; padding: 4px 20px 12px; }
+.tool-pick-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tool-pick-group legend { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); padding: 0 0 4px; }
+.tool-pick-item { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
+.tool-pick-item span { display: inline-flex; align-items: center; gap: 6px; }
+#sidebar-tools > .seg { margin: 0 20px 16px; }
+.side-more { opacity: .7; font-size: 13px; }

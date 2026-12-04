@@ -51,15 +51,18 @@ KINDS: list[Kind] = [
          {"client": "A job this computer sent to the lab's server has come back, finished or failed."},
          "everyone"),
     Kind("job_here", "Long jobs on this computer",
-         {"client": "A tool that ran on this computer for more than 2 minutes finished or failed (a quick one you watch yourself)."},
+         {"client": "A tool that ran on this computer for more than 2 minutes finished or failed (a quick one you watch yourself).",
+          "standalone": "A tool that ran on this computer for more than 2 minutes finished or failed (a quick one you watch yourself)."},
          "everyone"),
     Kind("sync_ok", "Syncs that worked",
          {"server": "The lab's data (reagents, notes…) synced with its repository and something changed, or syncing works again.",
-          "client": "This computer synced with the lab's server and jobs were sent or received (those not announced already), or syncing works again."},
+          "client": "This computer synced with the lab's server and jobs were sent or received (those not announced already), or syncing works again.",
+          "standalone": "The lab's data (the inventory…) synced with GitHub and something changed, or syncing works again."},
          "admins"),
     Kind("sync_failed", "Syncs that failed",
          {"server": "Syncing the lab's data with its repository stopped working.",
-          "client": "Syncing with the lab's server stopped working (not while you are simply away from the lab's network)."},
+          "client": "Syncing with the lab's server stopped working (not while you are simply away from the lab's network).",
+          "standalone": "Syncing the lab's data (the inventory…) with GitHub stopped working."},
          "admins"),
     Kind("conflicts", "Changes that need a look",
          {"client": "A change made here that the lab's server didn't take: it waits for your choice on the Lab server page."}, "everyone"),
@@ -302,7 +305,7 @@ class Notifications:
             self.add("job_back", "Back from the lab's server: {tool} failed" if failed else "Back from the lab's server: {tool}",
                      body, values=values, translated=tr_keys, level=level, link=link)
             return
-        if self.role == "client":
+        if self.role in ("client", "standalone"):  # the app on one person's computer: only its long jobs
             if job.started and job.finished and job.finished - job.started >= LONG:
                 self.add("job_here", "{tool} failed" if failed else "{tool} finished", body, values=values,
                          translated=tr_keys, level=level, link=link)

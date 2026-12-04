@@ -108,7 +108,7 @@ def settings_access(request: Request) -> Person:
 
     if role.is_client():
         raise HTTPException(404, tr("This is changed on the lab's server, not on this computer."))
-    return _admin(request)
+    return _admin(request)  # standalone: its one person, open (no accounts), may change everything
 
 
 def client_settings_access(request: Request) -> Person:

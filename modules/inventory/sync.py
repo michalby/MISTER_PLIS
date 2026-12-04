@@ -399,6 +399,20 @@ def call(svc, name: str, fields: dict, files: list, person) -> dict:
     raise ToolError("The lab's server doesn't know this.")
 
 
+def standalone_status(svc) -> dict | None:
+    """On its own (standalone.py): for the MISTER PLIS app's icon; None while no repository is set."""
+    inv = svc.inventory
+    if inv.github is None or not inv.url:
+        return None
+    st = inv.github.status_extra()
+    return {"last_sync": st["synced_at"], "last_error": st["last_error"], "offline": st["offline"],
+            "offline_why": st["offline_why"], "queued": st["queued"], "conflicts": st["conflicts"]}
+
+
+def standalone_sync(svc) -> dict:
+    return svc.inventory.sync("MISTER PLIS")
+
+
 SYNC = SyncSpec(on_client="copy", revision=revision, snapshot=snapshot, apply_snapshot=apply_snapshot,
                 pending_ops=pending_ops, apply_ops=apply_ops, ops_done=ops_done, conflicts=conflicts, resolve=resolve,
-                file=file, call=call)
+                file=file, call=call, standalone_status=standalone_status, standalone_sync=standalone_sync)

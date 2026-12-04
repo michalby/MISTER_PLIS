@@ -72,7 +72,7 @@ def _mount(app: FastAPI, router) -> None:
 def create_app(*, with_modules: bool = True) -> FastAPI:
     """The app for this process's role (role.ROLE, read now). ``with_modules``: load the modules into it (once per
     process: a second app, built by a test as a client, goes without)."""
-    from .routes import accounts, client, jobs, lab, labels, pages, setup, system, toolsources
+    from .routes import accounts, client, jobs, lab, labels, pages, setup, standalone, system, toolsources
 
     # The API's reference (/api/docs) only where this machine asks for it (api_docs = 1): it maps every route for anyone
     app = FastAPI(title="MISTER PLIS", version=__version__, lifespan=lifespan, redoc_url=None,
@@ -91,6 +91,10 @@ def create_app(*, with_modules: bool = True) -> FastAPI:
         routers += [accounts.router, lab.router, system.router, toolsources.router, setup.router]
     if role.can("sync_client"):
         routers.append(client.router)
+    if role.can("own_computer"):  # the MISTER PLIS app's: its notifications, Quit
+        routers.append(client.own)
+    if role.can("tool_downloads"):  # on its own: Settings → Tools & GitHub, Sync now from the app
+        routers.append(standalone.router)
     for r in routers:
         _mount(app, r)
     if role.can("sync_server"):  # the sync API for the clients (mister_plis/sync/server.py), and Settings → Devices

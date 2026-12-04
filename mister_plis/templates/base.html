@@ -53,7 +53,9 @@
         {% if item.icon_template %}{% with galaxy_id = "-side-" ~ item.id, galaxy_size = 20 %}{% include item.icon_template %}{% endwith %}{% else %}{{ icon(item.icon, 18) }}{% endif %}<span>{{ _(item.label) }}</span>
       </a>
       {% endfor %}
-      {% for cat, items in categories %}
+      {% for cat, all_items in categories %}
+      {% set items = all_items|rejectattr("id", "in", hidden_tools)|list %}{# Settings → You → Tools in the sidebar #}
+      {% if items %}
       <div class="side-group">
         <div class="side-heading">{{ _(cat) }}</div>
         {% for t in items %}
@@ -62,7 +64,9 @@
         </a>
         {% endfor %}
       </div>
+      {% endif %}
       {% endfor %}
+      {% if hidden_tools %}<a href="/settings#you" class="side-link side-more" title="{{ _('Choose which tools are in the sidebar') }}">{{ icon("settings", 18) }}<span>{{ _("Choose tools…") }}</span></a>{% endif %}
     </nav>
 
     <div class="side-foot">

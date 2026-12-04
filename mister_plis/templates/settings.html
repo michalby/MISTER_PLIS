@@ -29,4 +29,5 @@
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/js/label.js?v={{ asset_v }}"></script>
-<script src="/static/js/settings.js?v={{ asset_v }}"></script>{% endblock %}
+<script src="/static/js/settings.js?v={{ asset_v }}"></script>
+{% if standalone_role %}<script src="/static/js/standalone.js?v={{ asset_v }}"></script>{% endif %}{% endblock %}

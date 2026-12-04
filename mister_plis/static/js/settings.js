@@ -8,6 +8,20 @@
       if (name === "lang") { location.reload(); return; }
       MP.toast(MP.t("Saved"));
     }));
+    // Settings → You → Tools in the sidebar: the unticked ones are left out (a cookie, like the other settings)
+    const pick = MP.$("#tool-pick");
+    if (pick) {
+      const boxes = () => [...pick.querySelectorAll("input[data-tool]")];
+      const known = new Set(boxes().map((b) => b.dataset.tool));
+      const save = () => {
+        // tools hidden earlier that aren't loaded now (a source switched off) stay hidden
+        const kept = (MP.prefs.tools_hidden || "").split(",").filter((t) => t && !known.has(t));
+        MP.setPref("tools_hidden", [...kept, ...boxes().filter((b) => !b.checked).map((b) => b.dataset.tool)].join(","));
+        MP.toast(MP.t("Saved. The sidebar changes on the next page."));
+      };
+      boxes().forEach((b) => b.addEventListener("change", save));
+      MP.$("#tool-pick-all")?.addEventListener("click", () => { boxes().forEach((b) => { b.checked = true; }); save(); });
+    }
     const nameInput = MP.$("#pref-name");
     nameInput?.addEventListener("change", () => {
       const v = nameInput.value.trim().replace(/\s+/g, " ");

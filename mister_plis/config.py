@@ -179,13 +179,14 @@ def load_settings() -> Settings:
         if isinstance(v, list):
             v = os.pathsep.join(str(x) for x in v)
         clean[k] = int(v) if isinstance(default, int) else str(v)
-    if clean.get("role") not in (None, "server", "client"):
-        print(f"config.toml: role {clean['role']!r} is neither \"server\" nor \"client\" — taken as \"server\".", file=sys.stderr)
+    if clean.get("role") not in (None, "server", "client", "standalone"):
+        print(f"config.toml: role {clean['role']!r} is not \"server\", \"client\" or \"standalone\" — taken as \"server\".", file=sys.stderr)
         clean["role"] = "server"
-    if clean.get("role") == "client":  # a client: only its own window uses it
+    if clean.get("role") in ("client", "standalone"):  # the app on one person's computer: only its own window uses it
         clean.setdefault("host", "127.0.0.1")
         clean.setdefault("files_origin", "off")
-        clean.setdefault("fetch_tool_sources", 0)
+        if clean["role"] == "client":  # its tools come from the lab's server; standalone downloads its own
+            clean.setdefault("fetch_tool_sources", 0)
     return Settings(**clean, explicit=frozenset(k for k in clean if k in values))
 
 

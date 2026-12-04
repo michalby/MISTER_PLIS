@@ -38,6 +38,7 @@ class Services:
     toolsources = None
     sync_svc = None  # on the lab's server: the sync API's parts (devices, journal…; mister_plis/sync/server.py)
     sync_client = None  # on a client: the sync engine (mister_plis/sync/client.py)
+    tool_downloads = None  # on its own (standalone): the tool sources downloaded from GitHub (mister_plis/tooldownloads.py)
     templates = None  # the pages' Jinja templates (mister_plis/web/render.py)
     built = False
 
@@ -468,6 +469,8 @@ def build() -> Services:
         svc.lab_accounts.on_password_changed = revoke
     if role_mod.can("sync_client"):
         _client_engine()
+    if role_mod.can("tool_downloads"):
+        _standalone()
     svc.built = True
     return svc
 
@@ -547,13 +550,33 @@ def _client_engine() -> None:
         watch_shell(int(os.environ["MISTER_PLIS_SHELL_PID"]), lambda: os._exit(0))
 
 
+def _standalone() -> None:
+    """On its own (role = "standalone"): the tool sources downloaded from GitHub (mister_plis/tooldownloads.py), before
+    this machine's own tool_folders; and stop when the MISTER PLIS app is gone."""
+    from .tooldownloads import ToolDownloads
+
+    dl = svc.tool_downloads = ToolDownloads(settings.data_path)
+
+    def tools() -> None:
+        folders = dl.folders()
+        svc.toolsources.local_paths = [*settings.tool_folder_paths(), *folders]
+        svc.toolsources.local_bundled = {p for p in folders if p in dl.bundled_folders()}
+
+    tools()
+    dl.on_tools = tools  # which folders to load (the tools themselves are loaded again by whoever changed them)
+    if os.environ.get("MISTER_PLIS_SHELL_PID", "").isdigit():
+        from .sync.client import watch_shell
+
+        watch_shell(int(os.environ["MISTER_PLIS_SHELL_PID"]), lambda: os._exit(0))
+
+
 SHELL_APIS = [1]  # the client app's contracts this MISTER PLIS speaks (docs/CLIENT.md, MISTER_PLIS_SHELL_API)
 
 
 def shell_api_problem() -> str:
     """On a client: why the app that started this MISTER PLIS speaks a contract it doesn't (MISTER_PLIS_SHELL_API), "" if fine."""
     given = os.environ.get("MISTER_PLIS_SHELL_API", "").strip()
-    if not role_mod.is_client() or not given:
+    if not role_mod.own_computer() or not given:
         return ""
     try:
         if int(given) in SHELL_APIS:

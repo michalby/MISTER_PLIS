@@ -96,6 +96,21 @@ def setup(ctx):
         consumables = Consumables(inv)
         calculator = Calculator(ctx.services.registry, _setting(ctx, "calculator", inv.stored()))
         return SimpleNamespace(inventory=inv, consumables=consumables, calculator=calculator)
+    if getattr(ctx.services, "role", "server") == "standalone":  # on its own: a copy synced with GitHub directly
+        from .standalone import GitHubSync
+
+        stored = Inventory(ctx.services.data_path, root=root).stored()
+        inv = Inventory(ctx.services.data_path, _setting(ctx, "repo", stored), _setting(ctx, "branch", stored), root=root)
+        inv.copy_mode = True
+        inv.locked = sorted(k for k in ("repo", "branch") if k in ctx.settings)
+        engine = GitHubSync(inv)
+        inv.fetch_file = engine.fetch_file
+        inv.call_server = engine.call
+        consumables = Consumables(inv)
+        calculator = Calculator(ctx.services.registry, _setting(ctx, "calculator", stored))
+        _notify_syncs(inv, getattr(ctx.services, "notifications", None), "Reagents & consumables",
+                      lambda: engine.state().get("head") or "", "/reagents")
+        return SimpleNamespace(inventory=inv, consumables=consumables, calculator=calculator)
     probe = Inventory(ctx.services.data_path, root=root)
     _migrate(probe, ctx.settings)
     stored = probe.stored()
@@ -208,7 +223,7 @@ def register(app, ctx, svc) -> None:
 
 
 def _sync_loop(svc) -> None:  # pragma: no cover - a background thread
-    if not svc.inventory.on_client:
+    if not svc.inventory.on_client or svc.inventory.github is not None:
         svc.inventory.auto_sync_loop()
 
 
@@ -233,4 +248,5 @@ module = Module(
     lab_settings=lab_settings,
     configure=configure,
     sync=SYNC,  # on a client: a copy of the server's, edited offline and sent back (sync.py)
+    standalone=True,  # on its own: the same copy, synced with GitHub directly (standalone.py)
 )

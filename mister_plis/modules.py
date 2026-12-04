@@ -131,6 +131,11 @@ class SyncSpec:
     # on the server: something a client may do only while it reaches the server (too large or too live for its queue)
     # (service, name, fields, files [(name, bytes)], person) → a JSON-able dict; a ToolError says what is wrong
     call: Callable[[Any, str, dict, list, Any], dict] | None = None
+    # on its own (role "standalone", Module.standalone): the module syncs its data itself (with GitHub, say). Its state
+    # for the MISTER PLIS app's icon (service) → {"last_sync", "last_error", "offline", "offline_why", "queued",
+    # "conflicts"} (None while it has nowhere to sync with), and a sync now (service) → {"ok", …}
+    standalone_status: Callable[[Any], dict | None] | None = None
+    standalone_sync: Callable[[Any], dict] | None = None
 
 
 @dataclass
@@ -171,6 +176,9 @@ class Module:
     configure: Callable[["ModuleContext", Any, dict, bool, str], list] | None = None
     # its data on the clients that sync with this server (SyncSpec above); None: the module isn't on a client
     sync: SyncSpec | None = None
+    # whether it runs on MISTER PLIS on its own (role "standalone": the app without a lab server); its setup then
+    # sees ctx.services.role == "standalone" and keeps its data without the lab's server (docs/CLIENT.md)
+    standalone: bool = False
 
 
 @dataclass
@@ -214,7 +222,8 @@ class Modules:
     def load(self, app, enabled, services, storage: Path, data: Path, settings_for: Callable[[str], dict], templates_env,
              role: str = "server") -> None:
         """Import, set up and register every enabled module (``enabled``: ids, or None for all there are). On a client
-        (``role`` "client") only the modules whose data comes to clients (``sync.on_client == "copy"``)."""
+        (``role`` "client") only the modules whose data comes to clients (``sync.on_client == "copy"``); on its own
+        (``role`` "standalone") only those that say they run there (``Module.standalone``)."""
         root = str(MODULES_DIR.parent)
         if root not in sys.path:
             sys.path.insert(0, root)
@@ -227,6 +236,9 @@ class Modules:
                 if mod.api != API:
                     raise TypeError(f"written for module API {mod.api}; this MISTER PLIS has {API}")
                 if role == "client" and (mod.sync is None or mod.sync.on_client != "copy"):
+                    self.server_only.append(mid)
+                    continue
+                if role == "standalone" and not mod.standalone:
                     self.server_only.append(mid)
                     continue
                 ctx = ModuleContext(mid, storage / "modules" / mid, data / "modules" / mid, settings_for(mid), services)
@@ -266,6 +278,11 @@ class Modules:
         for mid, l in self.loaded.items():
             for fn in l.module.threads:
                 threading.Thread(target=fn, args=(l.service,), daemon=True, name=f"module-{mid}-{getattr(fn, '__name__', 'loop')}").start()
+
+    def standalone_specs(self) -> list[tuple[str, SyncSpec, Any]]:
+        """(id, SyncSpec, service) of each loaded module that syncs its data itself on its own (role "standalone")."""
+        return [(mid, l.module.sync, l.service) for mid, l in self.loaded.items()
+                if l.module.standalone and l.module.sync is not None and l.module.sync.standalone_status is not None]
 
     def sync_specs(self) -> list[tuple[str, SyncSpec, Any]]:
         """(id, SyncSpec, service) of each loaded module whose data goes to clients."""

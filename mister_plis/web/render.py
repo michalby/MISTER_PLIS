@@ -13,7 +13,7 @@ from .. import __version__, access, role, updater
 from ..feedback import KINDS as FEEDBACK_KINDS
 from ..i18n import LANGS, tn, tr, trc
 from ..icons import ICONS, icon_svg
-from ..prefs import from_cookies
+from ..prefs import from_cookies, hidden_tools
 from ..services import PKG, svc
 
 templates = Jinja2Templates(directory=PKG / "templates")
@@ -27,6 +27,7 @@ def _search_text(t) -> str:
 
 templates.env.globals.update(
     client_role=role.is_client(),  # a plain bool, as before; page() sets it again for each page
+    standalone_role=role.is_standalone(),  # MISTER PLIS on its own (the app without a lab server)
     can=role.can, icon=icon_svg, tone=lambda cat: sum(map(ord, cat.lower())) % 6, _=tr, _n=tn, _c=trc,
     search_text=_search_text, langs=LANGS, unavailable=lambda tool: svc.unavailable(tool),
     runs_on_server=lambda tool: svc.runs_on_server(tool),
@@ -44,6 +45,7 @@ def page(request: Request, name: str, **ctx) -> HTMLResponse:
     from .. import fileorigin
 
     templates.env.globals["client_role"] = role.is_client()  # the role (tests may build a client app in-process)
+    templates.env.globals["standalone_role"] = role.is_standalone()
     running = updater.RUNNING
     prefs = from_cookies(request.cookies)
     base = {
@@ -53,6 +55,7 @@ def page(request: Request, name: str, **ctx) -> HTMLResponse:
         "asset_v": asset_version(),
         "lab_name": svc.lab_name,
         "categories": svc.registry.by_category(),
+        "hidden_tools": hidden_tools(prefs),  # left out of the sidebar by this person (Settings → You)
         "broken": svc.registry.broken,
         "path": request.url.path,
         "hide_side_panels": False,  # a full-page space (Time Machine, the inventory…): no side panels
@@ -66,5 +69,6 @@ def page(request: Request, name: str, **ctx) -> HTMLResponse:
         "max_upload": svc.backups.max_upload_bytes(),  # the largest file one may upload (the browser checks first)
         "files_origin": fileorigin.origin_for(request),  # stored files' own address, "" for none (fileorigin.py)
         "client_role": role.is_client(),
+        "standalone_role": role.is_standalone(),
     }
     return templates.TemplateResponse(request, name, {**base, **ctx})

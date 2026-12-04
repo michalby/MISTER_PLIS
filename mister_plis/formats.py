@@ -26,6 +26,7 @@ WRITES = {
     "sync_journal": 1,      # <data>/sync/journal.jsonl (sync.journal)
     "sync_client": 1,       # a client's <data>/sync/client.json (sync.client.FORMAT)
     "sync_manifest": 1,     # a job's files as the sync sends them (sync.manifest.VERSION)
+    "tool_downloads": 1,    # standalone: <data>/tool-downloads.json (tooldownloads.FORMAT)
 }
 
 # what this version can read: (oldest, newest)
@@ -45,6 +46,7 @@ READS = {
     "sync_journal": (1, 1),
     "sync_client": (1, 1),
     "sync_manifest": (1, 1),
+    "tool_downloads": (1, 1),
 }
 
 

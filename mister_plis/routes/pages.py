@@ -57,6 +57,8 @@ def jobs_page(request: Request):
 SETTINGS_TABS = [("you", "You", "user", 10), ("exports", "Exports & printing", "download", 20), ("tools", "Tools", "tool", 30),
                  ("jobs", "Jobs & backup", "folder", 40), ("people", "People", "user", 80), ("server", "Server & updates", "sync", 90)]
 CLIENT_TABS = ("you", "exports")  # a client's own settings: the rest are the lab's, changed on its server
+# on its own (standalone): its own settings, its tools from GitHub, and the modules' tabs (their GitHub sync)
+STANDALONE_TAB = ("github", "Tools & GitHub", "tool", 30)
 
 
 @router.get("/settings", response_class=HTMLResponse)
@@ -67,7 +69,12 @@ def settings_page(request: Request, tab: str = ""):
     tabs += [{**t, "template": "settings/module.html"} for t in svc.modules.settings_tabs()]
     if access.current(request).role != "admin":  # what only admins see: the server itself
         tabs = [t for t in tabs if t["id"] != "server"]
-    if not role.can("lab_settings"):  # a client: only its own settings; the lab's are on the lab's server
+    if role.is_standalone():  # its own settings, its tools from GitHub, the modules' tabs
+        i, label, ic, o = STANDALONE_TAB
+        own = {m["id"] for m in svc.modules.settings_tabs()}
+        tabs = [t for t in tabs if t["id"] in CLIENT_TABS or t["id"] in own]
+        tabs.append({"id": i, "label": label, "icon": ic, "order": o, "template": f"settings/{i}.html"})
+    elif not role.can("lab_settings"):  # a client: only its own settings; the lab's are on the lab's server
         tabs = [t for t in tabs if t["id"] in CLIENT_TABS]
     tabs.sort(key=lambda t: t["order"])
     default = tab if any(t["id"] == tab for t in tabs) else tabs[0]["id"]
@@ -156,7 +163,7 @@ def api_version():
 
     out = {"version": __version__, "commit": updater.RUNNING["commit"], "short": updater.RUNNING["short"],
            "started": updater.STARTED_AT, "instance_id": labsetup.read_state().get("instance", {}).get("id", ""),
-           "formats": WRITES, "shell_api": SHELL_APIS}
+           "formats": WRITES, "shell_api": SHELL_APIS, "roles": list(role.ROLES), "role": role.ROLE}
     problem = shell_api_problem()
     if problem:
         out["shell_problem"] = problem
@@ -166,6 +173,10 @@ def api_version():
 @router.get("/api/client/status")
 def api_client_status():
     """The client app's status line (its tray icon; docs/CLIENT.md). On the lab's server: only its role."""
+    if role.is_standalone():
+        from .standalone import standalone_status
+
+        return standalone_status()
     if not role.can("sync_client") or svc.sync_client is None:
         return {"role": role.ROLE}
     out = {"role": "client", **svc.sync_client.status()}
@@ -181,7 +192,7 @@ def viewer(request: Request):
     """Who reads the notifications: a client's one person, else the signed-in account (or, without accounts, the name)."""
     from ..notify import Viewer
 
-    if role.is_client():
+    if role.own_computer():
         return Viewer("me", admin=True)
     p = access.current(request)
     return Viewer(f"account:{p.account}" if p.account else f"name:{p.name}", p.name, p.account, p.role == "admin")

@@ -14,6 +14,7 @@
     const box = $("#rg-sync");
     let st;
     try { st = await api("/api/reagents/status"); } catch (err) { put(box, errorBox(err)); return; }
+    if (st.standalone) { standalonePanel(box, st); return; }
     const inFolder = !!st.folder;  // repo is a git repository in a folder on this machine, not on GitHub
     const log = el("div", { class: "sync-log", hidden: true });
     const syncBtn = el("button", { class: "btn btn-primary", disabled: !st.enabled }, MP.icon("sync", 16), inFolder ? MP.t("Sync with the folder") : MP.t("Sync with GitHub"));
@@ -85,6 +86,81 @@
             : MP.t("On: each change goes to GitHub within a minute. Off: GitHub's changes come in, the lab's stay on this server. Nothing is ever forced.")))),
         el("label", { class: "rg-auto" }, el("span", {}, MP.t("Sync automatically")), el("div", { class: "control" }, auto))),
       el("div", { class: "sync-actions" }, syncBtn), log);
+  }
+
+  // MISTER PLIS on its own (no lab server): the copy here is synced with GitHub directly (standalone.py); changes
+  // made here wait until the next sync, and one GitHub didn't take waits for the person's choice
+  function standalonePanel(box, st) {
+    const log = el("div", { class: "sync-log", hidden: true });
+    const syncBtn = el("button", { class: "btn btn-primary", disabled: !st.enabled }, MP.icon("sync", 16), MP.t("Sync with GitHub"));
+    syncBtn.addEventListener("click", async () => {
+      syncBtn.disabled = true; log.hidden = false; put(log, el("div", { class: "muted" }, MP.t("Syncing…")));
+      try {
+        const r = await api("/api/reagents/sync", { method: "POST" });
+        put(log, ...r.steps.map((s) => el("div", { class: "step" }, el("div", { class: `step-head ${s.ok ? "ok" : "bad"}` }, MP.icon(s.ok ? "check" : "alert", 14), s.name), s.output ? el("pre", {}, s.output) : null)));
+        if (r.ok) { MP.toast(MP.t("Synced")); setTimeout(() => { syncPanel(); historyPanel(); }, 600); }
+      } catch (err) { put(log, errorBox(err)); }
+      syncBtn.disabled = false;
+    });
+    const auto = el("select", {}, [[0, MP.t("only by hand")], [15, MP.t("every 15 min")], [60, MP.t("every hour")], [240, MP.t("every 4 hours")]].map(([v, t]) => el("option", { value: v }, t)));
+    auto.value = String(st.auto_minutes);
+    auto.addEventListener("change", async () => { try { await api("/api/reagents/settings", { json: { auto_minutes: +auto.value } }); MP.toast(MP.t("Saved")); } catch (err) { MP.toast(err.message, 5000); } });
+    const repoIn = el("input", { type: "text", value: st.repo || "", placeholder: "your-lab/inventory", "aria-label": MP.t("Repository") });
+    const branchIn = el("input", { type: "text", value: st.branch || "main", placeholder: "main", "aria-label": MP.t("Branch") });
+    const repoForm = el("form", { class: "rg-repo-form", hidden: st.enabled },
+      el("label", {}, el("span", {}, MP.t("Repository")), repoIn),
+      el("label", {}, el("span", {}, MP.t("Branch")), branchIn),
+      el("small", { class: "muted" }, MP.t("The lab's inventory repository on GitHub: https://github.com/owner/name, or owner/name. It must have at least one file (a README); the workbooks are started there if it has none.")),
+      el("div", { class: "sync-actions" }, el("button", { class: "btn btn-primary", type: "submit" }, MP.t("Use this repository"))));
+    repoForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api("/api/reagents/repository", { json: { repo: repoIn.value.trim(), branch: branchIn.value.trim() } });
+        MP.toast(r.kept ? MP.t("Saved. The old copy is kept as {path}", { path: r.kept }) : MP.t("Saved"), r.kept ? 8000 : 3000);
+        syncPanel(); historyPanel();
+      } catch (err) { MP.toast(err.message, 6000); }
+    });
+    const kv = [
+      [MP.t("GitHub repository"), el("span", {}, st.enabled ? el("code", {}, st.repo) : el("span", { class: "muted" }, MP.t("none yet")), " ",
+        st.locked ? null : el("button", { class: "btn btn-small", type: "button", onclick: () => { repoForm.hidden = !repoForm.hidden; } }, MP.t("Change…")))],
+      [MP.t("Branch"), el("code", {}, st.branch)],
+      [MP.t("Token"), st.token ? MP.t("found") : el("span", {}, el("span", { class: "muted" }, MP.t("none: enough for a public repository only")), " ",
+        el("a", { class: "link", href: "#github" }, MP.t("Add one on Tools & GitHub")))],
+      [MP.t("Workbook"), st.has_workbook ? el("span", {}, el("code", {}, st.workbook), " · ", MP.tn(st.reagents, "{n} reagent", "{n} reagents"))
+        : el("span", { class: "muted" }, st.enabled ? MP.t("not here yet — sync to download it") : MP.t("none yet"))],
+      [MP.t("Last sync"), st.synced_at ? MP.datetime(st.synced_at) : MP.t("never")],
+      [MP.t("Waiting"), MP.tn(st.queued || 0, "{n} change made here, not on GitHub yet", "{n} changes made here, not on GitHub yet")],
+    ];
+    const conflicts = el("div", { class: "rg-conflicts" });
+    put(box,
+      el("div", { class: "panel-head" }, el("h2", {}, MP.icon("flask", 18), MP.t("Reagents and consumables: inventory on GitHub")), el("span", { class: `badge ${st.enabled ? "ok" : ""}` }, st.enabled ? MP.t("connected") : MP.t("local only"))),
+      el("p", { class: "panel-text" }, MP.t("This computer works without a lab server: the reagents and consumables are the lab's workbooks in a GitHub repository. Changes made here wait on this computer, even offline, and each goes to GitHub as a commit with your name at the next sync. A cell someone changed on GitHub meanwhile isn't overwritten: it is shown below, for you to choose.")),
+      st.offline ? el("div", { class: "alert" }, MP.icon("alert", 16), el("span", {}, MP.t("GitHub can't be reached: the changes made here wait."), " ", st.offline_why)) : null,
+      st.last_error ? el("div", { class: "alert alert-error" }, MP.icon("alert", 16), el("pre", {}, st.last_error)) : null,
+      el("dl", { class: "kv" }, kv.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+      repoForm, conflicts,
+      el("div", { class: "rg-sync-opts" }, el("label", { class: "rg-auto" }, el("span", {}, MP.t("Sync automatically")), el("div", { class: "control" }, auto))),
+      el("div", { class: "sync-actions" }, syncBtn), log);
+    if (st.conflicts) drawConflicts(conflicts);
+  }
+
+  async function drawConflicts(box) {
+    let d;
+    try { d = await api("/api/standalone/conflicts"); } catch (err) { put(box, errorBox(err)); return; }
+    const show = (v) => Object.entries(v || {}).map(([k, x]) => `${k}: ${x === null || x === undefined || x === "" ? "—" : x}`).join(", ") || "—";
+    put(box, d.items.length ? [el("h3", {}, MP.t("Changes GitHub didn't take")), ...d.items.map((c) => {
+      const choose = (keep) => async (e) => {
+        e.currentTarget.disabled = true;
+        try { await api("/api/standalone/resolve", { json: { module: c.module, id: c.id, keep } }); MP.toast(keep === "yours" ? MP.t("Yours is sent at the next sync") : MP.t("GitHub's is kept")); drawConflicts(box); }
+        catch (err) { MP.toast(err.message, 6000); }
+      };
+      return el("div", { class: "alert" }, el("div", {},
+        el("b", {}, c.title || ""), c.why ? el("div", { class: "muted" }, c.why) : null,
+        el("div", {}, MP.t("Yours"), ": ", show(c.yours)), el("div", {}, MP.t("On GitHub"), ": ", show(c.theirs)),
+        el("div", { class: "sync-actions" },
+          c.yours && Object.keys(c.yours).length ? el("button", { class: "btn btn-small", type: "button", onclick: choose("yours") }, MP.t("Keep mine")) : null,
+          el("button", { class: "btn btn-small", type: "button", onclick: choose("theirs") }, MP.t("Keep GitHub's")))));
+    })] : []);
   }
 
   const TYPES = { text: () => MP.t("Text"), longtext: () => MP.t("Long text"), number: () => MP.t("Number"), date: () => MP.t("Date"),

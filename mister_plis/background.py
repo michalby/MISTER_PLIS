@@ -117,6 +117,16 @@ def fetch_tool_sources(reload) -> None:
         print("fetching the tool sources: " + START["error"], file=sys.stderr, flush=True)
 
 
+def download_tools(reload) -> None:  # pragma: no cover - a background thread
+    """On its own (standalone): the tool sources not downloaded yet (the basic tools at the first start), then loaded."""
+    try:
+        if svc.tool_downloads.ensure():
+            svc.tool_downloads.on_tools()  # the folders to load, then the tools
+            reload()
+    except Exception as e:  # noqa: BLE001 - offline at the first start: tried again at the next one
+        print(f"downloading the tool sources: {e}", file=sys.stderr, flush=True)
+
+
 def start(reload) -> None:
     """The background threads, once the app has started."""
     threading.Thread(target=maintenance_loop, daemon=True, name="maintenance").start()
@@ -124,3 +134,5 @@ def start(reload) -> None:
         threading.Thread(target=auto_update_loop, daemon=True, name="auto-update").start()
     if role.can("tool_sources") and settings.fetch_tool_sources:
         threading.Thread(target=fetch_tool_sources, args=(reload,), daemon=True, name="tool-sources").start()
+    if role.can("tool_downloads") and svc.tool_downloads is not None and settings.fetch_tool_sources:
+        threading.Thread(target=download_tools, args=(reload,), daemon=True, name="tool-downloads").start()

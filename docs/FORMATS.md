@@ -783,3 +783,17 @@ local number>"`, with the client's `"origin"`; the client keeps `client-new-rows
 emptied with each new copy) and the server `client-new-rows-given.json` (`{"format": 1, "given": {"<origin>": {"<book>":
 {"<first local number>": "<number given>"}}}}`, the newest 500 per client and workbook). The copy holds only the
 workbooks, their CSVs, `mister_plis*.json` and `info/`.
+
+## 20. MISTER PLIS on its own (from 0.44.0; `role = "standalone"`, docs/CLIENT.md)
+
+- `<data>/tool-downloads.json` (mister_plis/tooldownloads.py): `{"format": 1, "sources": [{"name", "url", "ref",
+  "commit", "on", "at"?, "error"?}], "bundled": {"<name>": {"on", "commit", "error"}}}` — the tool sources downloaded
+  from GitHub as the archive of one commit, into `<data>/tool-downloads/<name>/` (no `.git`); `bundled`: what is known
+  of bundled-tools.toml's sources here (switched off, the commit downloaded).
+- The inventory (modules/inventory/standalone.py) keeps the client's copy and files (§19: `repo/` without `.git`,
+  `client-outbox.json`, `client-conflicts.json`, `client-new-rows.json`), plus `client-ops-applied.json` and
+  `client-new-rows-given.json` as the server keeps them (it applies its own changes, standing in for the server), and
+  `github.json` (`{"head", "synced_at", "pushed_at"?, "last_error", "offline", "offline_why"}`: the GitHub commit the copy
+  came from); `github-cache/<blob id>` (GitHub's files as last read, by git's blob id) and `github-work/` (during a sync
+  only) are rebuildable.
+- The GitHub tokens are the instance's (§14), set on Settings → Tools & GitHub.
