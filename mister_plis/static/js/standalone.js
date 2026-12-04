@@ -30,14 +30,14 @@
         if (!confirm(MP.t("Remove {name}? Its tools leave this computer; your results stay.", { name: s.name }))) return;
         drawTools((await api(`/api/standalone/tools/${encodeURIComponent(s.name)}`, { method: "DELETE" })).sources);
       }));
-      return el("div", { class: "ts-item" },
-        el("div", { class: "ts-head" },
-          el("label", { class: "tool-pick-item" }, on, el("b", {}, s.name)),
-          s.bundled ? el("span", { class: "badge" }, MP.t("comes with MISTER PLIS")) : null,
-          el("span", { class: "muted small" }, " ", s.url, " · ", s.ref, s.commit ? ` · ${s.commit.slice(0, 7)}` : ""),
-          el("span", { class: "sync-actions" }, update, remove)),
-        s.error ? el("div", { class: "alert alert-error" }, MP.icon("alert", 16), el("span", {}, s.error))
-          : !s.commit ? el("div", { class: "muted small" }, MP.t("not downloaded yet: it is downloaded when this computer reaches GitHub")) : null);
+      return el("div", { class: "ts-row" },
+        el("div", {},
+          el("label", { class: "tool-pick-item ts-title" }, on, el("span", {}, s.name)),
+          el("div", { class: "ts-sub" }, s.bundled ? [MP.t("comes with MISTER PLIS"), " · "] : null,
+            s.url, " · ", s.ref, s.commit ? ` · ${s.commit.slice(0, 7)}` : "")),
+        el("div", { class: "ts-actions" }, update, remove),
+        s.error ? el("div", { class: "ts-note ts-warn" }, s.error)
+          : !s.commit ? el("div", { class: "ts-note muted" }, MP.t("not downloaded yet: it is downloaded when this computer reaches GitHub")) : null);
     }) : el("div", { class: "muted pad" }, MP.t("No tool sources yet.")));
   }
 

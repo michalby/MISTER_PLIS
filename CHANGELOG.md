@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.44.1 — 2026-12-04
+
+- MISTER PLIS on its own: the tool sources on Settings → Tools & GitHub line up with the rest of the panel (the
+  switch and the name were stuck to its left edge).
+
 ## 0.44.0 — 2026-12-04
 
 - **MISTER PLIS on its own: the MISTER PLIS app without a lab server** (`role = "standalone"`; the app asks at its
