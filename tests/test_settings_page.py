@@ -45,6 +45,18 @@ def test_old_addresses_lead_to_the_tabs(client):
 def test_the_sidebar_has_settings_and_feedback(client):
     page = client.get("/").text
     assert 'href="/settings"' in page and 'href="/feedback"' in page and 'href="/system"' not in page
+    # the lab's pages are cards on All tools too; what this person unticked (Settings → You) leaves both
+    assert 'class="tool-card" href="/reagents"' in page and 'href="/tool/toy-calc"' in page
+    client.cookies.set("tools_hidden", "toy-calc,page:/jobs,page:/reagents")
+    try:
+        page = client.get("/").text
+        assert 'href="/tool/toy-calc"' not in page and 'href="/jobs" class="side-link' not in page
+        assert 'href="/reagents"' not in page and 'href="/consumables"' in page
+        assert 'href="/settings#sidebar-tools"' in page
+        you = client.get("/settings").text
+        assert 'data-tool="page:/jobs">' in you and 'data-tool="page:/consumables" checked' in you
+    finally:
+        client.cookies.delete("tools_hidden")
     fb = client.get("/feedback").text
     assert 'id="fb-list"' in fb and 'id="fb-filter"' in fb and "Feedback from the lab" in fb
 

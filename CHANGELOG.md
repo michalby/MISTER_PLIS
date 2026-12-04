@@ -4,6 +4,13 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.45.0 — 2026-12-04
+
+- **The All tools page shows the lab's pages too:** Reagents, Consumables, the Lab notebook… as cards, like the tools.
+- **What you untick on Settings → You leaves the All tools page as well as the sidebar** (now "Pages and tools you
+  use"), and Jobs & results and the lab's pages can be unticked too. A link at the bottom of the All tools page leads
+  back to the choice.
+
 ## 0.44.0 — 2026-12-04
 
 - **MISTER PLIS on its own: the MISTER PLIS app without a lab server** (`role = "standalone"`; the app asks at its

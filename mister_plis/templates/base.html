@@ -47,14 +47,15 @@
 
     <nav class="side-nav">
       <a href="/" class="side-link {% if path == '/' %}active{% endif %}">{{ icon("grid", 18) }}<span>{{ _("All tools") }}</span></a>
-      <a href="/jobs" class="side-link {% if path.startswith('/jobs') %}active{% endif %}">{{ icon("clock", 18) }}<span>{{ _("Jobs & results") }}</span><span class="side-count" id="active-jobs" hidden></span></a>
-      {% for item in module_nav %}
+      {# Settings → You → In the sidebar: what this person left out (prefs.py) #}
+      {% if "/jobs" not in hidden_pages %}<a href="/jobs" class="side-link {% if path.startswith('/jobs') %}active{% endif %}">{{ icon("clock", 18) }}<span>{{ _("Jobs & results") }}</span><span class="side-count" id="active-jobs" hidden></span></a>{% endif %}
+      {% for item in module_nav if item.href not in hidden_pages %}
       <a href="{{ item.href }}" class="side-link side-module side-{{ item.id }} {% if path.startswith(item.match) %}active{% endif %}"{% if item.title %} title="{{ _(item.title) }}"{% endif %}>
         {% if item.icon_template %}{% with galaxy_id = "-side-" ~ item.id, galaxy_size = 20 %}{% include item.icon_template %}{% endwith %}{% else %}{{ icon(item.icon, 18) }}{% endif %}<span>{{ _(item.label) }}</span>
       </a>
       {% endfor %}
       {% for cat, all_items in categories %}
-      {% set items = all_items|rejectattr("id", "in", hidden_tools)|list %}{# Settings → You → Tools in the sidebar #}
+      {% set items = all_items|rejectattr("id", "in", hidden_tools)|list %}
       {% if items %}
       <div class="side-group">
         <div class="side-heading">{{ _(cat) }}</div>
@@ -66,7 +67,7 @@
       </div>
       {% endif %}
       {% endfor %}
-      {% if hidden_tools %}<a href="/settings#you" class="side-link side-more" title="{{ _('Choose which tools are in the sidebar') }}">{{ icon("settings", 18) }}<span>{{ _("Choose tools…") }}</span></a>{% endif %}
+      {% if hidden_tools %}<a href="/settings#sidebar-tools" class="side-link side-more" title="{{ _('Choose what is in the sidebar and on the All tools page') }}">{{ icon("settings", 18) }}<span>{{ _("Choose tools…") }}</span></a>{% endif %}
     </nav>
 
     <div class="side-foot">

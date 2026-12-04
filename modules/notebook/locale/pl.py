@@ -15,6 +15,7 @@ PL: dict[str, str] = {
     'Hide the notes': 'Ukryj notatki',
     'Hide the notes (N)': 'Ukryj notatki (N)',
     'Lab notebook': 'Notatnik laboratoryjny',
+    "The lab's notes: what was done, by whom and when": 'Notatki laboratorium: co zrobiono, kto i kiedy',
     'This note as a PDF, to print or keep': 'Ta notatka jako PDF — do wydruku lub zachowania',
     'NOTE': 'NOTATKA',
     'File': 'Plik',

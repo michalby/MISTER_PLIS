@@ -32,7 +32,29 @@
 
 <div class="empty-search" id="empty-search" hidden>{{ _("No tool matches that search.") }}</div>
 
-{% for cat, items in categories %}
+{# The modules' pages and the tools, less what this person left out (Settings → You) #}
+{% set pages = module_nav|rejectattr("href", "in", hidden_pages)|list %}
+{% if pages %}
+<section class="cat-section" data-cat>
+  <h2 class="section-title">{{ _("Lab") }} <span class="count">{{ pages|length }}</span></h2>
+  <div class="tool-grid">
+    {% for item in pages %}
+    <a class="tool-card" href="{{ item.href }}"
+       data-search="{{ ([item.label, item.title, _(item.label), _(item.title)]|unique|join(' '))|lower }}">
+      <span class="tile tone-{{ tone(item.label) }}">{% if item.icon_template %}{% with galaxy_id = "-home-" ~ loop.index, galaxy_size = 24 %}{% include item.icon_template %}{% endwith %}{% else %}{{ icon(item.icon, 22) }}{% endif %}</span>
+      <span class="tool-card-body">
+        <span class="tool-card-name">{{ _(item.label) }}</span>
+        {% if item.title %}<span class="tool-card-desc">{{ _(item.title) }}</span>{% endif %}
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% for cat, all_items in categories %}
+{% set items = all_items|rejectattr("id", "in", hidden_tools)|list %}
+{% if items %}
 <section class="cat-section" data-cat>
   <h2 class="section-title">{{ _(cat) }} <span class="count">{{ items|length }}</span></h2>
   <div class="tool-grid">
@@ -53,7 +75,9 @@
     {% endfor %}
   </div>
 </section>
+{% endif %}
 {% endfor %}
+{% if hidden_tools %}<p class="muted home-hidden"><a href="/settings#sidebar-tools" class="link">{{ icon("settings", 14) }} {{ _("Choose what is in the sidebar and on the All tools page") }}</a></p>{% endif %}
 
 <section class="recent" id="recent" hidden>
   <div class="section-head">

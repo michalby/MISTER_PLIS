@@ -51,20 +51,25 @@
 </section>
 
 <section class="panel" id="sidebar-tools">
-  <div class="panel-head"><h2>{{ icon("menu", 18) }} {{ _("Tools in the sidebar") }} {{ scope(false) }}</h2></div>
-  <p class="panel-text">{{ _("Untick the tools you don't use: they leave the sidebar on the left, and stay on the All tools page. A tool added later is shown until you untick it.") }}</p>
+  <div class="panel-head"><h2>{{ icon("menu", 18) }} {{ _("Pages and tools you use") }} {{ scope(false) }}</h2></div>
+  <p class="panel-text">{{ _("Untick what you don't use: it leaves the sidebar on the left and the All tools page. A tool added later is shown until you untick it.") }}</p>
   <div class="tool-pick" id="tool-pick">
+    {# a page is kept as "page:<its address>" (prefs.py) #}
+    <fieldset class="tool-pick-group"><legend>{{ _("Pages") }}</legend>
+      <label class="tool-pick-item"><input type="checkbox" data-tool="page:/jobs"{% if "/jobs" not in hidden_pages %} checked{% endif %}><span>{{ icon("clock", 16) }} {{ _("Jobs & results") }}</span></label>
+      {% for item in module_nav %}
+      <label class="tool-pick-item"><input type="checkbox" data-tool="page:{{ item.href }}"{% if item.href not in hidden_pages %} checked{% endif %}><span>{% if item.icon_template %}{% with galaxy_id = "-pick-" ~ loop.index, galaxy_size = 16 %}{% include item.icon_template %}{% endwith %}{% else %}{{ icon(item.icon, 16) }}{% endif %} {{ _(item.label) }}</span></label>
+      {% endfor %}
+    </fieldset>
     {% for cat, items in categories %}
     <fieldset class="tool-pick-group"><legend>{{ _(cat) }}</legend>
       {% for t in items %}
       <label class="tool-pick-item"><input type="checkbox" data-tool="{{ t.id }}"{% if t.id not in hidden_tools %} checked{% endif %}><span>{{ icon(t.icon, 16) }} {{ _(t.name) }}</span></label>
       {% endfor %}
     </fieldset>
-    {% else %}
-    <p class="muted">{{ _("No tools yet.") }}</p>
     {% endfor %}
   </div>
-  {% if categories %}<div class="seg"><button type="button" id="tool-pick-all">{{ _("Show all") }}</button></div>{% endif %}
+  <div class="seg"><button type="button" id="tool-pick-all">{{ _("Show all") }}</button></div>
 </section>
 
 <section class="panel">

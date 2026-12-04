@@ -8,7 +8,7 @@
       if (name === "lang") { location.reload(); return; }
       MP.toast(MP.t("Saved"));
     }));
-    // Settings → You → Tools in the sidebar: the unticked ones are left out (a cookie, like the other settings)
+    // Settings → You → Pages and tools you use: the unticked ones leave the sidebar and the All tools page (a cookie)
     const pick = MP.$("#tool-pick");
     if (pick) {
       const boxes = () => [...pick.querySelectorAll("input[data-tool]")];

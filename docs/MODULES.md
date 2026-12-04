@@ -30,7 +30,7 @@ modules/<id>/
 | `id`, `name` | `id` is also its URL prefix, its data folders' name and its `[module.<id>]` table in config.toml |
 | `setup(ctx) → service` | builds the module's object(s), once, when the app starts; moves old data if needed |
 | `register(app, ctx, service)` | adds routes. Modules are loaded **after** the base's routes, so a base route always wins a clash. Put fixed paths (`/api/x/backup`) before patterns (`/api/x/{id}`). |
-| `nav=[NavItem(label, href, icon \| icon_template, title, order)]` | links in the sidebar, under "Jobs & results" |
+| `nav=[NavItem(label, href, icon \| icon_template, title, order)]` | links in the sidebar, under "Jobs & results", and cards on the All tools page (`title` is the card's text) |
 | `threads=[fn(service)]` | daemon threads started with the app (sync loops, schedules) |
 | `templates`, `static` | its folders (above) |
 | `scripts={"*": [...], "<page kind>": [...]}` | scripts from `static/` added to every page (`"*"`) or to pages whose `{% block page %}` is that kind (`jobs`, `settings`, `tool`…). They load after `app.js` and before the page's own script. On Settings, start loading data with `MP.whenShown(element, fn)`: it runs `fn` when the tab holding `element` is first opened. (The old kind `system` is read as `settings`.) |

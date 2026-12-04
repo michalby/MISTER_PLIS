@@ -20,8 +20,9 @@ PREFS: dict[str, tuple[str, tuple[str, ...]]] = {
     "plot_scale": ("3", ("2", "3", "4", "6")),  # PNG export of plots, × screen size
     "remember_inputs": ("on", ("on", "off")),  # tool forms keep their last values
 }
-# free text → longest allowed; "name" is who appears on PDF reports; "tools_hidden": the tools left out of the sidebar
-# (their ids, comma-separated: Settings → You → Tools in the sidebar; they stay on the All tools page)
+# free text → longest allowed; "name" is who appears on PDF reports; "tools_hidden": what this person left out of the
+# sidebar and the All tools page (Settings → You → In the sidebar), comma-separated: a tool by its id, a page
+# (Jobs & results, a module's page) as "page:<its address>"
 TEXT_PREFS = {"name": 60, "tools_hidden": 3000}
 DEFAULTS = {**{k: v[0] for k, v in PREFS.items()}, **{k: "" for k in TEXT_PREFS}}
 
@@ -58,8 +59,13 @@ def from_cookies(cookies: Mapping[str, str]) -> dict:
 
 
 def hidden_tools(prefs: Mapping[str, str]) -> set[str]:
-    """The ids of the tools this person left out of the sidebar."""
+    """What this person left out of the sidebar and the All tools page: tools' ids, and pages as "page:<address>"."""
     return {t for t in str(prefs.get("tools_hidden") or "").split(",") if t}
+
+
+def hidden_pages(prefs: Mapping[str, str]) -> set[str]:
+    """The addresses of the pages (Jobs & results, a module's page) this person left out, e.g. ``{"/jobs"}``."""
+    return {t[len("page:"):] for t in hidden_tools(prefs) if t.startswith("page:")}
 
 
 def pref(name: str) -> str:

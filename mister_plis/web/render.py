@@ -13,7 +13,7 @@ from .. import __version__, access, role, updater
 from ..feedback import KINDS as FEEDBACK_KINDS
 from ..i18n import LANGS, tn, tr, trc
 from ..icons import ICONS, icon_svg
-from ..prefs import from_cookies, hidden_tools
+from ..prefs import from_cookies, hidden_pages, hidden_tools
 from ..services import PKG, svc
 
 templates = Jinja2Templates(directory=PKG / "templates")
@@ -55,7 +55,8 @@ def page(request: Request, name: str, **ctx) -> HTMLResponse:
         "asset_v": asset_version(),
         "lab_name": svc.lab_name,
         "categories": svc.registry.by_category(),
-        "hidden_tools": hidden_tools(prefs),  # left out of the sidebar by this person (Settings → You)
+        "hidden_tools": hidden_tools(prefs),  # left out of the sidebar and the home page by this person (Settings → You)
+        "hidden_pages": hidden_pages(prefs),  # …and pages ("/jobs", a module's "/reagents"…), by their address
         "broken": svc.registry.broken,
         "path": request.url.path,
         "hide_side_panels": False,  # a full-page space (Time Machine, the inventory…): no side panels

@@ -177,7 +177,8 @@ module = Module(
     setup=setup,
     register=register,
     enabled=lambda nb: nb.enabled,  # no repository set: no link, no panel
-    nav=[NavItem(label="Lab notebook", href="/notes", icon="book", order=10)],
+    nav=[NavItem(label="Lab notebook", href="/notes", icon="book", order=10,
+                 title="The lab's notes: what was done, by whom and when")],
     threads=[_sync_loop],
     templates=HERE / "templates",
     static=HERE / "static",
