@@ -491,10 +491,10 @@ def _notifications() -> None:
                                           canonical=svc.merged_people.canonical)
     n.translate = notification_texts
     n.language = svc.lab_language
+    svc.jobs.on_finished = n.job_finished  # a client announces only its long jobs (notify.LONG)
     if not role_mod.is_server():
         return
     n.desktop = desktop.show
-    svc.jobs.on_finished = n.job_finished
     svc.backups.on_run = n.backup_result
     svc.feedback.on_add = lambda item: n.add(
         "feedback", "New feedback from {who}", "{text}", values={"who": item.get("user") or "?",

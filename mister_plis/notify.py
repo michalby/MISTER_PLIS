@@ -27,6 +27,7 @@ from .jobstore import write_json
 
 KEEP = 300  # notifications kept…
 MAX_AGE = 30 * 86400  # …for at most 30 days
+LONG = 120  # a tool run on a client for this many seconds is announced when it ends (job_here)
 FRESH = 3600  # the app (or a browser) shows as the computer's notification only what is newer than this
 
 
@@ -47,11 +48,14 @@ KINDS: list[Kind] = [
     Kind("job_done", "Your jobs", {"server": "A job you ran finished, or failed."}, "owner"),
     Kind("lab_job_done", "Everyone's jobs", {"server": "Every job the server ran, whoever ran it (your own are under Your jobs)."}, "admins"),
     Kind("job_back", "Jobs back from the lab's server",
-         {"client": "A job this computer sent to the lab's server has come back, finished or failed. Tools that run on this computer aren't announced."},
+         {"client": "A job this computer sent to the lab's server has come back, finished or failed."},
+         "everyone"),
+    Kind("job_here", "Long jobs on this computer",
+         {"client": "A tool that ran on this computer for more than 2 minutes finished or failed (a quick one you watch yourself)."},
          "everyone"),
     Kind("sync_ok", "Syncs that worked",
          {"server": "The lab's data (reagents, notes…) synced with its repository and something changed, or syncing works again.",
-          "client": "This computer synced with the lab's server and jobs were sent or received, or syncing works again."},
+          "client": "This computer synced with the lab's server and jobs were sent or received (those not announced already), or syncing works again."},
          "admins"),
     Kind("sync_failed", "Syncs that failed",
          {"server": "Syncing the lab's data with its repository stopped working.",
@@ -69,6 +73,30 @@ KINDS: list[Kind] = [
 BY_ID = {k.id: k for k in KINDS}
 DESKTOP = "desktop"  # the viewer that is the server's own screen
 SHELL = "shell"  # what the client app has been given already
+
+
+def job_label(job, tool: bool = True) -> str:
+    """What a job is, for a person: its title, else its first input file's name (with the tool's name if ``tool``)."""
+    first = next((f.get("name") for fs in (getattr(job, "files", None) or {}).values() if isinstance(fs, list)
+                  for f in fs if isinstance(f, dict) and f.get("name")), "")
+    name = job.tool_name or job.tool_id
+    if job.title:
+        return f"{name}: {job.title}" if tool else job.title
+    if first:
+        return f"{name} ({first})" if tool else first
+    return name if tool else ""
+
+
+def job_took(job) -> str:
+    """How long it ran ("36 min"), when that was a while: under a minute isn't worth saying."""
+    if not (getattr(job, "started", None) and getattr(job, "finished", None)):
+        return ""
+    s = job.finished - job.started
+    if s < 60:
+        return ""
+    if s < 3600:
+        return f"{round(s / 60)} min"
+    return f"{int(s // 3600)} h {round(s % 3600 / 60)} min"
 
 
 @dataclass(frozen=True)
@@ -253,27 +281,38 @@ class Notifications:
 
     # ---- what the base reports ----
     def job_finished(self, job, back: bool = False) -> None:
-        """A job finished (on the lab's server), or came back to a client from it (``back``)."""
+        """A job finished (on the lab's server, or a long one on a client), or came back to a client from it (``back``)."""
         if job.status not in ("done", "failed"):
             return  # cancelled: the person did it
         failed = job.status == "failed"
-        what = job.title or job.tool_name or job.tool_id
-        values = {"tool": job.tool_name or job.tool_id, "what": what, "who": job.user,
+        what = job_label(job, tool=False)
+        took = job_took(job)
+        values = {"tool": job.tool_name or job.tool_id, "what": what, "who": job.user, "took": took,
                   "error": (job.error or "").strip().splitlines()[0][:200] if failed else ""}
         link, about = f"/tool/{job.tool_id}?job={job.id}", {"account": job.account, "name": job.user}
         tr_keys = ("tool", "error")
+        level = "error" if failed else "info"
+        if failed:
+            body = "{error}"
+        elif what:
+            body = "{what} — the results are ready ({took})." if took else "{what} — the results are ready."
+        else:
+            body = "The results are ready ({took})." if took else "The results are ready."
         if back:
             self.add("job_back", "Back from the lab's server: {tool} failed" if failed else "Back from the lab's server: {tool}",
-                     "{error}" if failed else "{what} — the results are in Jobs & results.", values=values,
-                     translated=tr_keys, level="error" if failed else "info", link=link)
+                     body, values=values, translated=tr_keys, level=level, link=link)
             return
-        self.add("job_done", "{tool} failed" if failed else "{tool} finished",
-                 "{error}" if failed else "{what} — the results are ready.", values=values, translated=tr_keys,
-                 about=about, level="error" if failed else "info", link=link)
+        if self.role == "client":
+            if job.started and job.finished and job.finished - job.started >= LONG:
+                self.add("job_here", "{tool} failed" if failed else "{tool} finished", body, values=values,
+                         translated=tr_keys, level=level, link=link)
+            return
+        self.add("job_done", "{tool} failed" if failed else "{tool} finished", body, values=values, translated=tr_keys,
+                 about=about, level=level, link=link)
         lab = ("{who}: {tool} failed" if failed else "{who}: {tool} finished") if job.user else \
             ("{tool} failed" if failed else "{tool} finished")
         self.add("lab_job_done", lab,
-                 "{error}" if failed else "{what}", values=values, translated=tr_keys, about=about,
+                 "{error}" if failed else ("{what}" if what else ""), values=values, translated=tr_keys, about=about,
                  level="error" if failed else "info", link=link)
 
     def sync_result(self, source: str, ok: bool, error: str = "", changed: bool = False, detail: str = "",

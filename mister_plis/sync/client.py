@@ -123,6 +123,7 @@ class SyncClient:
         self.modules = None  # the app's modules (Module.sync: their data on this client)
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
+        self.moved: dict = {"sent": [], "got": []}  # this sync's jobs, for its notification
         self.notifications = None  # what happened, for the person (mister_plis/notify.py; set by the app)
         self._apply_device()
 
@@ -412,6 +413,7 @@ class SyncClient:
         now = time.time()
         before = self.state()
         conflicts = len(self.conflicts())
+        self.moved = {"sent": [], "got": []}
         try:
             c, hello = self._open()  # notes what the server runs, at once: the app follows it even when a later step fails
             try:
@@ -425,7 +427,7 @@ class SyncClient:
                 _close(c)
             removed = self.retention()
             self.update(last_sync=now, last_ok=now, last_error="", offline_why="")
-            self._notify_sync(before, True, "", sent, got, conflicts)
+            self._notify_sync(before, True, "", self.moved["sent"], self.moved["got"], conflicts)
             return {"ok": True, "sent": sent, "received": got, "removed": removed}
         except Offline as e:
             # not an error: away from the lab's network the work stays here and goes at the next sync. last_error
@@ -447,19 +449,26 @@ class SyncClient:
             self.busy = False
             self.lock.release()
 
-    def _notify_sync(self, before: dict, ok: bool, error: str, sent: int = 0, got: int = 0, conflicts: int = 0) -> None:
-        """Tell the person (mister_plis/notify.py): a sync that moved jobs, or works again after a problem (not after
-        being away from the lab's network); a problem when it starts; changes the server didn't take."""
+    def _notify_sync(self, before: dict, ok: bool, error: str, sent: list[str] = (), got: list[str] = (),
+                     conflicts: int = 0) -> None:
+        """Tell the person (mister_plis/notify.py): a sync that moved jobs not announced otherwise (``sent``, ``got``:
+        what they are), or works again after a problem (not after being away from the lab's network); a problem when
+        it starts; changes the server didn't take."""
         n = self.notifications
         if n is None:
             return
         failing = bool(before.get("last_error")) and not before.get("offline_why")
+
+        def names(xs: list[str]) -> str:
+            return ", ".join(xs[:3]) + (f" +{len(xs) - 3}" if len(xs) > 3 else "")
+
         if ok:
             if failing:
                 n.add("sync_ok", "Syncing with the lab's server works again", link="/sync")
             elif sent or got:
-                n.add("sync_ok", "Synced with the lab's server", "{sent} jobs sent, {got} received.",
-                      values={"sent": sent, "got": got}, link="/sync")
+                body = "Sent: {sent}. Received: {got}." if sent and got else "Sent: {sent}." if sent else "Received: {got}."
+                n.add("sync_ok", "Synced with the lab's server", body, values={"sent": names(sent), "got": names(got)},
+                      link="/sync")
             now = len(self.conflicts())
             if now > conflicts:
                 n.add("conflicts", "Changes need a look", "{n} changes the lab's server didn't take wait for your choice.",
@@ -511,6 +520,8 @@ class SyncClient:
         return info["id"]
 
     def _push_jobs(self, c) -> int:
+        from ..notify import LONG, job_label
+
         n = 0
         for job in sorted(self.pending(), key=lambda j: j.created):
             rec = self.jobs.store.read(job.id)
@@ -527,6 +538,8 @@ class SyncClient:
                 st["sent"][job.id] = time.time()
                 st["uploads"] = {k: v for k, v in st["uploads"].items() if not k.startswith(job.id + "/")}
                 self.save(st)
+            if not (job.started and job.finished and job.finished - job.started >= LONG):  # else announced when it ended
+                self.moved["sent"].append(job_label(job))
             n += 1
         return n
 
@@ -623,7 +636,11 @@ class SyncClient:
             st["remote"].pop(job_id, None)
             self.save(st)
         if back:
-            self._notify_back(job_id)
+            self._notify_back(job_id)  # announced on its own
+        elif (job := self.jobs.get(job_id)) is not None:
+            from ..notify import job_label
+
+            self.moved["got"].append(job_label(job))
         return 1
 
     def _note_remote(self, local, rec: dict) -> None:

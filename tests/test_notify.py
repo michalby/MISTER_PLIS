@@ -10,7 +10,8 @@ MO = Viewer("account:m1", "Mo", "m1", admin=False)
 
 
 def _job(**kw):
-    d = dict(id="j1", status="done", title="", tool_name="Toy table", tool_id="toy-table", user="Mo", account="m1", error="")
+    d = dict(id="j1", status="done", title="", tool_name="Toy table", tool_id="toy-table", user="Mo", account="m1", error="",
+             files={}, started=None, finished=None)
     return SimpleNamespace(**{**d, **kw})
 
 
@@ -76,7 +77,13 @@ def test_client_app_gets_each_once(tmp_path):
     n.set_prefs(me, {"job_back": False})
     n.job_finished(_job(id="j5"), back=True)
     assert n.deliver(me) == []
-    assert {k for k in n.prefs(me)} == {"job_back", "sync_ok", "sync_failed", "conflicts"}
+    assert {k for k in n.prefs(me)} == {"job_back", "job_here", "sync_ok", "sync_failed", "conflicts"}
+    # a tool run on this computer: only a long one is announced, saying what it was and how long it took
+    n.job_finished(_job(id="j6", started=1000, finished=1030))
+    n.job_finished(_job(id="j7", tool_name="Blender render", files={"blend": [{"id": "x", "name": "gyroid.blend"}]},
+                        started=1000, finished=3190))
+    assert [(i["title"], i["body"]) for i in n.deliver(me)] == \
+        [("Blender render finished", "gyroid.blend — the results are ready (36 min).")]
 
 
 def test_client_sync_reports(tmp_path):
@@ -85,14 +92,14 @@ def test_client_sync_reports(tmp_path):
     n = Notifications(tmp_path / "n.json", role="client")
     sc = SyncClient(tmp_path / "data", tmp_path / "secrets", jobs=SimpleNamespace(device_name="", device_short=""))
     sc.notifications = n
-    sc._notify_sync({"last_error": ""}, True, "", sent=0, got=0)  # nothing moved: quiet
-    sc._notify_sync({"last_error": ""}, True, "", sent=1, got=2)
+    sc._notify_sync({"last_error": ""}, True, "", sent=[], got=[])  # nothing moved (or all announced already): quiet
+    sc._notify_sync({"last_error": ""}, True, "", sent=["Toy table (a.csv)"], got=["Spire model", "Toy table: Run 2"])
     sc._notify_sync({"last_error": ""}, False, "Update needed")
     sc._notify_sync({"last_error": "Update needed"}, False, "Update needed")  # still the same: said once
     sc._notify_sync({"last_error": "Update needed"}, True, "")
     sc._notify_sync({"last_error": "can't be reached", "offline_why": "timed out"}, True, "")  # back on the lab's network
     assert [(i["title"], i["body"]) for i in reversed(n.listing(Viewer("me", admin=True))["items"])] == [
-        ("Synced with the lab's server", "1 jobs sent, 2 received."), ("Syncing with the lab's server stopped", "Update needed"),
+        ("Synced with the lab's server", "Sent: Toy table (a.csv). Received: Spire model, Toy table: Run 2."), ("Syncing with the lab's server stopped", "Update needed"),
         ("Syncing with the lab's server works again", "")]
 
 

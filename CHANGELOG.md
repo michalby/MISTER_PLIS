@@ -4,6 +4,14 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.43.2 — 2026-12-04
+
+- **The MISTER PLIS app says when a long job on this computer is done.** A tool that ran there for more than 2 minutes
+  (a render, say) is announced when it ends, with what it was and how long it took ("gyroid.blend — the results are
+  ready (36 min)"); turn it off under "Long jobs on this computer" in Settings → You.
+- **A sync's notification says which jobs moved** ("Sent: Blender render (gyroid.blend)") instead of only counting
+  them, and is left out when those jobs were announced already (finished here, or back from the lab's server).
+
 ## 0.43.1 — 2026-12-03
 
 - **Choosing "GHS pictograms" in Columns… puts them where the ✓ columns were.** The nine yes/no GHS columns it
