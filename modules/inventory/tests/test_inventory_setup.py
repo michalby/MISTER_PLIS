@@ -135,3 +135,16 @@ def test_the_settings_tab_changes_it(client, tmp_path, monkeypatch):
     r = client.post("/api/reagents/repository", json={"repo": "https://github.com/x/y.git"})
     assert r.status_code == 422 and "config.toml" in r.json()["error"]
     assert client.get("/api/reagents/status").json()["locked"]
+
+
+def test_on_its_own_the_calculator_is_solution_and_dilution(tmp_path):
+    """MISTER PLIS on its own has no lab setup to choose a calculator: Make a solution opens the basic tools' one,
+    unless one was chosen (config.toml or stored)."""
+    from modules.inventory import setup
+
+    def ctx(settings):
+        services = SimpleNamespace(data_path=tmp_path / "data", registry=None, role="standalone", notifications=None)
+        return SimpleNamespace(data=tmp_path / "data" / "modules" / "inventory", services=services, settings=settings)
+
+    assert setup(ctx({})).calculator.tool_id == "molarity"
+    assert setup(ctx({"calculator": ""})).calculator.tool_id == ""

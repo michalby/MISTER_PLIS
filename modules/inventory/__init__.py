@@ -23,7 +23,9 @@ HERE = Path(__file__).resolve().parent
 # MISTER_PLIS_MODULE_INVENTORY_<KEY>) win over that.
 # calculator: the tool a reagent's "Make a solution" button opens (calculator.py); "" for none
 DEFAULTS = {"repo": "", "branch": "main", "calculator": ""}
-# What a server from before the lab's setup used without saying so (kept for it the first time; see _migrate)
+# What a server from before the lab's setup used without saying so (kept for it the first time; see _migrate); also
+# the calculator on its own (role "standalone"), where there is no lab setup to choose one: Solution & dilution, a
+# basic tool that comes with MISTER PLIS (the button stays away if it is switched off)
 OLD_CALCULATOR = "molarity"
 
 
@@ -107,7 +109,7 @@ def setup(ctx):
         inv.fetch_file = engine.fetch_file
         inv.call_server = engine.call
         consumables = Consumables(inv)
-        calculator = Calculator(ctx.services.registry, _setting(ctx, "calculator", stored))
+        calculator = Calculator(ctx.services.registry, _setting(ctx, "calculator", {"calculator": OLD_CALCULATOR, **stored}))
         _notify_syncs(inv, getattr(ctx.services, "notifications", None), "Reagents & consumables",
                       lambda: engine.state().get("head") or "", "/reagents")
         return SimpleNamespace(inventory=inv, consumables=consumables, calculator=calculator)
