@@ -4,6 +4,13 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.45.1 — 2026-12-05
+
+- MISTER PLIS on its own: a reagent's page has **Make a solution** again; it opens Solution & dilution (there is no
+  lab setup there to choose the calculator).
+- Basic tools 1.2.1: in Polish, Solution & dilution says "Masa naważki" and "Stężenie" (was "Masa odważki",
+  "Stężenie masowe").
+
 ## 0.45.0 — 2026-12-04
 
 - **The All tools page shows the lab's pages too:** Reagents, Consumables, the Lab notebook… as cards, like the tools.
